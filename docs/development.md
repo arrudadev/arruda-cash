@@ -88,7 +88,11 @@ Push the branch and open a pull request against `main`. Agents do this only when
 - The title follows the commit format. The description uses the sections below.
 - Claude reviews every push to a pull request that is not a draft. Open it as a draft while it is unfinished,
   check each finding against the code before acting on it, and answer the ones that are wrong.
-- CI must pass. Merge with "Rebase and merge", which keeps the atomic commits, then delete the branch.
+- Fix every Important finding that holds up. Fix the Nits worth fixing together, once, and do not push again only
+  for new ones.
+- CI must pass. Merge with "Rebase and merge", which keeps the atomic commits. GitHub deletes the remote
+  branch. To delete the local one, switch to `main`, run `git pull --prune` and then `git branch -D <branch>`, which
+  also discards any commit that was not pushed.
 - To pick up changes from `main`, rebase the branch and push it with `--force-with-lease`. Never force-push
   `main`.
 - If `main` gained a migration in the meantime, keep the one from `main`, delete yours and generate it again.
@@ -98,7 +102,7 @@ Pull request descriptions are in English and have these sections:
 
 | Section                  | Content                                                                      |
 | ------------------------ | ---------------------------------------------------------------------------- |
-| `## What and why`        | What changes for the user or the code, and the reason                        |
+| `## What and why`        | What was asked, what changes for the user or the code, and the reason        |
 | `## How it was verified` | What was run or exercised, and the result                                    |
 | `## Not tested`          | What was not tested or was left out, and why. Write "Nothing" if it is empty |
 | `## User data`           | Only if it touches user data: how it is isolated and which tests prove it    |
