@@ -1,4 +1,4 @@
-import { QueryObserver } from "@tanstack/react-query";
+import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api-client";
 import { clearUserData, createQueryClient, sessionQueryKey } from "./query-client";
@@ -38,5 +38,16 @@ describe("clearUserData", () => {
         .getAll()
         .map(({ queryKey }) => queryKey),
     ).toEqual([sessionQueryKey]);
+  });
+
+  it("forgets what was sent, including by the request that is ending the session", async () => {
+    const queryClient = createQueryClient();
+    const send = (onSuccess?: () => void) =>
+      new MutationObserver(queryClient, { mutationFn: async (_: string) => {}, onSuccess });
+    await send().mutate("private");
+
+    await send(() => clearUserData(queryClient)).mutate("password");
+
+    expect(queryClient.getMutationCache().getAll()).toEqual([]);
   });
 });

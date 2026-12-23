@@ -19,9 +19,9 @@ export function createQueryClient() {
   return queryClient;
 }
 
-/** Forgets everything loaded for the current user, so the next one never sees it. */
 export function clearUserData(queryClient: QueryClient) {
   queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== sessionQueryKey[0] });
+  queryClient.getMutationCache().clear();
 }
 
 function shouldRetry(failureCount: number, error: Error) {
