@@ -85,6 +85,11 @@ Claude reviews every push to a pull request that is not a draft, following [REVI
 [CLAUDE.md](CLAUDE.md). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, which `/install-github-app` creates from
 Claude Code, and uses the limits of that subscription.
 
+Dependabot opens pull requests once a month with new versions of packages and actions, at least a week after
+their release, and at any time for vulnerable ones. Claude does not review them. Read the release notes before
+merging, because a merge goes to production. The Gitleaks version is updated by hand, in `ci.yml` and
+`scripts/install-gitleaks.ts`.
+
 Migrations run before the new version is live, so the previous version must keep working with them. To
 remove or rename a column, first deploy code that no longer uses it.
 
