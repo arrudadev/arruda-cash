@@ -128,7 +128,7 @@ Data is isolated in every layer, so one mistake is not enough to expose it.
 - Repositories filter by `userId`, as in the example above. A record of another user looks like a missing one.
 - The logger strips the parameters that Drizzle adds to the errors of failed queries, and Better Auth reports
   through that same logger.
-- The web app drops all cached data when someone signs in or out.
+- The web app drops all cached data, loaded or sent, when someone signs in or out.
 
 ### Authentication
 
