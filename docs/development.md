@@ -1,0 +1,93 @@
+# Development workflow
+
+How a change goes from request to `main`. It applies to people and agents alike.
+
+## 1. Understand
+
+- Read [architecture.md](architecture.md) and the module closest to the change.
+- If a business rule, a field or the expected behavior is missing or ambiguous, ask before writing code. Do
+  not invent it.
+- Keep to what was asked. Report other problems you find instead of fixing them in the same branch.
+
+## 2. Branch
+
+`main` is always deployable: every push to it can go to production. Never commit to it; a Git hook refuses
+the attempt. Start each change from an updated `main`, in its own branch:
+
+```bash
+git switch main
+git pull --ff-only
+git switch -c feat/recurring-notes
+```
+
+If the working tree has changes that are not yours, stop and ask. Do not stash, commit or discard them.
+
+Branches are named `<type>/<short-description>`, in English, lowercase and with hyphens:
+
+| Type       | Use it for                                       |
+| ---------- | ------------------------------------------------ |
+| `feat`     | Something new for the user                       |
+| `fix`      | A bug                                            |
+| `refactor` | Restructuring that keeps the behavior            |
+| `docs`     | Documentation only                               |
+| `test`     | Tests only                                       |
+| `chore`    | Dependencies, configuration, CI and other upkeep |
+
+One branch holds one change. If the description needs an "and", it is probably two branches.
+
+## 3. Build
+
+For a feature that crosses the whole stack, work from the data outwards. Each step can be reviewed on its own:
+
+1. Schema and its migration, generated with `pnpm db:generate --name <name>`
+2. Repository, with tests against D1, including access by a second user
+3. Service, with tests for the business rules
+4. Controller and routes, mounted in `app.ts`, with tests over HTTP
+5. Web hooks, components and pages, with tests from the page down
+
+For a bug, first write a test that fails because of it, then fix it.
+
+Update the documentation in the same branch when a change makes it wrong.
+
+## 4. Commit
+
+Commits are atomic: each one is a single logical change, with its tests, and passes `pnpm check`,
+`pnpm typecheck` and `pnpm test` by itself. Commit when a step is complete, not all at once at the end, and do
+not mix formatting or refactoring with a change in behavior.
+
+Messages follow [Conventional Commits](https://www.conventionalcommits.org), with the same types as the
+branches and the module as the scope:
+
+```text
+feat(notes): let users pin a note
+
+Pinned notes stay at the top of the list, so the repository now sorts by
+pin date before creation date.
+```
+
+- The first line is in the imperative, up to 72 characters, without a final period.
+- The body is optional. Use it to explain why, not to describe the diff.
+- Stage files by name and review `git diff --staged` before each commit.
+
+## 5. Verify
+
+Before calling a change done:
+
+- `pnpm check`, `pnpm typecheck` and `pnpm test` pass.
+- Changes to the interface were exercised in the running app, not only in tests.
+- The user data rules in [CLAUDE.md](../CLAUDE.md#user-data) hold.
+- Anything that was not tested is stated.
+
+Never skip the hooks with `--no-verify`, and never weaken a test or a lint rule to make it pass. If one of them
+is wrong, say so.
+
+## 6. Integrate
+
+Push the branch and open a pull request against `main`. Agents do this only when asked, and never merge.
+
+- The title follows the commit format. The description says what changed, why and how it was verified.
+- CI must pass. Merge with "Rebase and merge", which keeps the atomic commits, then delete the branch.
+- To pick up changes from `main`, rebase the branch and push it with `--force-with-lease`. Never force-push
+  `main`.
+- If `main` gained a migration in the meantime, keep the one from `main`, delete yours and generate it again.
+  This is safe only because an unmerged migration has not reached production.

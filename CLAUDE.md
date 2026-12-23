@@ -1,0 +1,72 @@
+# Arruda Cash
+
+Full-stack app on a single Cloudflare Worker: Hono API and React SPA, D1 with Drizzle, Better Auth.
+
+Read [docs/architecture.md](docs/architecture.md) before adding or moving code.
+
+## Workflow
+
+Follow [docs/development.md](docs/development.md) for every change. In short:
+
+- Never commit to `main`. Start from an updated `main` in a new `<type>/<short-description>` branch, such as
+  `feat/recurring-notes` or `fix/session-expiry`.
+- Ask when a requirement is missing or ambiguous instead of inventing it.
+- Make atomic commits as each step is complete: one logical change with its tests, passing every check.
+- Write commit messages as Conventional Commits, such as `feat(notes): let users pin a note`.
+- Push and open pull requests only when asked. Never merge, and never use `--no-verify`.
+
+## Language
+
+- Everything in the repository is in English: identifiers, comments, tests, logs, API error messages,
+  commit messages and documentation.
+- The only exception is text rendered to the user, which is in Brazilian Portuguese (pt-BR).
+
+## Comments
+
+Do not add comments by default. Write one only when the code cannot show the reason by itself, such as
+a platform limitation or a non-obvious constraint. Never describe what the code does.
+
+## Rules
+
+- Dependencies are injected through constructors or factory arguments. Only `*.routes.ts` files and
+  `src/worker/app.ts` build them.
+- Only repositories query the database. The exception is Better Auth, which owns the auth tables.
+- Every repository has tests that run its queries against D1.
+- Components never call the API. They use hooks from their feature.
+- Use shadcn/ui components and theme tokens (`bg-background`, `text-muted-foreground`). The app is
+  dark only; do not add a light theme or raw palette colors.
+- Do not edit `src/web/global/components/ui` by hand unless needed; add components with
+  `pnpm dlx shadcn@latest add <name>`.
+- Forms and mutations that call the API use `apiRequest` inside a hook. Handle specific failures by
+  `ApiError.code`; its `message` is already in Portuguese.
+- Never edit an applied migration. Change the schema and generate a new one.
+
+## User data
+
+All domain data belongs to one user and must never reach another person. These rules have no exceptions:
+
+- Every domain table has a `userId`. Every repository method takes the `userId` and filters by it, in
+  reads, updates and deletes, including lookups by ID.
+- The `userId` comes from `c.var.user.id`, never from the request body, path or query.
+- Someone else's record is a `NotFoundError`, the same answer as a record that does not exist.
+- Every repository method has a test in which a second user cannot read, change or delete the record.
+- Mount new modules in `app.ts` after the `/api/*` session check. Do not add public routes unasked.
+- Never put user data in logs, error messages or URLs, including query strings. Log IDs instead.
+- Return only the fields the screen needs, never a whole row by default.
+- Never use real data in tests, seeds, fixtures or documentation.
+
+## Commands
+
+| Command                          | Purpose                                                            |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `pnpm dev`                       | Run the app at http://localhost:5173                               |
+| `pnpm check:fix`                 | Format, lint and sort imports and Tailwind classes                 |
+| `pnpm typecheck`                 | Generate the Worker types and type-check                           |
+| `pnpm test`                      | Run all tests; add `--project worker` or `--project web` to narrow |
+| `pnpm db:generate --name <name>` | Generate a migration from the `*.schema.ts` files                  |
+| `pnpm db:migrate`                | Apply migrations to the local database                             |
+| `pnpm auth:schema`               | Regenerate `auth.schema.ts` after changing the Better Auth options |
+| `pnpm user:create`               | Create a user (sign-up is disabled in the app)                     |
+| `pnpm secrets:install`           | Download Gitleaks, which the pre-push hook needs                   |
+
+Before finishing a change, run `pnpm check`, `pnpm typecheck` and `pnpm test`.

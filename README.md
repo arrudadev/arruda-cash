@@ -1,0 +1,91 @@
+# Arruda Cash
+
+React and Hono on a single Cloudflare Worker, with D1, Drizzle and Better Auth.
+See [docs/architecture.md](docs/architecture.md) for how the code is organized and
+[docs/development.md](docs/development.md) for how to make a change.
+
+## Local setup
+
+Requires Node.js 22.18 or later and pnpm.
+
+```bash
+pnpm install
+cp .dev.vars.example .dev.vars   # then fill in BETTER_AUTH_SECRET
+pnpm db:migrate
+pnpm user:create
+pnpm secrets:install
+pnpm dev
+```
+
+The first `pnpm install` also generates the Worker types (`Env`, `D1Database`) in `.cloudflare/types`. pnpm
+skips this step when dependencies are up to date, so if that folder is deleted, run `pnpm cf workers types`.
+
+The app runs at http://localhost:5173. There is no sign-up page: users are created only with
+`pnpm user:create`.
+
+## Git hooks
+
+[Lefthook](https://lefthook.dev) runs `pnpm check`, `pnpm typecheck` and `pnpm test` before each push and
+blocks it if any of them fails. They run on the files in the working tree, including uncommitted changes.
+
+It also scans the commits being pushed for secrets with [Gitleaks](https://github.com/gitleaks/gitleaks).
+`pnpm secrets:install` downloads it to `.tools`, which Git ignores. Without it, every push fails.
+`pnpm secrets:scan` checks the whole Git history at any time.
+
+A smaller hook refuses commits made on `main`.
+
+`pnpm install` sets the hooks up. If the repository was initialized after that, run `pnpm lefthook install`.
+
+## First deploy
+
+1. Sign in with both CLIs. `cf` deploys the app; the user script reaches the remote database through
+   Wrangler, which keeps its own credentials.
+
+   ```bash
+   pnpm cf auth login
+   pnpm wrangler login
+   ```
+
+2. Apply the migrations and create your user.
+
+   ```bash
+   pnpm db:migrate:remote
+   pnpm user:create --remote
+   ```
+
+3. Put the production values of `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public URL of the app)
+   in `.dev.vars.production`, which Git ignores, and deploy.
+
+   ```bash
+   pnpm run deploy --secrets-file .dev.vars.production
+   ```
+
+The production database already exists, and its ID is in `cloudflare.config.ts`. In another Cloudflare
+account, create one with `pnpm cf d1 create --name arruda-cash` and replace the ID. The local database is tied
+to it, so run `pnpm db:migrate` and `pnpm user:create` again afterwards.
+
+Later deploys only need `pnpm db:migrate:remote`, when there are new migrations, and `pnpm run deploy`.
+After setting up the next section, GitHub does both.
+
+## Continuous integration and deployment
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`: lint, types, tests,
+missing migrations, build, secrets in the Git history and dependencies with known vulnerabilities.
+
+On `main`, it can then apply the migrations and deploy. To turn that on, after the first manual deploy, open
+the repository settings on GitHub, under Secrets and variables > Actions, and add:
+
+| Kind     | Name                    | Value                                             |
+| -------- | ----------------------- | ------------------------------------------------- |
+| Secret   | `CLOUDFLARE_API_TOKEN`  | A token limited to editing Workers scripts and D1 |
+| Secret   | `CLOUDFLARE_ACCOUNT_ID` | The ID of the Cloudflare account                  |
+| Variable | `DEPLOY_ENABLED`        | `true`                                            |
+
+Migrations run before the new version is live, so the previous version must keep working with them. To
+remove or rename a column, first deploy code that no longer uses it.
+
+## Workers Free plan
+
+The Free plan allows 10 ms of CPU per request, and verifying a password with scrypt takes longer than
+that. Cloudflare tolerates occasional excess, so sign-in may work, but if it starts failing with
+error 1102, move to the Workers Paid plan.

@@ -1,0 +1,367 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["**", "!.cloudflare", "!src/worker/platform/database/migrations"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "tailwind": {
+    "stylesheet": "src/web/global/styles/index.css",
+    "mergeFunctions": ["cn", "clsx", "twMerge"],
+    "variantFunctions": ["cva"]
+  },
+  "linter": {
+    "domains": {
+      "react": "recommended",
+      "test": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "nursery": {
+        "useTailwindSortedClasses": {
+          "level": "error",
+          "fix": "safe"
+        },
+        "noTailwindConflictingClasses": "error",
+        "noTailwindLegacyImportant": "error",
+        "noTailwindLegacyUtilities": "error",
+        "noTailwindRawColors": "error",
+        "useTailwindShorthandClasses": "error",
+        "useTailwindStaticClassStrings": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/web/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@worker/**"],
+                    "message": "The web app must not import worker code."
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "Use apiRequest from @/global/lib/api-client."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/web/global/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@worker/**"],
+                    "message": "The web app must not import worker code."
+                  },
+                  {
+                    "group": ["@/features/**"],
+                    "message": "global must not depend on features."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/web/features/*/components/**",
+        "src/web/features/*/pages/**",
+        "!**/*.test.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@worker/**"],
+                    "message": "The web app must not import worker code."
+                  },
+                  {
+                    "group": ["**/api-client", "**/auth-client", "@tanstack/react-query"],
+                    "message": "Components use the API through hooks."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/web/global/components/**", "!**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@worker/**"],
+                    "message": "The web app must not import worker code."
+                  },
+                  {
+                    "group": ["@/features/**"],
+                    "message": "global must not depend on features."
+                  },
+                  {
+                    "group": ["**/api-client", "**/auth-client", "@tanstack/react-query"],
+                    "message": "Components use the API through hooks."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/web/global/lib/api-client.ts",
+        "src/web/**/*.test.ts",
+        "src/web/**/*.test.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker/platform/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@worker/modules/**"],
+                    "message": "platform must not depend on feature modules."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker/modules/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm", "drizzle-orm/**"],
+                    "message": "Only repositories query the database."
+                  },
+                  {
+                    "group": ["@worker/platform/database/**"],
+                    "message": "Only repositories query the database."
+                  },
+                  {
+                    "group": ["**/*.schema"],
+                    "message": "Tables are used only by the repository of their module."
+                  },
+                  {
+                    "group": ["@worker/modules/**/*.repository", "../**/*.repository"],
+                    "message": "Use another module through its service."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker/modules/**/*.service.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm", "drizzle-orm/**"],
+                    "message": "Only repositories query the database."
+                  },
+                  {
+                    "group": ["@worker/platform/database/**"],
+                    "message": "Only repositories query the database."
+                  },
+                  {
+                    "group": ["**/*.schema"],
+                    "message": "Tables are used only by the repository of their module."
+                  },
+                  {
+                    "group": ["@worker/modules/**/*.repository", "../**/*.repository"],
+                    "message": "Use another module through its service."
+                  },
+                  {
+                    "group": ["hono", "hono/**", "@hono/**"],
+                    "message": "Only controllers and routes know about HTTP."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker/modules/**/*.controller.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm", "drizzle-orm/**"],
+                    "message": "Only repositories query the database."
+                  },
+                  {
+                    "group": ["@worker/platform/database/**"],
+                    "message": "Only repositories query the database."
+                  },
+                  {
+                    "group": ["**/*.schema"],
+                    "message": "Tables are used only by the repository of their module."
+                  },
+                  {
+                    "group": ["**/*.repository"],
+                    "message": "Controllers call services, not repositories."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker/modules/**/*.routes.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm", "drizzle-orm/**"],
+                    "message": "Only repositories query the database."
+                  },
+                  {
+                    "group": ["**/*.schema"],
+                    "message": "Tables are used only by the repository of their module."
+                  },
+                  {
+                    "group": ["@worker/modules/**/*.repository", "../**/*.repository"],
+                    "message": "Use another module through its service."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker/modules/**/*.repository.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@worker/modules/**/*.repository", "../**/*.repository"],
+                    "message": "Use another module through its service."
+                  },
+                  {
+                    "group": ["@worker/modules/**/*.schema", "../**/*.schema"],
+                    "message": "Use another module through its service."
+                  },
+                  {
+                    "group": ["hono", "hono/**", "@hono/**"],
+                    "message": "Only controllers and routes know about HTTP."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/worker/modules/**/*.schema.ts", "src/worker/modules/auth/auth.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/web/global/components/ui/**"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noLabelWithoutControl": "off",
+            "useSemanticElements": "off",
+            "useFocusableInteractive": "off"
+          },
+          "suspicious": {
+            "noArrayIndexKey": "off",
+            "noDoubleEquals": "off"
+          }
+        }
+      }
+    }
+  ]
+}

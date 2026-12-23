@@ -1,0 +1,23 @@
+pre-commit:
+  jobs:
+    - name: protect-main
+      # The first commit is the only one made on main, because the branch does not exist without it.
+      run: |
+        if [ "$(git branch --show-current)" = main ] && git rev-parse --verify --quiet HEAD >/dev/null; then
+          echo "Do not commit to main. Create a branch: git switch -c <type>/<short-description>"
+          exit 1
+        fi
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: check
+      run: pnpm check
+    - name: typecheck
+      run: pnpm typecheck
+    - name: test
+      run: pnpm test
+    - name: secrets
+      run: |
+        test -x .tools/gitleaks || { echo "Gitleaks is missing. Run: pnpm secrets:install"; exit 1; }
+        pnpm secrets:scan --log-opts="HEAD --not --remotes"

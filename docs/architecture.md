@@ -1,0 +1,181 @@
+# Architecture
+
+One Cloudflare Worker serves everything. Requests to `/api/*` run the Hono app; every other path is
+served from the static assets of the React SPA.
+
+```text
+src/
+  worker/                 API
+    index.ts              Worker entrypoint
+    app.ts                Composition root: creates shared dependencies and mounts modules
+    platform/             Foundation shared by all modules
+      config/             Environment validation
+      database/           D1 connection and migrations
+      http/               Router, error handling and input validation
+      logger/             Pino, writing JSON lines to the console
+      platform.ts         Builds the platform from the Worker bindings
+    modules/<feature>/    One folder per domain
+  web/                    React SPA
+    main.tsx, routes.tsx  Entrypoint and route table
+    global/               Components, hooks, lib and styles shared by features
+    features/<feature>/   One folder per domain
+scripts/                  Command-line tasks that run in Node.js
+test/                     Test setup; the tests live next to the code
+```
+
+## Worker
+
+### Layers
+
+Each module is split by responsibility, and each layer knows only the one below it.
+
+| File                      | Responsibility                                                           |
+| ------------------------- | ------------------------------------------------------------------------ |
+| `<feature>.routes.ts`     | Builds the layers, injects dependencies and maps paths to the controller |
+| `<feature>.controller.ts` | API entry point: validates input, calls the service, shapes the response |
+| `<feature>.service.ts`    | Business rules; knows nothing about HTTP or SQL                          |
+| `<feature>.repository.ts` | Drizzle queries; the only layer that touches the database                |
+| `<feature>.schema.ts`     | Drizzle tables owned by the module                                       |
+
+`platform` never imports from `modules`. A module uses another module through its service, never through
+its repository or tables; the exception is a foreign key between `*.schema.ts` files. Biome enforces these
+rules by restricting what each kind of file may import, so keep the file suffixes.
+
+### Dependency injection
+
+Dependencies are plain constructor or factory arguments; there is no container. `app.ts` creates what
+modules share, and each `routes` file builds its own layers. This is the shape of a module, using a
+hypothetical `notes` feature:
+
+```ts
+// notes.repository.ts
+export class NotesRepository {
+  constructor(private readonly database: Database) {}
+
+  listByUser(userId: string) {
+    return this.database.select().from(notes).where(eq(notes.userId, userId));
+  }
+
+  async delete(userId: string, id: string) {
+    const deleted = await this.database
+      .delete(notes)
+      .where(and(eq(notes.id, id), eq(notes.userId, userId)))
+      .returning({ id: notes.id });
+    return deleted.length > 0;
+  }
+}
+
+// notes.service.ts
+export class NotesService {
+  constructor(private readonly repository: NotesRepository) {}
+
+  list(userId: string) {
+    return this.repository.listByUser(userId);
+  }
+
+  async delete(userId: string, id: string) {
+    if (!(await this.repository.delete(userId, id))) {
+      throw new NotFoundError("Note not found");
+    }
+  }
+}
+
+// notes.controller.ts
+export class NotesController {
+  constructor(private readonly service: NotesService) {}
+
+  list = async (c: Context<AuthenticatedEnv>) => c.json(await this.service.list(c.var.user.id));
+
+  delete = async (c: Context<AuthenticatedEnv, "/:id">) => {
+    await this.service.delete(c.var.user.id, c.req.param("id"));
+    return c.body(null, 204);
+  };
+}
+
+// notes.routes.ts
+export function createNotesRoutes({ database }: NotesDependencies) {
+  const controller = new NotesController(new NotesService(new NotesRepository(database)));
+
+  return new Hono<AuthenticatedEnv>().get("/", controller.list).delete("/:id", controller.delete);
+}
+
+// app.ts, after the session check
+app.route("/api/notes", createNotesRoutes({ database }));
+```
+
+### HTTP
+
+- Validate input with `validate(target, zodSchema)`. Failures become a `400` listing the invalid paths.
+- Services throw `AppError` subclasses such as `NotFoundError`. The router turns them into
+  `{ "error": { "code", "message" } }`. Any other error is logged and returned as a generic `500`.
+- Every request is logged as one JSON line with a `requestId`.
+- Responses are never cached (`Cache-Control: no-store`) and carry security headers. The headers of the
+  static files, including the Content Security Policy, are in `public/_headers`.
+
+### Database
+
+Modules own their tables in `*.schema.ts`. Drizzle Kit reads those files and writes SQL to
+`platform/database/migrations`, which the `cf` CLI applies to local and remote databases.
+
+D1 has no interactive transactions. Use `database.batch()` for writes that must succeed together.
+
+### User data
+
+Data is isolated in every layer, so one mistake is not enough to expose it.
+
+- `app.ts` requires a session for every `/api/*` route except `/api/auth`, so a new route is private even if
+  its author forgets about it.
+- Repositories filter by `userId`, as in the example above. A record of another user looks like a missing one.
+- The logger strips the parameters that Drizzle adds to the errors of failed queries, and Better Auth reports
+  through that same logger.
+- The web app drops all cached data when someone signs in or out.
+
+### Authentication
+
+The `auth` module wraps Better Auth, mounted at `/api/auth`. It departs from the standard layers because
+Better Auth provides its own endpoints and queries through its Drizzle adapter.
+
+- Sign-in uses email and password. The sign-up endpoint is disabled, and `scripts/create-user.ts` creates
+  users through `UserProvisioningService`.
+- `createRequireSession(auth)` protects the API and exposes `c.var.user` and `c.var.session`.
+- Rate limiting counters live in D1 because Worker isolates do not share memory.
+- `auth.schema.ts` is generated by `pnpm auth:schema`.
+
+## Web
+
+```text
+features/<feature>/
+  components/   Components used only by the feature
+  hooks/        API access and feature logic
+  lib/          Clients and helpers
+  pages/        Route components
+```
+
+- Hooks are the only layer that talks to the API. They wrap calls in TanStack Query, so components get
+  data, loading and error states without knowing where they come from. Biome keeps components and pages from
+  importing the API client or TanStack Query.
+- Hooks call the API with `apiRequest` from `global/lib/api-client.ts`. It throws `ApiError`, with a message
+  ready for the user and the API error `code`. After a `401`, the session is checked again and the user goes
+  back to the login page.
+- `ErrorPage` replaces any page that throws while rendering.
+- A feature may use hooks and components of another feature. `global` never imports from `features`, and
+  the web app never imports from the worker. Biome enforces both.
+- Code moves to `global` when a second feature needs it.
+- Routes that need a session are children of `RequireAuth` in `routes.tsx`.
+- The interface is dark only: `index.html` sets the `dark` class and shadcn/ui tokens provide the colors.
+
+## Tests
+
+Vitest runs two projects.
+
+| Project  | Environment                                    | Covers                                            |
+| -------- | ---------------------------------------------- | ------------------------------------------------- |
+| `worker` | `workerd`, through `@cloudflare/vitest-plugin` | Repositories, services and HTTP                   |
+| `web`    | jsdom with Testing Library                     | Features, from the page down to a stubbed `fetch` |
+
+Repository tests use a local D1 database, not a mock. The Cloudflare plugin runs them inside the Workers
+runtime and the setup file applies the real migrations, so queries, constraints and the Drizzle driver
+behave as in production without Docker. Plain SQLite would use a different driver, and Testcontainers has
+no D1 image to run.
+
+Storage is isolated per test file. Tests in the same file share data.
