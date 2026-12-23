@@ -10,10 +10,13 @@ change can do, so look for that first. The rules are in [CLAUDE.md](CLAUDE.md), 
   and subqueries.
 - A `userId` that comes from the request instead of `c.var.user.id`.
 - An answer that tells someone else's record apart from a missing one.
-- User data in logs, error messages, URLs or query strings, or a response with fields the screen does not use.
+- User data in logs or error messages, or a response with fields the screen does not use.
+- Anything in a URL, of the API or of a page, beyond what CLAUDE.md allows, even when only its owner sees it.
 - An `/api/*` route mounted before the session check, or a new public route.
 - Data that stays in the browser after signing out.
-- A repository method without a test in which a second user fails to read, change or delete the record.
+- A repository method without a test in which a second user fails to read, change or delete the record, as
+  CLAUDE.md describes. Report it as Important even when the method is correct, and separately from a missing
+  filter.
 - An edited migration that already exists on `main`, or one that breaks the version still running, since
   migrations run before the new code is live.
 - Writes that must succeed together but do not use `database.batch()`.
