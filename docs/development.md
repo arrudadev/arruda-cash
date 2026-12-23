@@ -86,6 +86,8 @@ is wrong, say so.
 Push the branch and open a pull request against `main`. Agents do this only when asked, and never merge.
 
 - The title follows the commit format. The description says what changed, why and how it was verified.
+- Claude reviews every push to a pull request that is not a draft. Open it as a draft while it is unfinished,
+  check each finding against the code before acting on it, and answer the ones that are wrong.
 - CI must pass. Merge with "Rebase and merge", which keeps the atomic commits, then delete the branch.
 - To pick up changes from `main`, rebase the branch and push it with `--force-with-lease`. Never force-push
   `main`.

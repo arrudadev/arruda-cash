@@ -81,6 +81,10 @@ the repository settings on GitHub, under Secrets and variables > Actions, and ad
 | Secret   | `CLOUDFLARE_ACCOUNT_ID` | The ID of the Cloudflare account                  |
 | Variable | `DEPLOY_ENABLED`        | `true`                                            |
 
+Claude reviews every push to a pull request that is not a draft, following [REVIEW.md](REVIEW.md) and
+[CLAUDE.md](CLAUDE.md). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, which `/install-github-app` creates from
+Claude Code, and uses the limits of that subscription.
+
 Migrations run before the new version is live, so the previous version must keep working with them. To
 remove or rename a column, first deploy code that no longer uses it.
 
