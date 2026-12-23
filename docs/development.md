@@ -85,7 +85,7 @@ is wrong, say so.
 
 Push the branch and open a pull request against `main`. Agents do this only when asked, and never merge.
 
-- The title follows the commit format. The description says what changed, why and how it was verified.
+- The title follows the commit format. The description uses the sections below.
 - Claude reviews every push to a pull request that is not a draft. Open it as a draft while it is unfinished,
   check each finding against the code before acting on it, and answer the ones that are wrong.
 - CI must pass. Merge with "Rebase and merge", which keeps the atomic commits, then delete the branch.
@@ -93,3 +93,15 @@ Push the branch and open a pull request against `main`. Agents do this only when
   `main`.
 - If `main` gained a migration in the meantime, keep the one from `main`, delete yours and generate it again.
   This is safe only because an unmerged migration has not reached production.
+
+Pull request descriptions are in English and have these sections:
+
+| Section                  | Content                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `## What and why`        | What changes for the user or the code, and the reason                        |
+| `## How it was verified` | What was run or exercised, and the result                                    |
+| `## Not tested`          | What was not tested or was left out, and why. Write "Nothing" if it is empty |
+| `## User data`           | Only if it touches user data: how it is isolated and which tests prove it    |
+| `## Migration`           | Only if there is one: why the version still running keeps working            |
+
+Keep it short and do not list the files or repeat the diff. Update it when later commits make it wrong.
