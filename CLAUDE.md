@@ -49,9 +49,13 @@ All domain data belongs to one user and must never reach another person. These r
   reads, updates and deletes, including lookups by ID.
 - The `userId` comes from `c.var.user.id`, never from the request body, path or query.
 - Someone else's record is a `NotFoundError`, the same answer as a record that does not exist.
-- Every repository method has a test in which a second user cannot read, change or delete the record.
+- Every repository method has a test in which a second user cannot read, change or delete the record. For one
+  that creates or totals, the test shows that the second user's list or total does not include it.
 - Mount new modules in `app.ts` after the `/api/*` session check. Do not add public routes unasked.
-- Never put user data in logs, error messages or URLs, including query strings. Log IDs instead.
+- Never put user data in logs or error messages. Log IDs instead.
+- URLs, of the API or of a page, may only carry IDs, enums, dates, page numbers and sort orders. Send anything
+  else, such as the text of a search or an amount, in the body of a `POST`, and keep it in component state on
+  the page.
 - Return only the fields the screen needs, never a whole row by default.
 - Never use real data in tests, seeds, fixtures or documentation.
 
