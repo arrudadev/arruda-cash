@@ -402,13 +402,13 @@ describe("sync", () => {
     });
   });
 
-  it("marks a connection that no longer exists as failed", async () => {
+  it("tells apart a connection that no longer exists", async () => {
     await addBank();
     pluggy.items = {};
 
     await sync();
 
-    await expect(onlyBank()).resolves.toMatchObject({ status: "failed" });
+    await expect(onlyBank()).resolves.toMatchObject({ status: "not_found" });
   });
 
   it.each([

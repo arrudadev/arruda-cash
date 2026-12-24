@@ -32,7 +32,7 @@ export const bank = sqliteTable(
     name: text("name").notNull(),
     pluggyItemId: text("pluggy_item_id").notNull(),
     active: integer("active", { mode: "boolean" }).default(true).notNull(),
-    status: text("status", { enum: ["ok", "expired", "failed"] })
+    status: text("status", { enum: ["ok", "expired", "not_found", "failed"] })
       .default("ok")
       .notNull(),
     syncedAt: integer("synced_at", { mode: "timestamp_ms" }),

@@ -191,6 +191,7 @@ describe("accounts list flow", () => {
   it.each([
     ["expired", "A autorização venceu. Renove no Meu Pluggy.", 1],
     ["failed", "Não foi possível atualizar este banco.", 0],
+    ["not_found", "Não encontramos essa conexão. Confira o ID deste banco.", 0],
   ] as const)("tells that the bank %s", async (status, text, links) => {
     await open(overview({ banks: [bank({ status })] }));
 

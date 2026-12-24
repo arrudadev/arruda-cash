@@ -16,7 +16,7 @@ export interface Bank {
   name: string;
   itemId: string;
   active: boolean;
-  status: "ok" | "expired" | "failed";
+  status: "ok" | "expired" | "not_found" | "failed";
   accounts: Account[];
 }
 
