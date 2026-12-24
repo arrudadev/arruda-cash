@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/global/lib/query-client";
@@ -61,10 +61,15 @@ async function submitCredentials() {
   return user;
 }
 
+async function chooseSignOut(user: UserEvent) {
+  await user.click(await screen.findByRole("button", { name: "Minha conta" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Sair" }));
+  return screen.findByRole("dialog", { name: "Sair do Arruda Cash?" });
+}
+
 async function openSignOut() {
   const user = await submitCredentials();
-  await user.click(await screen.findByRole("button", { name: "Sair" }));
-  return { user, dialog: await screen.findByRole("dialog", { name: "Sair do Arruda Cash?" }) };
+  return { user, dialog: await chooseSignOut(user) };
 }
 
 function stubMobileViewport() {
@@ -83,13 +88,10 @@ describe("auth flow", () => {
 
     await submitCredentials();
 
-    expect(await screen.findByRole("heading", { name: "Olá, Ana" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Visão geral" })).toBeInTheDocument();
   });
 
-  it.each(["desktop", "mobile"])("signs out after confirmation on %s", async (viewport) => {
-    if (viewport === "mobile") {
-      stubMobileViewport();
-    }
+  it("signs out after confirmation in the account menu", async () => {
     renderApp();
 
     const { user, dialog } = await openSignOut();
@@ -98,6 +100,19 @@ describe("auth flow", () => {
 
     expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
     expect(signedIn).toBe(false);
+  });
+
+  it("signs out after confirmation in the drawer on mobile", async () => {
+    stubMobileViewport();
+    renderApp();
+    const user = await submitCredentials();
+
+    await user.click(await screen.findByRole("link", { name: "Mais" }));
+    await user.click(screen.getByRole("button", { name: /^Sair/ }));
+    const drawer = await screen.findByRole("dialog", { name: "Sair do Arruda Cash?" });
+    await user.click(within(drawer).getByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
   });
 
   it("stays signed in when the sign-out is canceled", async () => {
@@ -125,7 +140,7 @@ describe("auth flow", () => {
       "Não foi possível concluir a operação.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
-    await user.click(screen.getByRole("button", { name: "Sair" }));
+    await chooseSignOut(user);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -135,7 +150,7 @@ describe("auth flow", () => {
     renderApp(queryClient);
 
     await submitCredentials();
-    await screen.findByRole("heading", { name: "Olá, Ana" });
+    await screen.findByRole("heading", { name: "Visão geral" });
 
     expect(queryClient.getQueryData(["items"])).toBeUndefined();
   });

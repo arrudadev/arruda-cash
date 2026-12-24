@@ -1,0 +1,35 @@
+import { cn } from "cn";
+import { ArrowLeft } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { buttonVariants } from "@/global/components/ui/button";
+
+interface PageProps {
+  title: string;
+  /** Where the back arrow goes, on mobile only. */
+  backTo?: string;
+  children: ReactNode;
+}
+
+export function Page({ title, backTo, children }: PageProps) {
+  return (
+    <main className="flex flex-1 flex-col gap-4 p-4 md:gap-6 md:p-8">
+      <header className="flex min-h-11 items-center gap-1 md:min-h-9">
+        {backTo && (
+          <Link
+            to={backTo}
+            aria-label="Voltar"
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "icon" }),
+              "-ml-2 md:hidden [&_svg:not([class*='size-'])]:size-5",
+            )}
+          >
+            <ArrowLeft aria-hidden />
+          </Link>
+        )}
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      </header>
+      {children}
+    </main>
+  );
+}
