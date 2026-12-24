@@ -1,4 +1,5 @@
 import { Navigate, useLocation } from "react-router";
+import { AppIcon } from "@/global/components/app-icon";
 import { FullPageSpinner } from "@/global/components/full-page-spinner";
 import {
   Card,
@@ -22,10 +23,11 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center p-6">
-      <Card className="w-full max-w-sm">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-4">
+      <AppIcon className="size-10" />
+      <Card className="w-full max-w-sm gap-4 [--card-spacing:--spacing(6)]">
         <CardHeader>
-          <CardTitle>
+          <CardTitle className="leading-6">
             <h1>Arruda Cash</h1>
           </CardTitle>
           <CardDescription>Entre com seu e-mail e senha.</CardDescription>
