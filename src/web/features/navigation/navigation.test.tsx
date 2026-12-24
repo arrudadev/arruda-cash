@@ -15,8 +15,13 @@ const fetchMock = vi.hoisted(() => {
 
 const session = { user: { id: "1", name: "Ana", email: "ana@example.com" }, session: { id: "1" } };
 
+const noAccounts = { canSync: true, firstChoice: false, lastSyncedAt: null, banks: [] };
+
 beforeEach(() => {
-  fetchMock.mockImplementation(async () => Response.json(session));
+  fetchMock.mockImplementation(async (input) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input, location.origin);
+    return Response.json(pathname === "/api/accounts" ? noAccounts : session);
+  });
 });
 
 async function renderAt(path: string) {
@@ -50,7 +55,7 @@ describe("navigation", () => {
     await renderAt(path);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(emptyTitle);
+    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent(emptyTitle);
     expect(activeLinks(sidebar())).toEqual([title]);
     expect(activeLinks(bottomBar())).toEqual([tab]);
   });
