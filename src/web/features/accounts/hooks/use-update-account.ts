@@ -15,7 +15,6 @@ interface Change {
   syncEnabled: boolean;
 }
 
-/** Turns the synchronization of an account on or off, showing it before the API answers. */
 export function useUpdateAccount() {
   const queryClient = useQueryClient();
 

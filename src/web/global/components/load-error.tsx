@@ -7,7 +7,6 @@ interface LoadErrorProps {
   retrying: boolean;
 }
 
-/** What a page shows, below its title, when its data could not be loaded. */
 export function LoadError({ onRetry, retrying }: LoadErrorProps) {
   return (
     <EmptyPage

@@ -5,7 +5,6 @@ import { Spinner } from "@/global/components/ui/spinner";
 interface SyncButtonProps {
   onClick: () => void;
   pending: boolean;
-  /** Without it, only the icon is shown. */
   label?: string | undefined;
   className?: string;
 }

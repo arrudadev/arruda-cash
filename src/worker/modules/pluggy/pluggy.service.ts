@@ -7,14 +7,12 @@ export interface PluggyOwner {
 }
 
 export class PluggyService {
-  /** `owner` is undefined when the app has no Pluggy credentials. */
   constructor(private readonly owner: PluggyOwner | undefined) {}
 
   isAvailableTo(userId: string) {
     return this.owner?.userId === userId;
   }
 
-  /** Throws `PluggyNotConfiguredError` for who may not call Pluggy, before any request. */
   assertAvailableTo(userId: string) {
     this.clientFor(userId);
   }

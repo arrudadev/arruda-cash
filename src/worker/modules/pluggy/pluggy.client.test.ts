@@ -15,7 +15,7 @@ const authenticated = () => Response.json({ apiKey: "key" });
 const itemRead = () => Response.json({ status: "UPDATED" });
 const failed = (status: number) => new Response("{}", { status });
 
-/** Authenticates, then answers each call with the next of `answers`. `null` is a network failure. */
+/** `null` in `answers` is a network failure. */
 function fetchAnswering(...answers: (Response | null)[]) {
   const fetch = vi.fn<Fetch>().mockResolvedValueOnce(authenticated());
   for (const answer of answers) {

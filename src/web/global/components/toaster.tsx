@@ -5,7 +5,6 @@ import { useIsMobile } from "@/global/hooks/use-is-mobile";
 // Above the bottom bar, which is 65 px high.
 const mobileOffset = { bottom: "calc(65px + 1rem)", left: "1rem", right: "1rem" };
 
-/** Short messages in a corner, shown with `toast` from sonner. */
 export function Toaster() {
   const offset = useIsMobile() ? mobileOffset : "1.5rem";
 

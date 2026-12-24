@@ -8,7 +8,6 @@ interface PageProps {
   title: string;
   /** Where the back arrow goes, on mobile only. */
   backTo?: string;
-  /** Buttons and notes at the end of the header. */
   actions?: ReactNode;
   children: ReactNode;
 }

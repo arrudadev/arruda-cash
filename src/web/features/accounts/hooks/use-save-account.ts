@@ -8,7 +8,6 @@ interface AccountForm {
   syncEnabled?: boolean;
 }
 
-/** Saves what was typed about an account. It settles when the list was loaded again. */
 export function useSaveAccount() {
   const queryClient = useQueryClient();
 

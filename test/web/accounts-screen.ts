@@ -20,7 +20,6 @@ export async function openAccounts(api: ReturnType<typeof accountsApi>, data?: A
 export const toggle = (name: string) =>
   screen.getByRole("switch", { name: new RegExp(`^Sincronizar ${name},`) });
 
-/** The ways to leave a panel on desktop besides its buttons. */
 export const waysToDismiss = [
   ["the X", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Fechar" }))],
   ["Escape", (user: UserEvent) => user.keyboard("{Escape}")],

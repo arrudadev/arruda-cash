@@ -20,7 +20,6 @@ export interface Bank {
   accounts: Account[];
 }
 
-/** The answer of `GET /api/accounts`. */
 export interface AccountsOverview {
   canSync: boolean;
   firstChoice: boolean;
@@ -44,7 +43,6 @@ export function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** The accounts that a synchronization reads: found, turned on and in an active bank. */
 export function syncingAccounts(banks: Bank[]) {
   return banks
     .filter((bank) => bank.active)

@@ -1,11 +1,3 @@
-/**
- * Why a call to an outside service failed:
- * - `unavailable`: it did not answer, or answered that it cannot right now.
- * - `not_found`: it does not know what was asked for.
- * - `unauthorized`: it did not accept our credentials.
- * - `rejected`: it did not accept the request we built.
- * - `invalid_response`: it answered something we do not understand.
- */
 export type ExternalFailureKind =
   "unavailable" | "not_found" | "unauthorized" | "rejected" | "invalid_response";
 
@@ -16,7 +8,6 @@ export class ExternalServiceError extends Error {
     readonly kind: ExternalFailureKind,
     readonly status: number | undefined,
     readonly operation: string,
-    /** The fields of the response that did not match, without their values. */
     readonly issues?: string[],
     options?: ErrorOptions,
   ) {

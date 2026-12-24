@@ -10,7 +10,6 @@ import { noStore, securityHeaders } from "./response-headers";
 export interface HttpEnv {
   Variables: {
     requestId: string;
-    /** Set once there is a session, for the logs. */
     userId?: string;
     errorCode?: string;
   };

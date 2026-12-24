@@ -9,7 +9,6 @@ const messages: Record<string, string> = {
   BANK_LIMIT_REACHED: "O limite é de 20 bancos ativos. Desative um para continuar.",
 };
 
-/** The text of an error code of this feature, or `undefined` for any other failure. */
 export function codeMessage(error: Error) {
   if (!(error instanceof ApiError)) {
     return undefined;

@@ -18,14 +18,12 @@ interface SidePanelProps {
   title: string;
   description?: string;
   onSubmit: (fields: FormData) => void;
-  /** What has the focus when the panel opens. */
   initialFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
-  /** The buttons. One of them should submit. */
+  /** One of the buttons should submit. */
   footer: ReactNode;
 }
 
-/** A form beside the page, or in a drawer from the bottom on mobile. */
 export function SidePanel({
   open,
   onOpenChange,

@@ -32,18 +32,14 @@ export type NewBank = Pick<Bank, "id" | "name" | "pluggyItemId" | "syncedAt">;
 export type BankChanges = Partial<Omit<Bank, "id">>;
 export type AccountEdit = Partial<Pick<BankAccount, "displayName" | "syncEnabled" | "reviewedAt">>;
 
-/** What Pluggy tells about an account. */
 export type AccountData = Pick<
   BankAccount,
   "pluggyAccountId" | "type" | "originalName" | "lastDigits"
 >;
 
-/** What reading a bank changes in the stored accounts. */
 export interface AccountChanges {
   inserted: AccountData[];
-  /** Stored accounts that were found again, which now belong to the bank that was read. */
   found: (AccountData & { id: string })[];
-  /** IDs of the stored accounts that the bank no longer returns. */
   missing: string[];
 }
 
@@ -76,7 +72,6 @@ export class AccountsRepository {
     return updated.length > 0;
   }
 
-  /** Records that the user has decided about every account they have so far. */
   async reviewAccounts(userId: string, reviewedAt: Date) {
     await this.database
       .update(bankAccount)
@@ -91,7 +86,6 @@ export class AccountsRepository {
     ]);
   }
 
-  /** Changes a bank and, in the same transaction, the accounts read from it. */
   async saveBank(userId: string, id: string, changes: BankChanges, accounts = noChanges) {
     const [saved] = await this.database.batch([
       this.database

@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type AccountsOverview, accountsQueryKey } from "../lib/accounts";
 
-/** Puts in the cache the list that the API returned after a change. */
 export function useReplaceAccounts() {
   const queryClient = useQueryClient();
 
