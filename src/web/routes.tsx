@@ -1,4 +1,4 @@
-import { Navigate, type RouteObject } from "react-router";
+import type { RouteObject } from "react-router";
 import { AccountsPage } from "./features/accounts/pages/accounts-page";
 import { RequireAuth } from "./features/auth/components/require-auth";
 import { LoginPage } from "./features/auth/pages/login-page";
@@ -9,6 +9,7 @@ import { MorePage } from "./features/navigation/pages/more-page";
 import { OverviewPage } from "./features/overview/pages/overview-page";
 import { TransactionsPage } from "./features/transactions/pages/transactions-page";
 import { ErrorPage } from "./global/components/error-page";
+import { NotFoundPage } from "./global/components/not-found-page";
 
 export const routes: RouteObject[] = [
   {
@@ -31,7 +32,7 @@ export const routes: RouteObject[] = [
           },
         ],
       },
-      { path: "*", element: <Navigate to="/" replace /> },
+      { path: "*", element: <NotFoundPage /> },
     ],
   },
 ];
