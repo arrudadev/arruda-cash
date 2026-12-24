@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { clearUserData, sessionQueryKey } from "@/global/lib/query-client";
 import { authClient } from "../lib/auth-client";
-import { AuthError } from "../lib/auth-error";
+import { authRequest } from "../lib/auth-request";
 
 interface Credentials {
   email: string;
@@ -13,10 +13,7 @@ export function useSignIn() {
 
   return useMutation({
     mutationFn: async (credentials: Credentials) => {
-      const { error } = await authClient.signIn.email(credentials);
-      if (error) {
-        throw new AuthError(error);
-      }
+      await authRequest(() => authClient.signIn.email(credentials));
     },
     onSuccess: () => {
       clearUserData(queryClient);
