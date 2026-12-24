@@ -113,6 +113,10 @@ know what was asked for (`not_found`), refused our keys (`unauthorized`) or our 
 answered something unexpected (`invalid_response`). It carries the operation, the status and the fields that did
 not match, never what was sent or received, because it reaches the logs.
 
+A call that only reads may be made again, once, when the service failed for a moment: a network error or a `500`,
+`502`, `503` or `504`. A timeout, a `429` or a refusal is not repeated. Count the repetitions against the limit of
+subrequests of the request, as `PluggyClient` does.
+
 A secret that the app can work without is declared in `cloudflare.config.ts` only in development mode, because a
 declared secret that is missing blocks the deploy.
 

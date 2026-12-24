@@ -6,6 +6,10 @@ import { z } from "zod";
 
 const defaultBaseUrl = "https://api.pluggy.ai";
 const timeoutMs = 10_000;
+const retryPauseMs = 500;
+// A synchronization of 20 banks makes 41 calls, and Workers Free allows 50 subrequests per request.
+const retriesPerSession = 5;
+const passingStatuses = new Set([500, 502, 503, 504]);
 
 export type PluggyAccountType = "checking" | "savings" | "credit_card";
 
@@ -62,6 +66,7 @@ interface PluggyClientOptions {
   clientSecret: string;
   fetch: (input: string, init: RequestInit) => Promise<Response>;
   baseUrl?: string;
+  retryPauseMs?: number;
 }
 
 export class PluggyClient {
@@ -69,7 +74,8 @@ export class PluggyClient {
 
   async connect(): Promise<PluggySession> {
     const { clientId, clientSecret } = this.options;
-    const { apiKey } = await this.request("POST /auth", "/auth", authSchema, {
+    const retries = { left: retriesPerSession };
+    const { apiKey } = await this.request(retries, "POST /auth", "/auth", authSchema, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ clientId, clientSecret }),
@@ -79,6 +85,7 @@ export class PluggyClient {
     return {
       getItem: async (itemId) => {
         const item = await this.request(
+          retries,
           "GET /items",
           `/items/${encodeURIComponent(itemId)}`,
           itemSchema,
@@ -90,6 +97,7 @@ export class PluggyClient {
 
       listAccounts: async (itemId) => {
         const { results } = await this.request(
+          retries,
           "GET /accounts",
           `/accounts?itemId=${encodeURIComponent(itemId)}`,
           accountsSchema,
@@ -106,17 +114,16 @@ export class PluggyClient {
   }
 
   private async request<T>(
+    retries: { left: number },
     operation: string,
     path: string,
     schema: z.ZodType<T>,
     init: RequestInit,
   ) {
-    const { fetch, baseUrl = defaultBaseUrl } = this.options;
-
-    const signal = AbortSignal.timeout(timeoutMs);
-    const response = await fetch(`${baseUrl}${path}`, { ...init, signal }).catch(() => {
+    const { response, signal } = await this.send(retries, path, init);
+    if (!response) {
       throw new PluggyError("unavailable", undefined, operation);
-    });
+    }
 
     if (!response.ok) {
       // Workers allows few open connections, and an unread body keeps one busy.
@@ -139,6 +146,30 @@ export class PluggyClient {
     }
     return result.data;
   }
+
+  // Every call only reads or authenticates, so one that failed for a moment can be made again.
+  private async send(retries: { left: number }, path: string, init: RequestInit) {
+    const { fetch, baseUrl = defaultBaseUrl, retryPauseMs: pause = retryPauseMs } = this.options;
+    const attempt = async () => {
+      const signal = AbortSignal.timeout(timeoutMs);
+      const response = await fetch(`${baseUrl}${path}`, { ...init, signal }).catch(() => undefined);
+      return { response, signal };
+    };
+
+    const first = await attempt();
+    if (!isPassing(first) || retries.left === 0) {
+      return first;
+    }
+    retries.left -= 1;
+    await first.response?.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    return attempt();
+  }
+}
+
+/** A call that ran out of time is not made again, or the person would wait twice as long. */
+function isPassing({ response, signal }: { response: Response | undefined; signal: AbortSignal }) {
+  return response ? passingStatuses.has(response.status) : !signal.aborted;
 }
 
 function errorKind(status: number): ExternalFailureKind {
