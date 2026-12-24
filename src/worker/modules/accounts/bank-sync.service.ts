@@ -183,7 +183,10 @@ export class BankSyncService {
     try {
       await write();
     } catch (error) {
-      const banks = await this.repository.listBanks(userId);
+      // The failure of the write is the one to report, even when this lookup fails too.
+      const banks = await this.repository.listBanks(userId).catch(() => {
+        throw error;
+      });
       assertNotAdded(
         banks.filter((bank) => bank.id !== bankId),
         itemId,

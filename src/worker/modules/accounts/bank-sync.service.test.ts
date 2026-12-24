@@ -198,6 +198,16 @@ describe("addBank", () => {
 
     await expect(addBank()).rejects.toBe(failure);
   });
+
+  it("reports the failure to write when looking for the bank fails too", async () => {
+    const failure = new Error("write failed");
+    vi.spyOn(repository, "createBank").mockImplementationOnce(async () => {
+      vi.spyOn(repository, "listBanks").mockRejectedValueOnce(new Error("lookup failed"));
+      throw failure;
+    });
+
+    await expect(addBank()).rejects.toBe(failure);
+  });
 });
 
 describe("editBank", () => {
