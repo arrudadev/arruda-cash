@@ -1,0 +1,326 @@
+import { env } from "cloudflare:workers";
+import { PluggyClient } from "@worker/modules/pluggy/pluggy.client";
+import { PluggyService } from "@worker/modules/pluggy/pluggy.service";
+import { createDatabase } from "@worker/platform/database/database";
+import { createLogger } from "@worker/platform/logger/logger";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createUser } from "../../../../test/worker/create-user";
+import { type FakeAccount, type FakeItem, fakePluggy } from "../../../../test/worker/fake-pluggy";
+import { AccountsRepository } from "./accounts.repository";
+import { activeBankLimit, BankSyncService } from "./bank-sync.service";
+
+const repository = new AccountsRepository(createDatabase(env.DB));
+const logger = createLogger();
+
+const itemId = "11111111-1111-4111-8111-111111111111";
+const newItemId = "22222222-2222-4222-8222-222222222222";
+
+const checking: FakeAccount = { id: "checking", name: "Conta corrente", number: "0001/12345-0" };
+const card: FakeAccount = {
+  id: "card",
+  name: "Cartão",
+  type: "CREDIT",
+  subtype: "CREDIT_CARD",
+  number: "9999",
+};
+
+let owner: string;
+let pluggy: ReturnType<typeof fakePluggy>;
+
+function serviceFor(ownerUserId: string | undefined = owner) {
+  const client = new PluggyClient({
+    clientId: "fake-client-id",
+    clientSecret: "fake-client-secret",
+    fetch: pluggy.fetch,
+  });
+  const credentials = ownerUserId ? { userId: ownerUserId, client } : undefined;
+  return new BankSyncService(repository, new PluggyService(credentials, logger), logger);
+}
+
+const addBank = (id = itemId, userId = owner) =>
+  serviceFor().addBank(userId, { name: "Banco Exemplo", itemId: id });
+
+async function onlyBank() {
+  const [bank, ...others] = await repository.listBanks(owner);
+  if (!bank || others.length) {
+    throw new Error("Expected one bank");
+  }
+  return bank;
+}
+
+async function storedAccount(pluggyAccountId: string) {
+  const accounts = await repository.listAccounts(owner);
+  const account = accounts.find((item) => item.pluggyAccountId === pluggyAccountId);
+  if (!account) {
+    throw new Error(`No account ${pluggyAccountId}`);
+  }
+  return account;
+}
+
+async function addStoredBank(userId: string, active = true) {
+  const id = crypto.randomUUID();
+  await repository.createBank(
+    userId,
+    { id, name: "Banco Modelo", pluggyItemId: crypto.randomUUID(), syncedAt: null },
+    { inserted: [], found: [], missing: [] },
+  );
+  await repository.saveBank(userId, id, { active });
+  return id;
+}
+
+beforeEach(async () => {
+  vi.spyOn(logger, "warn").mockImplementation(() => {});
+  owner = await createUser();
+  pluggy = fakePluggy({ [itemId]: { accounts: [checking, card] } });
+});
+
+describe("addBank", () => {
+  it("saves the bank with its accounts turned off and not reviewed", async () => {
+    await addBank();
+
+    const bank = await onlyBank();
+    expect(bank).toMatchObject({ pluggyItemId: itemId, status: "ok", syncedAt: expect.any(Date) });
+    await expect(storedAccount("card")).resolves.toMatchObject({
+      bankId: bank.id,
+      type: "credit_card",
+      lastDigits: "9999",
+      syncEnabled: false,
+      reviewedAt: null,
+    });
+    await expect(storedAccount("checking")).resolves.toMatchObject({ lastDigits: "3450" });
+  });
+
+  it("refuses a connection that was already added, even to an inactive bank", async () => {
+    await addBank();
+    await repository.saveBank(owner, (await onlyBank()).id, { active: false });
+    pluggy.fetch.mockClear();
+
+    await expect(addBank()).rejects.toMatchObject({ code: "BANK_ALREADY_ADDED" });
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+  });
+
+  it("limits the active banks", async () => {
+    for (let count = 0; count < activeBankLimit; count++) {
+      await addStoredBank(owner);
+    }
+
+    await expect(addBank()).rejects.toMatchObject({ code: "BANK_LIMIT_REACHED" });
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not count the inactive banks against the limit", async () => {
+    for (let count = 0; count < activeBankLimit; count++) {
+      await addStoredBank(owner, count > 0);
+    }
+
+    await addBank();
+
+    await expect(repository.listBanks(owner)).resolves.toHaveLength(activeBankLimit + 1);
+  });
+
+  it.each([
+    ["does not exist", {}, "BANK_ITEM_NOT_FOUND"],
+    ["has expired", { [itemId]: { status: "LOGIN_ERROR" } }, "BANK_ITEM_EXPIRED"],
+    ["cannot be read", { [itemId]: { itemError: 500 } }, "PLUGGY_UNAVAILABLE"],
+    [
+      "has accounts that cannot be read",
+      { [itemId]: { accountsError: 429 } },
+      "PLUGGY_UNAVAILABLE",
+    ],
+  ])("saves nothing when the connection %s", async (_, items: Record<string, FakeItem>, code) => {
+    pluggy.items = items;
+
+    await expect(addBank()).rejects.toMatchObject({ code });
+    await expect(repository.listBanks(owner)).resolves.toEqual([]);
+    await expect(repository.listAccounts(owner)).resolves.toEqual([]);
+  });
+
+  it("saves nothing when Pluggy refuses the keys", async () => {
+    pluggy.authError = 401;
+
+    await expect(addBank()).rejects.toMatchObject({ code: "PLUGGY_UNAVAILABLE" });
+    await expect(repository.listBanks(owner)).resolves.toEqual([]);
+  });
+
+  it.each([
+    ["is not the owner", () => serviceFor("another-user")],
+    ["has no credentials", () => serviceFor("")],
+  ])("does not call Pluggy when the app %s", async (_, service) => {
+    await expect(service().addBank(owner, { name: "Banco", itemId })).rejects.toMatchObject({
+      code: "PLUGGY_NOT_CONFIGURED",
+    });
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+  });
+
+  it("moves to the new bank an account that was in another one", async () => {
+    await addBank();
+    const before = await storedAccount("checking");
+    await repository.updateAccount(owner, before.id, {
+      displayName: "Dia a dia",
+      syncEnabled: true,
+    });
+    pluggy.items[newItemId] = { accounts: [checking] };
+
+    await addBank(newItemId);
+
+    const [, newBank] = await repository.listBanks(owner);
+    await expect(storedAccount("checking")).resolves.toMatchObject({
+      id: before.id,
+      bankId: newBank?.id,
+      displayName: "Dia a dia",
+      syncEnabled: true,
+    });
+  });
+
+  it("says the connection was added when it happens while Pluggy is read", async () => {
+    const answer = pluggy.fetch.getMockImplementation();
+    pluggy.fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes("/accounts")) {
+        await repository.createBank(
+          owner,
+          { id: crypto.randomUUID(), name: "Outro", pluggyItemId: itemId, syncedAt: null },
+          { inserted: [], found: [], missing: [] },
+        );
+      }
+      return answer?.(input, init) as Promise<Response>;
+    });
+
+    await expect(addBank()).rejects.toMatchObject({ code: "BANK_ALREADY_ADDED" });
+    await expect(repository.listBanks(owner)).resolves.toHaveLength(1);
+  });
+
+  it("lets any other failure to write through", async () => {
+    const failure = new Error("write failed");
+    vi.spyOn(repository, "createBank").mockRejectedValueOnce(failure);
+
+    await expect(addBank()).rejects.toBe(failure);
+  });
+});
+
+describe("editBank", () => {
+  async function addChosenBank() {
+    await addBank();
+    const account = await storedAccount("checking");
+    await repository.updateAccount(owner, account.id, {
+      displayName: "Dia a dia",
+      syncEnabled: true,
+    });
+    pluggy.fetch.mockClear();
+    return { bank: await onlyBank(), account };
+  }
+
+  it("renames and deactivates without calling Pluggy", async () => {
+    const { bank } = await addChosenBank();
+
+    await serviceFor("another-user").editBank(owner, bank.id, {
+      name: "Novo nome",
+      active: false,
+      itemId,
+    });
+
+    await expect(onlyBank()).resolves.toMatchObject({ name: "Novo nome", active: false });
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+  });
+
+  it("limits the active banks when one is activated again", async () => {
+    const inactive = await addStoredBank(owner, false);
+    for (let count = 0; count < activeBankLimit; count++) {
+      await addStoredBank(owner);
+    }
+
+    await expect(serviceFor().editBank(owner, inactive, { active: true })).rejects.toMatchObject({
+      code: "BANK_LIMIT_REACHED",
+    });
+  });
+
+  it.each([
+    ["the same account IDs", ["checking", "card"]],
+    ["new account IDs", ["new-checking", "new-card"]],
+  ])(
+    "changes the connection and keeps the accounts, with %s",
+    async (_, [first = "", second = ""]) => {
+      const { bank, account } = await addChosenBank();
+      await repository.saveBank(owner, bank.id, { status: "expired" });
+      pluggy.items = {
+        [newItemId]: {
+          accounts: [
+            { ...checking, id: first },
+            { ...card, id: second },
+          ],
+        },
+      };
+
+      await serviceFor().editBank(owner, bank.id, { itemId: newItemId });
+
+      await expect(onlyBank()).resolves.toMatchObject({ pluggyItemId: newItemId, status: "ok" });
+      await expect(repository.listAccounts(owner)).resolves.toHaveLength(2);
+      await expect(storedAccount(first)).resolves.toMatchObject({
+        id: account.id,
+        displayName: "Dia a dia",
+        syncEnabled: true,
+        missingSince: null,
+      });
+    },
+  );
+
+  it("does not match two cards with the same digits", async () => {
+    pluggy.items[itemId] = { accounts: [card, { ...card, id: "other-card" }] };
+    await addBank();
+    const bank = await onlyBank();
+    pluggy.items[newItemId] = {
+      accounts: [
+        { ...card, id: "new-card" },
+        { ...card, id: "new-other-card" },
+      ],
+    };
+
+    await serviceFor().editBank(owner, bank.id, { itemId: newItemId });
+
+    const accounts = await repository.listAccounts(owner);
+    expect(accounts).toHaveLength(4);
+    expect(accounts.filter((account) => account.missingSince)).toHaveLength(2);
+  });
+
+  it.each([
+    ["does not exist", {}, "BANK_ITEM_NOT_FOUND"],
+    ["has expired", { [newItemId]: { status: "LOGIN_ERROR" } }, "BANK_ITEM_EXPIRED"],
+  ])("changes nothing when the new connection %s", async (_, items, code) => {
+    const { bank } = await addChosenBank();
+    pluggy.items = items;
+
+    await expect(
+      serviceFor().editBank(owner, bank.id, { name: "Novo nome", itemId: newItemId }),
+    ).rejects.toMatchObject({ code });
+    await expect(onlyBank()).resolves.toEqual(bank);
+  });
+
+  it("refuses the connection of another bank", async () => {
+    const { bank } = await addChosenBank();
+    pluggy.items[newItemId] = { accounts: [] };
+    await addBank(newItemId);
+
+    await expect(
+      serviceFor().editBank(owner, bank.id, { itemId: newItemId }),
+    ).rejects.toMatchObject({ code: "BANK_ALREADY_ADDED" });
+  });
+
+  it("only lets the owner of the credentials change the connection", async () => {
+    const { bank } = await addChosenBank();
+
+    await expect(
+      serviceFor("another-user").editBank(owner, bank.id, { itemId: newItemId }),
+    ).rejects.toMatchObject({ code: "PLUGGY_NOT_CONFIGURED" });
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not find the bank of another user, before any other answer", async () => {
+    const { bank } = await addChosenBank();
+    const other = await createUser();
+
+    await expect(
+      serviceFor().editBank(other, bank.id, { name: "Invadido", itemId, active: true }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+    await expect(onlyBank()).resolves.toEqual(bank);
+  });
+});
