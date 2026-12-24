@@ -112,7 +112,7 @@ export class BankSyncService {
 
     // One bank at a time, because an account may have moved from one to another.
     for (const { bank, result } of reads) {
-      if (result === "expired" || result === "failed") {
+      if (typeof result === "string") {
         await this.repository.saveBank(userId, bank.id, { status: result });
         continue;
       }
@@ -140,7 +140,7 @@ export class BankSyncService {
     userId: string,
     session: PluggySession,
     bank: Bank,
-  ): Promise<AccountData[] | "expired" | "failed"> {
+  ): Promise<AccountData[] | Exclude<Bank["status"], "ok">> {
     try {
       return (await readAccounts(session, bank.pluggyItemId)) ?? "expired";
     } catch (error) {
@@ -149,7 +149,7 @@ export class BankSyncService {
       }
       // The request succeeds, so this failure is not seen anywhere else.
       logFailure(this.logger, error, { userId, bankId: bank.id });
-      return "failed";
+      return error.kind === "not_found" ? "not_found" : "failed";
     }
   }
 

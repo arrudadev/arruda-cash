@@ -5,6 +5,12 @@ import { type Account, type Bank, plural } from "../lib/accounts";
 import { AccountRow } from "./account-row";
 import { PluggyLink } from "./pluggy-link";
 
+const problems = {
+  expired: "A autorização venceu. Renove no Meu Pluggy.",
+  not_found: "Não encontramos essa conexão. Confira o ID deste banco.",
+  failed: "Não foi possível atualizar este banco.",
+};
+
 interface BankCardProps {
   bank: Bank;
   firstChoice: boolean;
@@ -64,9 +70,7 @@ function Situation({ bank, firstChoice }: BankCardProps) {
     return (
       <p className="flex items-start gap-1.5 text-sm text-destructive">
         <CircleAlert aria-hidden className="mt-0.75 size-3.5 shrink-0" />
-        {bank.status === "expired"
-          ? "A autorização venceu. Renove no Meu Pluggy."
-          : "Não foi possível atualizar este banco."}
+        {problems[bank.status]}
       </p>
     );
   }

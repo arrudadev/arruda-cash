@@ -264,7 +264,7 @@ describe("POST /api/accounts/sync", () => {
 
     expect(response.status).toBe(200);
     expect(((await response.json()) as AccountsOverview).banks).toContainEqual(
-      expect.objectContaining({ id: bankId, status: "failed" }),
+      expect.objectContaining({ id: bankId, status: "not_found" }),
     );
   });
 
