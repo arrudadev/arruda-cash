@@ -81,9 +81,9 @@ the repository settings on GitHub, under Secrets and variables > Actions, and ad
 | Secret   | `CLOUDFLARE_ACCOUNT_ID` | The ID of the Cloudflare account                  |
 | Variable | `DEPLOY_ENABLED`        | `true`                                            |
 
-Claude reviews every push to a pull request that is not a draft, following [REVIEW.md](REVIEW.md) and
-[CLAUDE.md](CLAUDE.md). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, which `/install-github-app` creates from
-Claude Code, and uses the limits of that subscription.
+Claude reviews every push to a pull request that is not a draft, unless it only changes `design/`, following
+[REVIEW.md](REVIEW.md) and [CLAUDE.md](CLAUDE.md). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, which
+`/install-github-app` creates from Claude Code, and uses the limits of that subscription.
 
 Dependabot opens pull requests once a month with new versions of packages and actions, at least a week after
 their release, and at any time for vulnerable ones. Claude does not review them. Read the release notes before
