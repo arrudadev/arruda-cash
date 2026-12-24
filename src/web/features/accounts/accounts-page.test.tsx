@@ -1,0 +1,327 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/global/lib/query-client";
+import { accountsApi } from "../../../../test/web/accounts-api";
+import { account, bank, overview } from "../../../../test/web/accounts-fixtures";
+import { renderApp } from "../../../../test/web/render-app";
+import { stubMobileViewport } from "../../../../test/web/viewport";
+import { type AccountsOverview, accountsQueryKey } from "./lib/accounts";
+
+let api: ReturnType<typeof accountsApi>;
+
+// The auth client captures `fetch` on import, so it has to be replaced before that.
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", mock);
+  return mock;
+});
+
+beforeEach(() => {
+  api = accountsApi();
+  fetchMock.mockImplementation(api.fetch);
+});
+
+async function open(data?: AccountsOverview) {
+  if (data) {
+    api.overview = data;
+  }
+  const user = renderApp("/accounts");
+  await screen.findByRole("heading", { level: 1 });
+  await waitFor(() =>
+    expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument(),
+  );
+  return user;
+}
+
+const main = () => within(screen.getByRole("main"));
+const bankCard = (name: string) => within(screen.getByRole("region", { name }));
+const toggle = (name: string) =>
+  screen.getByRole("switch", { name: new RegExp(`^Sincronizar ${name},`) });
+const row = (name: string) => {
+  const item = toggle(name).closest("li");
+  if (!item) {
+    throw new Error(`No row for ${name}`);
+  }
+  return item;
+};
+const syncRequests = () => api.requests.filter(({ path }) => path === "/api/accounts/sync");
+
+describe("accounts page", () => {
+  it("shows gray blocks while loading", async () => {
+    api.respond("GET /api/accounts", () => new Promise<Response>(() => {}));
+    renderApp("/accounts");
+
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Bancos e cartões");
+    expect(main().getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(main().getByText(/Escolha de quais contas/)).toBeInTheDocument();
+  });
+
+  it("offers to try again when it cannot load", async () => {
+    api.fail("GET /api/accounts", 400);
+    const user = await open();
+
+    expect(await screen.findByText("Não foi possível carregar")).toBeInTheDocument();
+    api.responses.clear();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    expect(await screen.findByRole("region", { name: "Banco Exemplo" })).toBeInTheDocument();
+  });
+
+  it("explains that the app has no credentials for who cannot synchronize", async () => {
+    await open(overview({ canSync: false, banks: [] }));
+
+    expect(
+      main().getByText("A conexão com a Pluggy não está configurada para este usuário."),
+    ).toBeInTheDocument();
+    expect(main().getByRole("link", { name: "Abrir o Meu Pluggy" })).toHaveAttribute(
+      "href",
+      "https://meu.pluggy.ai",
+    );
+    expect(main().queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("describes the banks and accounts and when they were synchronized", async () => {
+    await open();
+
+    expect(main().getByText(/^Sincronizado hoje às \d+h\d{2}$/)).toBeInTheDocument();
+    expect(main().getByRole("button", { name: "Sincronizar" })).toBeEnabled();
+    expect(bankCard("Banco Exemplo").getByText("2 de 3 sincronizando")).toBeInTheDocument();
+    expect(row("Cartão 0000")).toHaveTextContent("Cartão de crédito, final 0000");
+    expect(row("Poupança")).toHaveTextContent("Não sincroniza");
+    expect(row("Conta corrente")).not.toHaveTextContent("Não sincroniza");
+    expect(toggle("Conta corrente")).toBeChecked();
+    expect(toggle("Poupança")).not.toBeChecked();
+    expect(screen.getByText(/Para incluir outro banco/)).toBeInTheDocument();
+  });
+
+  it("shows the name the user gave to an account", async () => {
+    await open(
+      overview({
+        banks: [bank({ accounts: [account({ displayName: "Dia a dia", lastDigits: null })] })],
+      }),
+    );
+
+    expect(row("Dia a dia")).toHaveTextContent("Dia a diaConta corrente");
+  });
+
+  it("neither offers to synchronize nor to add a bank to who cannot", async () => {
+    await open(overview({ canSync: false }));
+
+    expect(main().queryByRole("button", { name: /Sincronizar/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Para incluir outro banco/)).not.toBeInTheDocument();
+  });
+
+  describe("first choice", () => {
+    const firstChoice = (enabled: boolean[]) =>
+      overview({
+        firstChoice: true,
+        banks: [
+          bank({
+            accounts: enabled.map((syncEnabled, index) =>
+              account({ id: `${index}`, originalName: `Conta ${index}`, syncEnabled }),
+            ),
+          }),
+          bank({ id: "bank-2", name: "Banco Modelo", accounts: [account({ id: "other" })] }),
+        ],
+      });
+
+    it("says what was found and counts the accounts that will synchronize", async () => {
+      await open(firstChoice([true, true, false]));
+
+      expect(main().getByText(/Você pode mudar depois/)).toBeInTheDocument();
+      expect(main().getByText("Encontramos 4 contas em 2 bancos")).toBeInTheDocument();
+      expect(main().getByText("Nada é importado antes de você escolher.")).toBeInTheDocument();
+      expect(bankCard("Banco Exemplo").getByText("3 contas encontradas")).toBeInTheDocument();
+      expect(bankCard("Banco Modelo").getByText("1 conta encontrada")).toBeInTheDocument();
+      expect(main().getByRole("button", { name: "Sincronizar 3 contas" })).toBeInTheDocument();
+      expect(screen.queryByText("Não sincroniza")).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Sincronizado/)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [[false], "Sincronizar 1 conta"],
+      [[], "Sincronizar 1 conta"],
+    ])("labels the button by what is turned on: %j", async (enabled, label) => {
+      await open(firstChoice(enabled));
+
+      expect(main().getByRole("button", { name: label })).toBeInTheDocument();
+    });
+
+    it("only says synchronize when nothing is turned on", async () => {
+      await open(
+        overview({
+          firstChoice: true,
+          banks: [bank({ accounts: [account({ syncEnabled: false })] })],
+        }),
+      );
+
+      expect(main().getByRole("button", { name: "Sincronizar" })).toBeInTheDocument();
+      expect(main().getByText("Encontramos 1 conta em 1 banco")).toBeInTheDocument();
+    });
+
+    it("keeps the button above the bottom bar on mobile", async () => {
+      stubMobileViewport();
+      await open(firstChoice([true]));
+
+      expect(main().getByRole("button", { name: "Sincronizar 2 contas" })).toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ["a checking account", "checking", "A Conta digital está desligada até você ativar."],
+    ["a card", "credit_card", "O Conta digital está desligado até você ativar."],
+  ] as const)("points out %s that is new", async (_, type, description) => {
+    const added = account({
+      id: "new",
+      originalName: "Conta digital",
+      type,
+      syncEnabled: false,
+      isNew: true,
+    });
+    await open(overview({ banks: [bank({ name: "Banco Modelo", accounts: [added] })] }));
+
+    expect(main().getByText("1 conta nova no Banco Modelo")).toBeInTheDocument();
+    expect(main().getByText(description)).toBeInTheDocument();
+  });
+
+  it("counts several new accounts, and is shorter about one on mobile", async () => {
+    const added = (id: string) => account({ id, syncEnabled: false, isNew: true });
+    await open(overview({ banks: [bank({ accounts: [added("a"), added("b")] })] }));
+
+    expect(main().getByText("2 contas novas")).toBeInTheDocument();
+    expect(main().getByText("Estão desligadas até você ativar.")).toBeInTheDocument();
+  });
+
+  it("does not repeat the name of a new account on mobile", async () => {
+    stubMobileViewport();
+    await open(overview({ banks: [bank({ accounts: [account({ isNew: true })] })] }));
+
+    expect(main().getByText("Está desligada até você ativar.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["expired", "A autorização venceu. Renove no Meu Pluggy.", 1],
+    ["failed", "Não foi possível atualizar este banco.", 0],
+  ] as const)("tells that the bank %s", async (status, text, links) => {
+    await open(overview({ banks: [bank({ status })] }));
+
+    const card = bankCard("Banco Exemplo");
+    expect(card.getByText(text)).toBeInTheDocument();
+    expect(card.queryAllByRole("link", { name: "Abrir o Meu Pluggy" })).toHaveLength(links);
+    expect(toggle("Conta corrente")).toBeEnabled();
+  });
+
+  it("offers to renew at the end of the card on mobile", async () => {
+    stubMobileViewport();
+    await open(overview({ banks: [bank({ status: "expired" })] }));
+
+    expect(
+      bankCard("Banco Exemplo").getByRole("link", { name: "Abrir o Meu Pluggy" }),
+    ).toBeInTheDocument();
+  });
+
+  it("disables the accounts of an inactive bank", async () => {
+    await open(overview({ banks: [bank({ active: false, status: "expired" })] }));
+
+    expect(
+      bankCard("Banco Exemplo").getByText("Desativado. O que já entrou continua."),
+    ).toBeInTheDocument();
+    expect(toggle("Conta corrente")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText(/autorização venceu/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["desktop", false],
+    ["mobile", true],
+  ])("keeps a missing account out of the counts on %s", async (_, mobile) => {
+    if (mobile) {
+      stubMobileViewport();
+    }
+    const gone = account({ id: "gone", originalName: "Antiga", isMissing: true });
+    await open(overview({ banks: [bank({ accounts: [account(), gone] })] }));
+
+    expect(bankCard("Banco Exemplo").getByText("1 de 1 sincronizando")).toBeInTheDocument();
+    expect(row("Antiga")).toHaveTextContent("Não encontrada no banco");
+    expect(toggle("Antiga")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("turns an account on at once and saves it", async () => {
+    const user = await open();
+    api.respond("PATCH /api/accounts/account-3", () => new Promise<Response>(() => {}));
+
+    await user.click(toggle("Poupança"));
+
+    expect(toggle("Poupança")).toBeChecked();
+    expect(bankCard("Banco Exemplo").getByText("3 de 3 sincronizando")).toBeInTheDocument();
+    expect(api.requests).toContainEqual({
+      method: "PATCH",
+      path: "/api/accounts/account-3",
+      body: { syncEnabled: true },
+    });
+  });
+
+  it("puts the switch back and says so when saving fails", async () => {
+    const user = await open();
+    api.fail("PATCH /api/accounts/account-1", 500);
+
+    await user.click(toggle("Conta corrente"));
+
+    expect(await screen.findByText("Não foi possível salvar. Tente de novo.")).toBeInTheDocument();
+    expect(toggle("Conta corrente")).toBeChecked();
+  });
+
+  it("synchronizes and shows the new list", async () => {
+    let answer: (response: Response) => void = () => {};
+    api.respond(
+      "POST /api/accounts/sync",
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    const user = await open();
+
+    await user.click(main().getByRole("button", { name: "Sincronizar" }));
+    expect(main().getByRole("button", { name: "Sincronizar" })).toBeDisabled();
+    answer(Response.json(overview({ banks: [bank({ name: "Banco Atualizado" })] })));
+
+    expect(await screen.findByRole("region", { name: "Banco Atualizado" })).toBeInTheDocument();
+  });
+
+  it("says why it could not synchronize and loads the list again", async () => {
+    const user = await open();
+    api.fail("POST /api/accounts/sync", 502, "PLUGGY_UNAVAILABLE");
+    api.overview = overview({ banks: [bank({ name: "Banco Recarregado" })] });
+
+    await user.click(main().getByRole("button", { name: "Sincronizar" }));
+
+    expect(
+      await screen.findByText("A Pluggy não respondeu. Tente de novo em alguns minutos."),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Banco Recarregado" })).toBeInTheDocument();
+  });
+
+  it("has an icon button to synchronize on mobile", async () => {
+    stubMobileViewport();
+    const user = await open();
+
+    await user.click(main().getByRole("button", { name: "Sincronizar" }));
+
+    await waitFor(() => expect(syncRequests()).toHaveLength(1));
+    expect(screen.queryByText(/^Sincronizado/)).not.toBeInTheDocument();
+  });
+
+  it("does not bring the data back after the cache is dropped", async () => {
+    let answer: (response: Response) => void = () => {};
+    api.respond(
+      "POST /api/accounts/sync",
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    const queryClient = createQueryClient();
+    const user = renderApp("/accounts", queryClient);
+    await user.click(await screen.findByRole("button", { name: "Sincronizar" }));
+
+    queryClient.removeQueries({ queryKey: accountsQueryKey });
+    answer(Response.json(overview()));
+
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(queryClient.getQueryData(accountsQueryKey)).toBeUndefined();
+  });
+});
