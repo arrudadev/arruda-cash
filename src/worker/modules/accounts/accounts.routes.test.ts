@@ -3,7 +3,8 @@ import { createApp } from "@worker/app";
 import { createAuth } from "@worker/modules/auth/auth";
 import { UserProvisioningService } from "@worker/modules/auth/user-provisioning.service";
 import { createPlatform } from "@worker/platform/platform";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakePluggy } from "../../../../test/worker/fake-pluggy";
 import { AccountsRepository } from "./accounts.repository";
 import type { AccountsOverview } from "./accounts.service";
 
@@ -151,6 +152,75 @@ describe("PATCH /api/accounts/:id", () => {
     const { accountId } = await addStoredBank(ana.id);
 
     const response = await call(ana, "PATCH", `/${accountId}`, body);
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("bank routes", () => {
+  const itemId = "11111111-1111-4111-8111-111111111111";
+  const body = { name: "Banco Modelo", itemId: ` ${itemId.toUpperCase()} ` };
+  let pluggy: ReturnType<typeof fakePluggy>;
+
+  beforeEach(() => {
+    pluggy = fakePluggy({ [itemId]: { accounts: [{ id: "a", name: "Conta digital" }] } });
+    vi.spyOn(globalThis, "fetch").mockImplementation(pluggy.fetch);
+  });
+
+  it("adds a bank and then edits it, answering with the whole list", async () => {
+    const added = await call(ana, "POST", "/banks", body);
+    const overview = (await added.json()) as AccountsOverview;
+    const bank = overview.banks.find((item) => item.itemId === itemId);
+
+    expect(added.status).toBe(201);
+    expect(bank).toMatchObject({
+      name: "Banco Modelo",
+      accounts: [{ originalName: "Conta digital" }],
+    });
+
+    const edited = await call(ana, "PATCH", `/banks/${bank?.id}`, { name: "Novo nome" });
+
+    expect(edited.status).toBe(200);
+    expect(((await edited.json()) as AccountsOverview).banks).toContainEqual(
+      expect.objectContaining({ id: bank?.id, name: "Novo nome" }),
+    );
+  });
+
+  it("answers for the bank of another user as for one that does not exist", async () => {
+    const { bankId } = await addStoredBank(ana.id);
+
+    const others = await call(bia, "PATCH", `/banks/${bankId}`, { name: "Invadido" });
+    const missing = await call(bia, "PATCH", `/banks/${crypto.randomUUID()}`, { name: "Nada" });
+
+    expect(others.status).toBe(404);
+    expect(await others.json()).toEqual(await missing.json());
+    await expect(repository.listBanks(ana.id)).resolves.not.toContainEqual(
+      expect.objectContaining({ name: "Invadido" }),
+    );
+  });
+
+  it("answers who is not the owner as an app without credentials, without calling Pluggy", async () => {
+    const unconfigured = createApp(platform);
+
+    const notOwner = await call(bia, "POST", "/banks", body);
+    const noCredentials = await call(ana, "POST", "/banks", body, unconfigured);
+
+    expect([notOwner.status, noCredentials.status]).toEqual([409, 409]);
+    const answer = await notOwner.json();
+    expect(answer).toMatchObject({ error: { code: "PLUGGY_NOT_CONFIGURED" } });
+    expect(await noCredentials.json()).toEqual(answer);
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["POST", "/banks", { name: "  ", itemId }],
+    ["POST", "/banks", { name: "a".repeat(61), itemId }],
+    ["POST", "/banks", { name: "Banco", itemId: "not-an-id" }],
+    ["POST", "/banks", { name: "Banco" }],
+    ["PATCH", `/banks/${itemId}`, {}],
+    ["PATCH", "/banks/not-an-id", { name: "Banco" }],
+  ])("refuses %s %s with %j", async (method, path, invalid) => {
+    const response = await call(ana, method, path, invalid);
 
     expect(response.status).toBe(400);
   });

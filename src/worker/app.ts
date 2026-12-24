@@ -13,7 +13,7 @@ export function createApp({ config, database, logger }: Platform) {
 
   // Everything mounted after this line needs a session.
   app.use("/api/*", createRequireSession(auth));
-  app.route("/api/accounts", createAccountsRoutes({ database, pluggy: config.pluggy }));
+  app.route("/api/accounts", createAccountsRoutes({ database, logger, pluggy: config.pluggy }));
 
   return app;
 }
