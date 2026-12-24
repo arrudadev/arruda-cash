@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/global/lib/query-client";
 import { accountsApi } from "../../../../test/web/accounts-api";
 import { bank, overview } from "../../../../test/web/accounts-fixtures";
-import { openAccounts } from "../../../../test/web/accounts-screen";
+import { openAccounts, waysToDismiss } from "../../../../test/web/accounts-screen";
 import { renderApp } from "../../../../test/web/render-app";
 import { stubMobileViewport } from "../../../../test/web/viewport";
 import { type AccountsOverview, accountsQueryKey } from "./lib/accounts";
@@ -107,6 +107,33 @@ describe("bank panel flow", () => {
     await fill(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Confira o ID no Meu Pluggy.");
+  });
+
+  it.each(waysToDismiss)(
+    "closes with %s, forgetting what was typed and the error",
+    async (_, dismiss) => {
+      api.fail("POST /api/accounts/banks", 422, "BANK_ITEM_NOT_FOUND");
+      const user = await openAdd();
+      await fill(user);
+      await screen.findByRole("alert");
+
+      await dismiss(user);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await user.click(screen.getByRole("button", { name: "Adicionar banco" }));
+
+      expect(await screen.findByRole("textbox", { name: "Nome do banco" })).toHaveValue("");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(waysToDismiss)("does not close with %s while it saves", async (_, dismiss) => {
+    api.respond("POST /api/accounts/banks", () => new Promise<Response>(() => {}));
+    const user = await openAdd();
+    await fill(user);
+
+    await dismiss(user);
+
+    expect(screen.getByRole("dialog", { name: "Adicionar banco" })).toBeInTheDocument();
   });
 
   it("edits the name and turns the bank off", async () => {

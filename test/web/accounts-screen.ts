@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { expect } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
 import type { accountsApi } from "./accounts-api";
@@ -18,3 +19,9 @@ export async function openAccounts(api: ReturnType<typeof accountsApi>, data?: A
 
 export const toggle = (name: string) =>
   screen.getByRole("switch", { name: new RegExp(`^Sincronizar ${name},`) });
+
+/** The ways to leave a panel on desktop besides its buttons. */
+export const waysToDismiss = [
+  ["the X", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Fechar" }))],
+  ["Escape", (user: UserEvent) => user.keyboard("{Escape}")],
+] as const;
