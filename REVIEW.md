@@ -12,6 +12,10 @@ change can do, so look for that first. The rules are in [CLAUDE.md](CLAUDE.md), 
 - An answer that tells someone else's record apart from a missing one.
 - Real data in tests, seeds, fixtures or documentation.
 - User data in logs or error messages, or a response with fields the screen does not use.
+- In `src/worker`, a failure that would not show in the logs: a `catch` or `.catch()` that neither throws nor
+  calls `logFailure`, a `5xx` thrown from one without the original error as `cause`, an outside client that
+  throws something else than `ExternalServiceError`, or an error logged with `console` or the logger directly.
+  The `.catch()` whose result is checked and thrown right after it is fine.
 - Anything in a URL, of the API or of a page, beyond what CLAUDE.md allows, even when only its owner sees it.
 - An `/api/*` route mounted before the session check, or a new public route.
 - Data that stays in the browser after signing out.
