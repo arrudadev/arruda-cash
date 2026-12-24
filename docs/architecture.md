@@ -124,8 +124,8 @@ declared secret that is missing blocks the deploy.
 
 - Validate input with `validate(target, zodSchema)`. Failures become a `400` listing the invalid paths.
 - Services throw `AppError` subclasses such as `NotFoundError`. The router turns them into
-  `{ "error": { "code", "message", "requestId" } }`. Any other error is returned as a generic `500`. An error
-  that wraps another one passes it as `cause`.
+  `{ "error": { "code", "message", "requestId" } }`. Any other error is returned as a generic `500`. A `5xx`
+  that wraps another error passes it as `cause`, which the logs show.
 - Responses are never cached (`Cache-Control: no-store`) and carry security headers. The headers of the
   static files, including the Content Security Policy, are in `public/_headers`.
 

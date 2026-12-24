@@ -41,9 +41,9 @@ a platform limitation or a non-obvious constraint. Never describe what the code 
   `ApiError.code`; its `message` is already in Portuguese.
 - Never edit an applied migration. Change the schema and generate a new one.
 - Every failure of the API has to be in the logs, once. Code that catches an error and carries on, answering with
-  a fallback or a status, calls `logFailure`. Code that throws does not log, because the router does, and keeps
-  the original error as `cause`. An outside client throws an `ExternalServiceError`. See
-  [Logs](docs/architecture.md#logs).
+  a fallback or a status, calls `logFailure`. Code that throws does not log, because the router does. A `5xx`
+  keeps the original error as `cause`, unless that error quotes what was sent or received. An outside client
+  throws an `ExternalServiceError`. See [Logs](docs/architecture.md#logs).
 
 ## User data
 
