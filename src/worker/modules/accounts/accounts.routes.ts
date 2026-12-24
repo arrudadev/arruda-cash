@@ -26,7 +26,6 @@ export function createAccountsRoutes({ database, logger, pluggy }: AccountsDepen
         fetch: (input, init) => fetch(input, init),
       }),
     },
-    logger,
   );
   const repository = new AccountsRepository(database);
   const controller = new AccountsController(

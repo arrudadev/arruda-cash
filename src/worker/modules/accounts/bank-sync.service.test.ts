@@ -34,7 +34,7 @@ function serviceFor(ownerUserId: string | undefined = owner) {
     fetch: pluggy.fetch,
   });
   const credentials = ownerUserId ? { userId: ownerUserId, client } : undefined;
-  return new BankSyncService(repository, new PluggyService(credentials, logger), logger);
+  return new BankSyncService(repository, new PluggyService(credentials), logger);
 }
 
 const addBank = (id = itemId, userId = owner) =>

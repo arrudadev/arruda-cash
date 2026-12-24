@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createLogger } from "../logger/logger";
-import { ConflictError } from "./app-error";
+import { AppError, ConflictError } from "./app-error";
+import { ExternalServiceError } from "./external-service-error";
 import { createRouter } from "./router";
 import { validate } from "./validate";
 
 const logger = createLogger();
 vi.spyOn(logger, "info").mockImplementation(() => {});
+vi.spyOn(logger, "warn").mockImplementation(() => {});
 vi.spyOn(logger, "error").mockImplementation(() => {});
 
 beforeEach(() => {
@@ -19,6 +21,14 @@ function buildRouter() {
     throw new ConflictError("Already exists");
   });
   router.get("/crash", () => {
+    throw new Error("secret detail");
+  });
+  router.get("/outside", () => {
+    const cause = new ExternalServiceError("pluggy", "unavailable", 503, "GET /items");
+    throw new AppError(502, "OUTSIDE_UNAVAILABLE", "It did not answer", { cause });
+  });
+  router.get("/signed-in/crash", (c) => {
+    c.set("userId", "user-1");
     throw new Error("secret detail");
   });
   router.post("/items", validate("json", z.object({ name: z.string().min(1) })), (c) =>
@@ -41,16 +51,55 @@ describe("createRouter", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
-      error: { code: "CONFLICT", message: "Already exists" },
+      error: {
+        code: "CONFLICT",
+        message: "Already exists",
+        requestId: response.headers.get("x-request-id"),
+      },
     });
   });
 
-  it("hides and logs unexpected errors", async () => {
-    const response = await buildRouter().request("/crash");
+  it("hides unexpected errors and answers with what finds them in the logs", async () => {
+    const response = await buildRouter().request("/signed-in/crash");
 
     expect(response.status).toBe(500);
-    expect(await response.text()).not.toContain("secret detail");
-    expect(logger.error).toHaveBeenCalledOnce();
+    const requestId = response.headers.get("x-request-id");
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "INTERNAL_ERROR", message: "Internal server error", requestId },
+    });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      {
+        requestId,
+        userId: "user-1",
+        code: "INTERNAL_ERROR",
+        source: "app",
+        error: expect.any(Error),
+      },
+      "failure",
+    );
+  });
+
+  it("logs the failure of an outside service with where it comes from", async () => {
+    await buildRouter().request("/outside");
+
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        code: "OUTSIDE_UNAVAILABLE",
+        source: "pluggy",
+        kind: "unavailable",
+        status: 503,
+        operation: "GET /items",
+      }),
+      "failure",
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it.each(["/conflict", "/missing"])("does not log %s as a failure", async (path) => {
+    await buildRouter().request(path);
+
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it("returns JSON for unknown routes", async () => {
@@ -61,14 +110,14 @@ describe("createRouter", () => {
   });
 
   it.each([
-    ["/conflict", 409],
-    ["/crash", 500],
-    ["/missing", 404],
-  ])("logs the request to %s", async (path, status) => {
+    ["/conflict", 409, "CONFLICT", undefined],
+    ["/signed-in/crash", 500, "INTERNAL_ERROR", "user-1"],
+    ["/missing", 404, "NOT_FOUND", undefined],
+  ])("logs the request to %s", async (path, status, code, userId) => {
     await buildRouter().request(path);
 
     expect(logger.info).toHaveBeenCalledWith(
-      expect.objectContaining({ method: "GET", path, status }),
+      expect.objectContaining({ method: "GET", path, status, code, userId }),
       "request",
     );
   });
