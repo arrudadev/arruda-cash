@@ -14,8 +14,10 @@ interface FailureContext {
  * is `warn` when there is nothing for us to fix.
  */
 export function logFailure(logger: Logger, error: Error, context: FailureContext = {}) {
-  // An application error says what to answer; what caused it says what went wrong.
-  const origin = error.cause instanceof Error ? error.cause : error;
+  // An application error says what to answer; what caused it says what went wrong. The failure of an
+  // outside service stays its own, whatever caused it.
+  const wraps = !(error instanceof ExternalServiceError) && error.cause instanceof Error;
+  const origin = wraps ? (error.cause as Error) : error;
 
   if (origin instanceof ExternalServiceError) {
     const { service, kind, status, operation, issues } = origin;

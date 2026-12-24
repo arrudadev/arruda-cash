@@ -18,8 +18,9 @@ export class ExternalServiceError extends Error {
     readonly operation: string,
     /** The fields of the response that did not match, without their values. */
     readonly issues?: string[],
+    options?: ErrorOptions,
   ) {
-    super(`${service} ${operation} failed with ${status ?? "no response"}`);
+    super(`${service} ${operation} failed with ${status ?? "no response"}`, options);
     this.name = "ExternalServiceError";
   }
 }
