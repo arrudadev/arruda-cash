@@ -139,8 +139,15 @@ the Free plan. To follow them as they happen:
 pnpm cf observability tail --worker arruda-cash
 ```
 
-Filter by `message` equal to `failure` to see only what needs a look. Every error answer of the API has a
-`requestId`, also in the `X-Request-Id` header: filter by it to find that request.
+To see what needs a look, filter by `level` equal to `error` or `warn`, not by the message:
+
+- A `failure` line was written by the app, and the table below reads it.
+- A line with `source` equal to `auth` comes from Better Auth, with its own message.
+- A Worker that is stopped, such as for exceeding the CPU limit, cannot write a line. Cloudflare still records the
+  invocation: filter by `$workers.outcome` different from `ok`.
+
+Every error answer of the API has a `requestId`, also in the `X-Request-Id` header: filter by it to find that
+request.
 
 | `source`   | `kind`             | What happened                                                            |
 | ---------- | ------------------ | ------------------------------------------------------------------------ |
