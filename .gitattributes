@@ -1,0 +1,2 @@
+# Do not add -diff: Gitleaks reads the diffs, so it would stop looking for secrets in these files.
+design/*.pen linguist-generated=true

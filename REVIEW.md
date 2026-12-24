@@ -32,6 +32,8 @@ Other violations of CLAUDE.md are Nits.
 
 ## How to review
 
+- Get the diff with `gh pr diff <number> --exclude 'design/*.pen'` and never open those files. They are Pencil
+  documents of several MB, which say nothing as text.
 - Read the code around the diff. Follow each new value from the request to the database and back.
 - Check that tests would fail if the behavior broke, not only that they exist.
 - Give a concrete scenario for each finding, with the file and line that prove it.
@@ -47,5 +49,6 @@ Important. Report it again until it is fixed or an answer points to the code tha
 ## Do not report
 
 - What CI already enforces: formatting, lint, types and import boundaries.
+- Anything in `design/`.
 - Generated files: `pnpm-lock.yaml`, `auth.schema.ts`, `src/web/global/components/ui` and migration snapshots.
 - Preferences with no effect on behavior, and abstractions for needs that do not exist yet.
