@@ -1,7 +1,7 @@
 import { ChevronRight, CircleAlert } from "lucide-react";
 import { useId } from "react";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
-import { type Bank, plural } from "../lib/accounts";
+import { type Account, type Bank, plural } from "../lib/accounts";
 import { AccountRow } from "./account-row";
 import { PluggyLink } from "./pluggy-link";
 
@@ -12,7 +12,7 @@ interface BankCardProps {
 
 interface Props extends BankCardProps {
   onEdit: () => void;
-  onEditAccount: (accountId: string) => void;
+  onEditAccount: (account: Account) => void;
 }
 
 export function BankCard({ bank, firstChoice, onEdit, onEditAccount }: Props) {
@@ -46,7 +46,7 @@ export function BankCard({ bank, firstChoice, onEdit, onEditAccount }: Props) {
             account={account}
             bank={bank}
             firstChoice={firstChoice}
-            onEdit={() => onEditAccount(account.id)}
+            onEdit={() => onEditAccount(account)}
           />
         ))}
       </ul>

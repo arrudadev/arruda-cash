@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/global/lib/query-client";
 import { accountsApi } from "../../../../test/web/accounts-api";
@@ -358,6 +358,32 @@ describe("account panel", () => {
     expect(screen.getByRole("region", { name: "Banco Atualizado" })).toBeInTheDocument();
   });
 
+  it("keeps its fields when the list is replaced while it is open", async () => {
+    const queryClient = createQueryClient();
+    const user = renderApp("/accounts", queryClient);
+    await user.click(await screen.findByRole("button", { name: /^Cartão 0000/ }));
+    const toggleSync = await screen.findByRole("switch", { name: "Sincronizar lançamentos" });
+
+    act(() => {
+      queryClient.setQueryData(
+        accountsQueryKey,
+        overview({
+          banks: [
+            bank({
+              accounts: [
+                account({ id: "account-2", originalName: "Outro nome", syncEnabled: false }),
+              ],
+            }),
+          ],
+        }),
+      );
+    });
+    await waitFor(() => expect(screen.getAllByRole("switch", { hidden: true })).toHaveLength(2));
+
+    expect(screen.getByRole("dialog", { name: "Cartão 0000" })).toBeInTheDocument();
+    expect(toggleSync).toBeChecked();
+  });
+
   it("does not open when the switch of the row is used", async () => {
     const user = await open();
 
@@ -523,6 +549,24 @@ describe("bank panel", () => {
         },
       },
     ]);
+  });
+
+  it("keeps its fields when the list is replaced while it is open", async () => {
+    const queryClient = createQueryClient();
+    const user = renderApp("/accounts", queryClient);
+    await user.click(await screen.findByRole("button", { name: "Banco Exemplo" }));
+    const active = await screen.findByRole("switch", { name: "Banco ativo" });
+
+    act(() => {
+      queryClient.setQueryData(
+        accountsQueryKey,
+        overview({ banks: [bank({ name: "Banco Atualizado", active: false })] }),
+      );
+    });
+
+    await waitFor(() => expect(screen.getByText(/Desativado/)).toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "Banco Exemplo" })).toBeInTheDocument();
+    expect(active).toBeChecked();
   });
 
   it("starts empty after a bank was edited", async () => {
