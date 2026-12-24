@@ -25,7 +25,7 @@ The app runs at http://localhost:5173. There is no sign-up page: users are creat
 
 ## Git hooks
 
-[Lefthook](https://lefthook.dev) runs `pnpm check`, `pnpm typecheck` and `pnpm test` before each push and
+[Lefthook](https://lefthook.dev) runs `pnpm check`, `pnpm typecheck` and `pnpm test:coverage` before each push and
 blocks it if any of them fails. They run on the files in the working tree, including uncommitted changes.
 
 It also scans the commits being pushed for secrets with [Gitleaks](https://github.com/gitleaks/gitleaks).

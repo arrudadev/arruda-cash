@@ -183,3 +183,7 @@ behave as in production without Docker. Plain SQLite would use a different drive
 no D1 image to run.
 
 Storage is isolated per test file. Tests in the same file share data.
+
+`pnpm test:coverage` fails below the minimums in `vitest.config.ts`, which are for the whole project. Files that no
+test imports count as uncovered. The shadcn/ui components, the entrypoints and the table definitions are left out,
+because they have no logic of ours to test.
