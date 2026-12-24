@@ -8,10 +8,12 @@ interface PageProps {
   title: string;
   /** Where the back arrow goes, on mobile only. */
   backTo?: string;
+  /** Buttons and notes at the end of the header. */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
-export function Page({ title, backTo, children }: PageProps) {
+export function Page({ title, backTo, actions, children }: PageProps) {
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 md:gap-6 md:p-8">
       <header className="flex min-h-11 items-center gap-1 md:min-h-9">
@@ -28,6 +30,7 @@ export function Page({ title, backTo, children }: PageProps) {
           </Link>
         )}
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {actions && <div className="ml-auto flex items-center gap-3">{actions}</div>}
       </header>
       {children}
     </main>

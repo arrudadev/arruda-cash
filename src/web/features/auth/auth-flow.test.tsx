@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/global/lib/query-client";
 import { routes } from "@/routes";
+import { stubMobileViewport } from "../../../../test/web/viewport";
 
 // The auth client captures `fetch` on import, so it has to be replaced before that.
 const fetchMock = vi.hoisted(() => {
@@ -70,16 +71,6 @@ async function chooseSignOut(user: UserEvent) {
 async function openSignOut() {
   const user = await submitCredentials();
   return { user, dialog: await chooseSignOut(user) };
-}
-
-function stubMobileViewport() {
-  const matchMedia = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-    ...matchMedia(query),
-    matches: true,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
 }
 
 describe("auth flow", () => {
