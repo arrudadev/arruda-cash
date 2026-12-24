@@ -216,7 +216,7 @@ describe("PluggyClient", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  it("stops calling again after five times in a session", async () => {
+  it("stops calling again after three times in a session", async () => {
     const fetch = vi.fn<Fetch>(async () => failed(503)).mockResolvedValueOnce(authenticated());
     const session = await clientWith(fetch).connect();
 
@@ -224,8 +224,8 @@ describe("PluggyClient", () => {
       await failureOf(session.getItem(itemId));
     }
 
-    // The authentication, seven calls and five repetitions.
-    expect(fetch).toHaveBeenCalledTimes(13);
+    // The authentication, seven calls and three repetitions.
+    expect(fetch).toHaveBeenCalledTimes(11);
   });
 
   it("waits half a second before calling again", async () => {

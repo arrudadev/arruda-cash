@@ -8,7 +8,7 @@ const defaultBaseUrl = "https://api.pluggy.ai";
 const timeoutMs = 10_000;
 const retryPauseMs = 500;
 // A synchronization of 20 banks makes 41 calls, and Workers Free allows 50 subrequests per request.
-const retriesPerSession = 5;
+const retriesPerSession = 3;
 const passingStatuses = new Set([500, 502, 503, 504]);
 
 export type PluggyAccountType = "checking" | "savings" | "credit_card";
