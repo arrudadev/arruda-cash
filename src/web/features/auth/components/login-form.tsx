@@ -1,5 +1,6 @@
+import { CircleAlert } from "lucide-react";
 import type { FormEvent } from "react";
-import { Alert, AlertDescription } from "@/global/components/ui/alert";
+import { Alert, AlertTitle } from "@/global/components/ui/alert";
 import { Button } from "@/global/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/global/components/ui/field";
 import { Input } from "@/global/components/ui/input";
@@ -22,8 +23,9 @@ export function LoginForm() {
     <form onSubmit={handleSubmit}>
       <FieldGroup>
         {signIn.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{signIn.error.message}</AlertDescription>
+          <Alert variant="destructive" className="px-4 py-2.5 has-[>svg]:gap-x-3">
+            <CircleAlert aria-hidden />
+            <AlertTitle>{signIn.error.message}</AlertTitle>
           </Alert>
         )}
         <Field>
