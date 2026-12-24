@@ -324,3 +324,205 @@ describe("editBank", () => {
     await expect(onlyBank()).resolves.toEqual(bank);
   });
 });
+
+describe("sync", () => {
+  const other: FakeAccount = { id: "digital", name: "Conta digital", number: "55555-5" };
+  const sync = () => serviceFor().sync(owner);
+
+  async function enable(pluggyAccountId: string) {
+    const account = await storedAccount(pluggyAccountId);
+    await repository.updateAccount(owner, account.id, { syncEnabled: true });
+  }
+
+  async function bankWith(pluggyItemId: string) {
+    const banks = await repository.listBanks(owner);
+    const bank = banks.find((item) => item.pluggyItemId === pluggyItemId);
+    if (!bank) {
+      throw new Error("No such bank");
+    }
+    return bank;
+  }
+
+  it("confirms the first choice and leaves what appears later as new", async () => {
+    await addBank();
+    await enable("checking");
+    pluggy.items[itemId] = { accounts: [checking, card, other] };
+
+    await sync();
+
+    await expect(storedAccount("checking")).resolves.toMatchObject({
+      reviewedAt: expect.any(Date),
+    });
+    await expect(storedAccount("card")).resolves.toMatchObject({ reviewedAt: expect.any(Date) });
+    await expect(storedAccount("digital")).resolves.toMatchObject({
+      reviewedAt: null,
+      syncEnabled: false,
+    });
+  });
+
+  it("does not confirm a first choice with every account turned off", async () => {
+    await addBank();
+
+    await sync();
+
+    await expect(storedAccount("checking")).resolves.toMatchObject({ reviewedAt: null });
+  });
+
+  it("keeps the confirmation when Pluggy cannot be reached, without changing the banks", async () => {
+    await addBank();
+    await enable("checking");
+    const before = await onlyBank();
+    pluggy.authError = 500;
+
+    await expect(sync()).rejects.toMatchObject({ code: "PLUGGY_UNAVAILABLE" });
+
+    await expect(onlyBank()).resolves.toEqual(before);
+    await expect(storedAccount("card")).resolves.toMatchObject({ reviewedAt: expect.any(Date) });
+  });
+
+  it("updates the banks it can read when another one fails", async () => {
+    pluggy.items[newItemId] = { accounts: [other] };
+    await addBank();
+    await addBank(newItemId);
+    const failing = await bankWith(itemId);
+    pluggy.items[itemId] = { itemError: 500 };
+    pluggy.items[newItemId] = { accounts: [{ ...other, name: "Conta renomeada" }] };
+
+    await sync();
+
+    await expect(bankWith(itemId)).resolves.toEqual({ ...failing, status: "failed" });
+    const updated = await bankWith(newItemId);
+    expect(updated.status).toBe("ok");
+    expect(updated.syncedAt?.getTime()).toBeGreaterThanOrEqual(failing.syncedAt?.getTime() ?? 0);
+    await expect(storedAccount("digital")).resolves.toMatchObject({
+      originalName: "Conta renomeada",
+    });
+  });
+
+  it("marks a connection that no longer exists as failed", async () => {
+    await addBank();
+    pluggy.items = {};
+
+    await sync();
+
+    await expect(onlyBank()).resolves.toMatchObject({ status: "failed" });
+  });
+
+  it.each([
+    ["a login error", { status: "LOGIN_ERROR", accounts: [] }],
+    ["an expired consent", { consentExpiresAt: "2000-01-01T00:00:00.000Z", accounts: [] }],
+  ])("does not take the empty list of %s as accounts that are gone", async (_, item) => {
+    await addBank();
+    pluggy.items[itemId] = item;
+    pluggy.fetch.mockClear();
+
+    await sync();
+
+    await expect(onlyBank()).resolves.toMatchObject({ status: "expired" });
+    await expect(storedAccount("checking")).resolves.toMatchObject({ missingSince: null });
+    expect(pluggy.fetch.mock.calls.map(([url]) => String(url))).not.toContainEqual(
+      expect.stringContaining("/accounts"),
+    );
+  });
+
+  it("marks an account that is gone and takes it back when it returns", async () => {
+    await addBank();
+    await enable("card");
+    pluggy.items[itemId] = { accounts: [checking] };
+
+    await sync();
+    await expect(storedAccount("card")).resolves.toMatchObject({
+      missingSince: expect.any(Date),
+      syncEnabled: true,
+    });
+
+    pluggy.items[itemId] = { accounts: [checking, card] };
+    await sync();
+    await expect(storedAccount("card")).resolves.toMatchObject({
+      missingSince: null,
+      syncEnabled: true,
+    });
+  });
+
+  it("does not read an inactive bank", async () => {
+    await addBank();
+    await repository.saveBank(owner, (await onlyBank()).id, { active: false });
+    pluggy.fetch.mockClear();
+
+    await sync();
+
+    expect(pluggy.fetch).toHaveBeenCalledOnce();
+  });
+
+  it("does not duplicate a new account when two synchronizations run at once", async () => {
+    await addBank();
+    pluggy.items[itemId] = { accounts: [checking, card, other] };
+
+    await Promise.all([sync(), sync()]);
+
+    await expect(repository.listAccounts(owner)).resolves.toHaveLength(3);
+  });
+
+  it("does not read or change the banks of another user", async () => {
+    await addBank();
+    const stranger = await createUser();
+    const strangerItemId = crypto.randomUUID();
+    await repository.createBank(
+      stranger,
+      { id: crypto.randomUUID(), name: "Banco", pluggyItemId: strangerItemId, syncedAt: null },
+      { inserted: [], found: [], missing: [] },
+    );
+    const before = await repository.listBanks(stranger);
+    pluggy.fetch.mockClear();
+
+    await sync();
+
+    expect(pluggy.fetch.mock.calls.map(([url]) => String(url))).not.toContainEqual(
+      expect.stringContaining(strangerItemId),
+    );
+    await expect(repository.listBanks(stranger)).resolves.toEqual(before);
+  });
+
+  it.each([
+    ["is not the owner", () => serviceFor("another-user")],
+    ["has no credentials", () => serviceFor("")],
+  ])("neither calls Pluggy nor confirms anything when the app %s", async (_, service) => {
+    await addBank();
+    await enable("checking");
+    pluggy.fetch.mockClear();
+
+    await expect(service().sync(owner)).rejects.toMatchObject({ code: "PLUGGY_NOT_CONFIGURED" });
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+    await expect(storedAccount("checking")).resolves.toMatchObject({ reviewedAt: null });
+  });
+
+  it("logs a failure without names, numbers, keys or what Pluggy answered", async () => {
+    await addBank();
+    const bank = await onlyBank();
+    const lines: string[] = [];
+    for (const method of ["debug", "info", "warn", "error", "log"] as const) {
+      vi.spyOn(console, method).mockImplementation((...args) => {
+        lines.push(args.map(String).join(" "));
+      });
+    }
+    vi.mocked(logger.warn).mockRestore();
+    pluggy.items[itemId] = { accountsError: 500 };
+
+    await sync();
+
+    const output = lines.join("\n");
+    expect(output).toContain(bank.id);
+    expect(output).toContain("unavailable");
+    for (const secret of [
+      "Banco Exemplo",
+      "Conta corrente",
+      "12345",
+      "fake-client",
+      "fake-api-key",
+      "Fictional failure",
+      itemId,
+    ]) {
+      expect(output).not.toContain(secret);
+    }
+  });
+});

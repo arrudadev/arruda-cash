@@ -10,6 +10,7 @@ import {
   BankLimitReachedError,
 } from "./accounts.errors";
 import type { AccountData, AccountsRepository, Bank, BankChanges } from "./accounts.repository";
+import { isFirstChoice } from "./accounts.service";
 import { reconcileAccounts } from "./reconcile-accounts";
 
 export const activeBankLimit = 20;
@@ -83,6 +84,58 @@ export class BankSyncService {
         accounts,
       ),
     );
+  }
+
+  /** Reads every active bank. One that cannot be read does not hold back the others. */
+  async sync(userId: string) {
+    this.pluggy.assertAvailableTo(userId);
+    await this.confirmChoice(userId);
+
+    const session = await this.pluggy.connect(userId);
+    const banks = (await this.repository.listBanks(userId)).filter((bank) => bank.active);
+    const reads = await Promise.all(
+      banks.map(async (bank) => ({ bank, result: await this.readBank(session, bank) })),
+    );
+
+    // One bank at a time, because an account may have moved from one to another.
+    for (const { bank, result } of reads) {
+      if (result === "expired" || result === "failed") {
+        await this.repository.saveBank(userId, bank.id, { status: result });
+        continue;
+      }
+      const accounts = await this.repository.listAccounts(userId);
+      await this.repository.saveBank(
+        userId,
+        bank.id,
+        { status: "ok", syncedAt: new Date() },
+        reconcileAccounts(accounts, result, bank.id),
+      );
+    }
+  }
+
+  /** Synchronizing confirms the accounts chosen so far; new ones will wait for a decision. */
+  private async confirmChoice(userId: string) {
+    const accounts = await this.repository.listAccounts(userId);
+    // A first choice with everything turned off has not been made yet.
+    if (isFirstChoice(accounts) && !accounts.some((account) => account.syncEnabled)) {
+      return;
+    }
+    await this.repository.reviewAccounts(userId, new Date());
+  }
+
+  private async readBank(
+    session: PluggySession,
+    bank: Bank,
+  ): Promise<AccountData[] | "expired" | "failed"> {
+    try {
+      return (await readAccounts(session, bank.pluggyItemId)) ?? "expired";
+    } catch (error) {
+      if (!(error instanceof PluggyError)) {
+        throw error;
+      }
+      this.logger.warn({ bankId: bank.id, kind: error.kind, error }, "Pluggy request failed");
+      return "failed";
+    }
   }
 
   /** The accounts of a connection that is being added, which has to be usable. */
