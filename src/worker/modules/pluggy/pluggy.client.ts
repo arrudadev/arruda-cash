@@ -1,3 +1,7 @@
+import {
+  type ExternalFailureKind,
+  ExternalServiceError,
+} from "@worker/platform/http/external-service-error";
 import { z } from "zod";
 
 const defaultBaseUrl = "https://api.pluggy.ai";
@@ -22,16 +26,14 @@ export interface PluggySession {
   listAccounts(itemId: string): Promise<PluggyAccount[]>;
 }
 
-export type PluggyErrorKind = "not_found" | "unauthorized" | "unavailable";
-
-/** It reaches the logs, so it never carries the body of a response, the keys or what was sent. */
-export class PluggyError extends Error {
+export class PluggyError extends ExternalServiceError {
   constructor(
-    readonly kind: PluggyErrorKind,
-    readonly status: number | undefined,
+    kind: ExternalFailureKind,
+    status: number | undefined,
     operation: string,
+    issues?: string[],
   ) {
-    super(`Pluggy ${operation} failed with ${status ?? "no response"}`);
+    super("pluggy", kind, status, operation, issues);
     this.name = "PluggyError";
   }
 }
@@ -111,10 +113,8 @@ export class PluggyClient {
   ) {
     const { fetch, baseUrl = defaultBaseUrl } = this.options;
 
-    const response = await fetch(`${baseUrl}${path}`, {
-      ...init,
-      signal: AbortSignal.timeout(timeoutMs),
-    }).catch(() => {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const response = await fetch(`${baseUrl}${path}`, { ...init, signal }).catch(() => {
       throw new PluggyError("unavailable", undefined, operation);
     });
 
@@ -124,20 +124,33 @@ export class PluggyClient {
       throw new PluggyError(errorKind(response.status), response.status, operation);
     }
 
-    // The parsing errors quote what was received, so they are not kept as the cause.
-    const result = schema.safeParse(await response.json().catch(() => undefined));
-    if (!result.success) {
+    const body = await response.json().catch(() => undefined);
+    // The time may also run out while the body is being read.
+    if (signal.aborted) {
       throw new PluggyError("unavailable", response.status, operation);
+    }
+    // The parsing errors quote what was received, so only where and how it did not match is kept.
+    const result = schema.safeParse(body);
+    if (!result.success) {
+      const issues = result.error.issues.map(
+        ({ path, code }) => `${path.join(".") || "body"}: ${code}`,
+      );
+      throw new PluggyError("invalid_response", response.status, operation, issues.slice(0, 5));
     }
     return result.data;
   }
 }
 
-function errorKind(status: number): PluggyErrorKind {
+function errorKind(status: number): ExternalFailureKind {
   if (status === 404) {
     return "not_found";
   }
-  return status === 401 || status === 403 ? "unauthorized" : "unavailable";
+  if (status === 401 || status === 403) {
+    return "unauthorized";
+  }
+  // A timeout or too many requests is about the moment, not about what was sent.
+  const rejected = status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return rejected ? "rejected" : "unavailable";
 }
 
 function accountType(type: string, subtype: string | null | undefined): PluggyAccountType {

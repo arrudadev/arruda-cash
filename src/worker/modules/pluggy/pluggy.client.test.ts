@@ -122,6 +122,9 @@ describe("PluggyClient", () => {
     [404, "not_found"],
     [401, "unauthorized"],
     [403, "unauthorized"],
+    [400, "rejected"],
+    [422, "rejected"],
+    [408, "unavailable"],
     [429, "unavailable"],
     [500, "unavailable"],
   ])("reports the status %i as %s", async (status, kind) => {
@@ -159,6 +162,32 @@ describe("PluggyClient", () => {
     expect(timeout).toHaveBeenCalledWith(10_000);
   });
 
+  it("says which fields of a response did not match", async () => {
+    const fetch = vi
+      .fn<(input: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json({ apiKey: "secret-api-key" }))
+      .mockResolvedValueOnce(Response.json({ results: [{ id: 1, type: "BANK" }] }));
+    const session = await clientWith(fetch).connect();
+
+    const error = await failureOf(session.listAccounts(itemId));
+
+    expect(error.issues).toEqual(["results.0.id: invalid_type", "results.0.name: invalid_type"]);
+  });
+
+  it("is unavailable when the time runs out while the answer is read", async () => {
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    const fetch = vi.fn(async () => {
+      controller.abort();
+      return new Response("cut off");
+    });
+
+    await expect(clientWith(fetch).connect()).rejects.toMatchObject({
+      kind: "unavailable",
+      status: 200,
+    });
+  });
+
   it.each([
     ["is not JSON", new Response("<html>Fictional Owner</html>")],
     ["has another shape", Response.json({ results: [{ id: 1, owner: "Fictional Owner" }] })],
@@ -171,7 +200,8 @@ describe("PluggyClient", () => {
 
     const error = await failureOf(session.listAccounts(itemId));
 
-    expect(error).toMatchObject({ kind: "unavailable", status: 200 });
+    expect(error).toMatchObject({ kind: "invalid_response", status: 200 });
+    expect(JSON.stringify([error.message, error.issues])).not.toContain("Fictional");
     expect(error.cause).toBeUndefined();
     const text = `${error.message} ${error.stack} ${JSON.stringify(error)}`;
     for (const secret of ["Fictional Owner", "secret-api-key", "fake-client", itemId]) {
