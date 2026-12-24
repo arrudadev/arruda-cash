@@ -1,0 +1,230 @@
+import { env } from "cloudflare:workers";
+import { PluggyClient } from "@worker/modules/pluggy/pluggy.client";
+import { PluggyService } from "@worker/modules/pluggy/pluggy.service";
+import { createDatabase } from "@worker/platform/database/database";
+import { describe, expect, it } from "vitest";
+import { createUser } from "../../../../test/worker/create-user";
+import { fakePluggy } from "../../../../test/worker/fake-pluggy";
+import { type AccountData, AccountsRepository } from "./accounts.repository";
+import { AccountsService } from "./accounts.service";
+
+const repository = new AccountsRepository(createDatabase(env.DB));
+
+function serviceFor(ownerUserId?: string) {
+  const client = new PluggyClient({
+    clientId: "fake-client-id",
+    clientSecret: "fake-client-secret",
+    fetch: fakePluggy().fetch,
+  });
+  return new AccountsService(
+    repository,
+    new PluggyService(ownerUserId ? { userId: ownerUserId, client } : undefined),
+  );
+}
+
+function received(originalName: string, changes: Partial<AccountData> = {}): AccountData {
+  return {
+    pluggyAccountId: crypto.randomUUID(),
+    type: "checking",
+    originalName,
+    lastDigits: "0000",
+    ...changes,
+  };
+}
+
+async function addBank(userId: string, accounts: AccountData[], syncedAt = new Date(1000)) {
+  const id = crypto.randomUUID();
+  await repository.createBank(
+    userId,
+    { id, name: "Banco Exemplo", pluggyItemId: crypto.randomUUID(), syncedAt },
+    { inserted: accounts, found: [], missing: [] },
+  );
+  return id;
+}
+
+async function accountsOf(userId: string) {
+  const { banks } = await serviceFor().list(userId);
+  return banks.flatMap((bank) => bank.accounts);
+}
+
+async function accountNamed(userId: string, originalName: string) {
+  const account = (await accountsOf(userId)).find((item) => item.originalName === originalName);
+  if (!account) {
+    throw new Error(`No account named ${originalName}`);
+  }
+  return account;
+}
+
+const reviewedAt = async (userId: string, originalName: string) =>
+  (await repository.listAccounts(userId)).find((item) => item.originalName === originalName)
+    ?.reviewedAt;
+
+describe("list", () => {
+  it("describes the banks and their accounts, without the Pluggy account IDs", async () => {
+    const userId = await createUser();
+    const bankId = await addBank(userId, [received("Conta corrente")]);
+
+    const overview = await serviceFor(userId).list(userId);
+
+    expect(overview).toEqual({
+      canSync: true,
+      firstChoice: true,
+      lastSyncedAt: "1970-01-01T00:00:01.000Z",
+      banks: [
+        {
+          id: bankId,
+          name: "Banco Exemplo",
+          itemId: expect.any(String),
+          active: true,
+          status: "ok",
+          accounts: [
+            {
+              id: expect.any(String),
+              originalName: "Conta corrente",
+              displayName: null,
+              type: "checking",
+              lastDigits: "0000",
+              syncEnabled: false,
+              isNew: false,
+              isMissing: false,
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("is empty for a user without banks", async () => {
+    const userId = await createUser();
+
+    await expect(serviceFor(userId).list(userId)).resolves.toEqual({
+      canSync: true,
+      firstChoice: false,
+      lastSyncedAt: null,
+      banks: [],
+    });
+  });
+
+  it("only lets the owner of the credentials sync", async () => {
+    const userId = await createUser();
+
+    await expect(serviceFor("another-user").list(userId)).resolves.toMatchObject({
+      canSync: false,
+    });
+    await expect(serviceFor().list(userId)).resolves.toMatchObject({ canSync: false });
+  });
+
+  it("orders checking accounts, cards and savings, then by the name shown", async () => {
+    const userId = await createUser();
+    await addBank(userId, [
+      received("Poupança", { type: "savings" }),
+      received("Cartão", { type: "credit_card" }),
+      received("Zeta"),
+      received("Ômega"),
+      received("Beta"),
+    ]);
+    const zeta = await accountNamed(userId, "Zeta");
+    await serviceFor().update(userId, zeta.id, { displayName: "Alfa" });
+
+    const names = (await accountsOf(userId)).map((account) => account.originalName);
+
+    expect(names).toEqual(["Zeta", "Beta", "Ômega", "Cartão", "Poupança"]);
+  });
+
+  it("takes the last synchronization from the active banks only", async () => {
+    const userId = await createUser();
+    await addBank(userId, [], new Date(1000));
+    const inactive = await addBank(userId, [], new Date(5000));
+    await repository.saveBank(userId, inactive, { active: false });
+
+    const { lastSyncedAt } = await serviceFor().list(userId);
+
+    expect(lastSyncedAt).toBe("1970-01-01T00:00:01.000Z");
+  });
+
+  it("points out new and missing accounts after the first choice", async () => {
+    const userId = await createUser();
+    const bankId = await addBank(userId, [received("Antiga"), received("Sumida")]);
+    await repository.reviewAccounts(userId, new Date(1000));
+    const gone = await accountNamed(userId, "Sumida");
+    await repository.saveBank(
+      userId,
+      bankId,
+      {},
+      {
+        inserted: [received("Nova")],
+        found: [],
+        missing: [gone.id],
+      },
+    );
+
+    const accounts = await accountsOf(userId);
+
+    expect(accounts.map((item) => [item.originalName, item.isNew, item.isMissing])).toEqual([
+      ["Antiga", false, false],
+      ["Nova", true, false],
+      ["Sumida", false, true],
+    ]);
+  });
+});
+
+describe("update", () => {
+  it("renames the account and goes back to the name of the bank", async () => {
+    const userId = await createUser();
+    await addBank(userId, [received("Conta corrente")]);
+    const { id } = await accountNamed(userId, "Conta corrente");
+
+    await serviceFor().update(userId, id, { displayName: "Dia a dia" });
+    await expect(accountsOf(userId)).resolves.toMatchObject([{ displayName: "Dia a dia" }]);
+
+    await serviceFor().update(userId, id, { displayName: null });
+    await expect(accountsOf(userId)).resolves.toMatchObject([{ displayName: null }]);
+  });
+
+  it("does not count as a decision during the first choice", async () => {
+    const userId = await createUser();
+    await addBank(userId, [received("Conta corrente")]);
+    const { id } = await accountNamed(userId, "Conta corrente");
+
+    await serviceFor().update(userId, id, { syncEnabled: true });
+
+    await expect(reviewedAt(userId, "Conta corrente")).resolves.toBeNull();
+    await expect(accountsOf(userId)).resolves.toMatchObject([{ syncEnabled: true }]);
+  });
+
+  it("counts as a decision about a new account, once", async () => {
+    const userId = await createUser();
+    const bankId = await addBank(userId, [received("Antiga")]);
+    await repository.reviewAccounts(userId, new Date(1000));
+    await repository.saveBank(
+      userId,
+      bankId,
+      {},
+      {
+        inserted: [received("Nova")],
+        found: [],
+        missing: [],
+      },
+    );
+    const { id } = await accountNamed(userId, "Nova");
+
+    await serviceFor().update(userId, id, { syncEnabled: true });
+    const decidedAt = await reviewedAt(userId, "Nova");
+    await serviceFor().update(userId, id, { syncEnabled: false });
+
+    expect(decidedAt).toEqual(expect.any(Date));
+    await expect(reviewedAt(userId, "Nova")).resolves.toEqual(decidedAt);
+    await expect(accountNamed(userId, "Nova")).resolves.toMatchObject({ isNew: false });
+  });
+
+  it("does not find the account of another user", async () => {
+    const [owner, other] = [await createUser(), await createUser()];
+    await addBank(owner, [received("Conta corrente")]);
+    const { id } = await accountNamed(owner, "Conta corrente");
+
+    await expect(serviceFor().update(other, id, { syncEnabled: true })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(accountsOf(owner)).resolves.toMatchObject([{ syncEnabled: false }]);
+  });
+});
