@@ -161,7 +161,11 @@ features/<feature>/
 - A feature may use hooks and components of another feature. `global` never imports from `features`, and
   the web app never imports from the worker. Biome enforces both.
 - Code moves to `global` when a second feature needs it.
-- Routes that need a session are children of `RequireAuth` in `routes.tsx`.
+- Routes that need a session are children of `RequireAuth` in `routes.tsx`. Under it, `AppLayout`, from the
+  `navigation` feature, draws the sidebar from 768 px up and the bottom bar below that, around the page.
+- A page is a `Page` with its title. `EmptyPage` is what it shows when there is nothing to list.
+- Where the layout only changes size, use Tailwind's `md` variant. `useIsMobile`, at the same breakpoint, is for
+  when the component changes, such as a dialog that becomes a drawer.
 - The interface is dark only: `index.html` sets the `dark` class and shadcn/ui tokens provide the colors.
 
 ## Tests
