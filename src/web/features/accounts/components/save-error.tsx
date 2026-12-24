@@ -2,7 +2,6 @@ import { CircleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/global/components/ui/alert";
 import { codeMessage } from "../lib/error-message";
 
-/** Why the form of a panel was not saved. What was typed stays in it. */
 export function SaveError({ error }: { error: Error }) {
   return (
     <Alert

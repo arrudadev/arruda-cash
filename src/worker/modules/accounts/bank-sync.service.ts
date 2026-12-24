@@ -90,7 +90,6 @@ export class BankSyncService {
     );
   }
 
-  /** Reads every active bank. One that cannot be read does not hold back the others. */
   async sync(userId: string) {
     this.pluggy.assertAvailableTo(userId);
     await this.confirmChoice(userId);
@@ -153,7 +152,6 @@ export class BankSyncService {
     }
   }
 
-  /** The accounts of a connection that is being added, which has to be usable. */
   private async readConnection(userId: string, itemId: string) {
     const session = await this.pluggy.connect(userId);
     try {

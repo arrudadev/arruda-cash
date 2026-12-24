@@ -12,7 +12,7 @@ import { SaveError } from "./save-error";
 import { SwitchField } from "./switch-field";
 
 interface BankPanelProps {
-  /** The bank being edited, or `undefined` to add one. Kept while the panel closes. */
+  /** `undefined` to add one. Kept while the panel closes, so that it does not change on the way out. */
   bank: Bank | undefined;
   open: boolean;
   onClose: () => void;

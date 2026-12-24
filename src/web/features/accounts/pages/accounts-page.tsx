@@ -65,7 +65,6 @@ type Selected = { bank: Bank; account: Account };
 function Accounts({ overview }: { overview: AccountsOverview }) {
   // A panel keeps what it was opened with, so its fields do not change while the list is loaded again.
   const [editing, setEditing] = useState<{ selected: Selected; open: boolean }>();
-  // Without a `bank`, the panel adds one.
   const [bankPanel, setBankPanel] = useState<{ bank?: Bank; open: boolean }>();
   const { banks } = overview;
   const addBank = () => setBankPanel({ open: true });

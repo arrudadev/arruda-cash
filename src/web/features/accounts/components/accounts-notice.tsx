@@ -2,7 +2,6 @@ import { CircleHelp, Info, type LucideIcon } from "lucide-react";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { type Account, type AccountsOverview, nameOf, plural } from "../lib/accounts";
 
-/** What the person still has to choose, if anything. */
 export function AccountsNotice({ overview }: { overview: AccountsOverview }) {
   const isMobile = useIsMobile();
   const banks = overview.banks

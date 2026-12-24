@@ -4,7 +4,6 @@ import type { AccountsOverview } from "../lib/accounts";
 import { useReplaceAccounts } from "./use-replace-accounts";
 
 interface BankForm {
-  /** Absent for a new bank. */
   id?: string;
   name: string;
   itemId: string;

@@ -9,10 +9,7 @@ interface FailureContext {
   bankId?: string | undefined;
 }
 
-/**
- * The one way to log a failure worth investigating. `source` tells where it comes from, and the level
- * is `warn` when there is nothing for us to fix.
- */
+/** The one way to log a failure. */
 export function logFailure(logger: Logger, error: Error, context: FailureContext = {}) {
   // An application error says what to answer; what caused it says what went wrong. The failure of an
   // outside service stays its own, whatever caused it.

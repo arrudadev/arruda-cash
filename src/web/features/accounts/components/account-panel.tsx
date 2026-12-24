@@ -12,7 +12,7 @@ import { SaveError } from "./save-error";
 import { SwitchField } from "./switch-field";
 
 interface AccountPanelProps {
-  /** The account being edited, kept while the panel closes. */
+  /** Kept while the panel closes, so that it does not empty on the way out. */
   selected: { bank: Bank; account: Account } | undefined;
   open: boolean;
   onClose: () => void;

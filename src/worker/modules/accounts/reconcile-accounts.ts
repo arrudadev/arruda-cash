@@ -3,8 +3,8 @@ import type { AccountChanges, AccountData, BankAccount } from "./accounts.reposi
 type StoredAccount = Pick<BankAccount, "id" | "bankId" | "pluggyAccountId" | "type" | "lastDigits">;
 
 /**
- * Decides what reading one bank changes. `stored` has every account of the user, because an account may
- * have moved from another bank, and `received` has what Pluggy returned for this bank.
+ * `stored` has every account of the user, and not only of the bank that was read, because an account may
+ * have moved from another bank.
  */
 export function reconcileAccounts(
   stored: StoredAccount[],
