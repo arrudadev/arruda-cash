@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CreditCard, Landmark, PiggyBank } from "lucide-react";
+import { ChevronRight, CreditCard, Landmark, PiggyBank } from "lucide-react";
 import { Switch } from "@/global/components/ui/switch";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useUpdateAccount } from "../hooks/use-update-account";
@@ -13,9 +13,10 @@ interface AccountRowProps {
   account: Account;
   bank: Bank;
   firstChoice: boolean;
+  onEdit: () => void;
 }
 
-export function AccountRow({ account, bank, firstChoice }: AccountRowProps) {
+export function AccountRow({ account, bank, firstChoice, onEdit }: AccountRowProps) {
   const isMobile = useIsMobile();
   const update = useUpdateAccount();
   const Icon = icons[account.type];
@@ -33,10 +34,13 @@ export function AccountRow({ account, bank, firstChoice }: AccountRowProps) {
   };
 
   return (
-    <li className="flex h-16 items-center gap-3 border-t px-4">
-      <div
+    <li className="relative flex h-16 items-center gap-3 border-t px-4">
+      {/* Its `after` covers the row, under the switch, which cannot be inside a button. */}
+      <button
+        type="button"
+        onClick={onEdit}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-3",
+          "flex min-w-0 flex-1 items-center gap-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset",
           !account.syncEnabled && "text-muted-foreground",
           unavailable && "text-muted-foreground opacity-50",
         )}
@@ -51,15 +55,16 @@ export function AccountRow({ account, bank, firstChoice }: AccountRowProps) {
           </span>
         </span>
         {!isMobile && <span className="text-sm text-muted-foreground">{note()}</span>}
-      </div>
+      </button>
       <Switch
         checked={account.syncEnabled}
         disabled={unavailable}
         onCheckedChange={(syncEnabled) => update.mutate({ id: account.id, syncEnabled })}
         aria-label={`Sincronizar ${name}, ${bank.name}`}
         // Makes the touch target 44 px high.
-        className="max-md:after:-inset-y-3.25"
+        className="z-10 max-md:after:-inset-y-3.25"
       />
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </li>
   );
 }
