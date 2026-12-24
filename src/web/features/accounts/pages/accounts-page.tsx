@@ -15,6 +15,7 @@ import { SyncButton } from "../components/sync-button";
 import { useAccounts } from "../hooks/use-accounts";
 import { useSyncAccounts } from "../hooks/use-sync-accounts";
 import {
+  type Account,
   type AccountsOverview,
   type Bank,
   formatSyncedAt,
@@ -59,10 +60,13 @@ function Intro({ firstChoice }: { firstChoice: boolean }) {
   );
 }
 
+type Selected = { bank: Bank; account: Account };
+
 function Accounts({ overview }: { overview: AccountsOverview }) {
-  const [editing, setEditing] = useState<{ accountId: string; open: boolean }>();
-  // Without a `bankId`, the panel adds a bank.
-  const [bankPanel, setBankPanel] = useState<{ bankId?: string; open: boolean }>();
+  // A panel keeps what it was opened with, so its fields do not change while the list is loaded again.
+  const [editing, setEditing] = useState<{ selected: Selected; open: boolean }>();
+  // Without a `bank`, the panel adds one.
+  const [bankPanel, setBankPanel] = useState<{ bank?: Bank; open: boolean }>();
   const { banks } = overview;
   const addBank = () => setBankPanel({ open: true });
 
@@ -72,20 +76,20 @@ function Accounts({ overview }: { overview: AccountsOverview }) {
         <Banks
           overview={overview}
           onAddBank={addBank}
-          onEditBank={(bankId) => setBankPanel({ bankId, open: true })}
-          onEditAccount={(accountId) => setEditing({ accountId, open: true })}
+          onEditBank={(bank) => setBankPanel({ bank, open: true })}
+          onEditAccount={(bank, account) => setEditing({ selected: { bank, account }, open: true })}
         />
       ) : (
         <NoBanks canSync={overview.canSync} onAddBank={addBank} />
       )}
       {/* Outside of the lists above, so that adding the first bank does not remount them. */}
       <AccountPanel
-        selected={findSelected(banks, editing?.accountId)}
+        selected={editing?.selected}
         open={!!editing?.open}
         onClose={() => setEditing((current) => current && { ...current, open: false })}
       />
       <BankPanel
-        bank={banks.find((bank) => bank.id === bankPanel?.bankId)}
+        bank={bankPanel?.bank}
         open={!!bankPanel?.open}
         onClose={() => setBankPanel((current) => current && { ...current, open: false })}
       />
@@ -115,8 +119,8 @@ function NoBanks({ canSync, onAddBank }: { canSync: boolean; onAddBank: () => vo
 interface BanksProps {
   overview: AccountsOverview;
   onAddBank: () => void;
-  onEditBank: (bankId: string) => void;
-  onEditAccount: (accountId: string) => void;
+  onEditBank: (bank: Bank) => void;
+  onEditAccount: (bank: Bank, account: Account) => void;
 }
 
 function Banks({ overview, onAddBank, onEditBank, onEditAccount }: BanksProps) {
@@ -151,8 +155,8 @@ function Banks({ overview, onAddBank, onEditBank, onEditAccount }: BanksProps) {
           key={bank.id}
           bank={bank}
           firstChoice={firstChoice}
-          onEdit={() => onEditBank(bank.id)}
-          onEditAccount={onEditAccount}
+          onEdit={() => onEditBank(bank)}
+          onEditAccount={(account) => onEditAccount(bank, account)}
         />
       ))}
       {canSync && isMobile && <AddBankButton className="w-full" onClick={onAddBank} />}
@@ -169,14 +173,4 @@ function Banks({ overview, onAddBank, onEditBank, onEditAccount }: BanksProps) {
       )}
     </Layout>
   );
-}
-
-function findSelected(banks: Bank[], accountId: string | undefined) {
-  for (const bank of banks) {
-    const account = bank.accounts.find((candidate) => candidate.id === accountId);
-    if (account) {
-      return { bank, account };
-    }
-  }
-  return undefined;
 }
