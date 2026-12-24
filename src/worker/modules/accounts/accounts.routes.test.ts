@@ -225,3 +225,35 @@ describe("bank routes", () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe("POST /api/accounts/sync", () => {
+  it("reads the banks of the owner and answers with the whole list", async () => {
+    const { bankId } = await addStoredBank(ana.id);
+    vi.spyOn(globalThis, "fetch").mockImplementation(fakePluggy().fetch);
+
+    const response = await call(ana, "POST", "/sync");
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as AccountsOverview).banks).toContainEqual(
+      expect.objectContaining({ id: bankId, status: "failed" }),
+    );
+  });
+
+  it("answers who is not the owner as an app without credentials, without calling Pluggy", async () => {
+    const pluggy = fakePluggy();
+    vi.spyOn(globalThis, "fetch").mockImplementation(pluggy.fetch);
+    const { bankId } = await addStoredBank(bia.id);
+    const before = await repository.listBanks(ana.id);
+
+    const notOwner = await call(bia, "POST", "/sync");
+    const noCredentials = await call(ana, "POST", "/sync", undefined, createApp(platform));
+
+    expect([notOwner.status, noCredentials.status]).toEqual([409, 409]);
+    expect(await notOwner.json()).toEqual(await noCredentials.json());
+    expect(pluggy.fetch).not.toHaveBeenCalled();
+    await expect(repository.listBanks(ana.id)).resolves.toEqual(before);
+    await expect(repository.listBanks(bia.id)).resolves.toContainEqual(
+      expect.objectContaining({ id: bankId, status: "ok" }),
+    );
+  });
+});

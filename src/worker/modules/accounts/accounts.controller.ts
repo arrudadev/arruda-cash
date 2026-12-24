@@ -56,6 +56,11 @@ export class AccountsController {
     },
   );
 
+  sync = async (c: Context<AuthenticatedEnv>) => {
+    await this.banks.sync(c.var.user.id);
+    return c.json(await this.accounts.list(c.var.user.id));
+  };
+
   addBank = factory.createHandlers(validate("json", newBankSchema), async (c) => {
     await this.banks.addBank(c.var.user.id, c.req.valid("json"));
     return c.json(await this.accounts.list(c.var.user.id), 201);
