@@ -27,11 +27,14 @@ const card: FakeAccount = {
 let owner: string;
 let pluggy: ReturnType<typeof fakePluggy>;
 
-function serviceFor(ownerUserId: string | undefined = owner) {
+function serviceFor(
+  ownerUserId: string | undefined = owner,
+  fetch: (input: string, init: RequestInit) => Promise<Response> = pluggy.fetch,
+) {
   const client = new PluggyClient({
     clientId: "fake-client-id",
     clientSecret: "fake-client-secret",
-    fetch: pluggy.fetch,
+    fetch,
   });
   const credentials = ownerUserId ? { userId: ownerUserId, client } : undefined;
   return new BankSyncService(repository, new PluggyService(credentials), logger);
@@ -494,6 +497,26 @@ describe("sync", () => {
     await expect(service().sync(owner)).rejects.toMatchObject({ code: "PLUGGY_NOT_CONFIGURED" });
     expect(pluggy.fetch).not.toHaveBeenCalled();
     await expect(storedAccount("checking")).resolves.toMatchObject({ reviewedAt: null });
+  });
+
+  it("reads all the banks without having more than six calls waiting", async () => {
+    for (let added = 0; added < 14; added++) {
+      await addStoredBank(owner);
+    }
+    let waiting = 0;
+    let most = 0;
+    const slow = async (input: string, init: RequestInit) => {
+      most = Math.max(most, ++waiting);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      waiting--;
+      return pluggy.fetch(input, init);
+    };
+
+    await serviceFor(owner, slow).sync(owner);
+
+    expect(most).toBe(6);
+    // The authentication and the connection of each bank, which Pluggy does not know.
+    expect(pluggy.fetch).toHaveBeenCalledTimes(15);
   });
 
   it("logs a failure without names, numbers, keys or what Pluggy answered", async () => {

@@ -16,6 +16,9 @@ import { reconcileAccounts } from "./reconcile-accounts";
 
 export const activeBankLimit = 20;
 
+// Workers keeps six connections open per request, and a call that waits for one uses up its time.
+const banksReadAtOnce = 6;
+
 export interface NewBankInput {
   name: string;
   itemId: string;
@@ -94,9 +97,18 @@ export class BankSyncService {
 
     const session = await this.pluggy.connect(userId);
     const banks = (await this.repository.listBanks(userId)).filter((bank) => bank.active);
-    const reads = await Promise.all(
-      banks.map(async (bank) => ({ bank, result: await this.readBank(userId, session, bank) })),
-    );
+    const reads = [];
+    for (let start = 0; start < banks.length; start += banksReadAtOnce) {
+      const group = banks.slice(start, start + banksReadAtOnce);
+      reads.push(
+        ...(await Promise.all(
+          group.map(async (bank) => ({
+            bank,
+            result: await this.readBank(userId, session, bank),
+          })),
+        )),
+      );
+    }
 
     // One bank at a time, because an account may have moved from one to another.
     for (const { bank, result } of reads) {
