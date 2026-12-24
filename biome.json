@@ -1,7 +1,12 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!.cloudflare", "!src/worker/platform/database/migrations"]
+    "includes": [
+      "**",
+      "!!.claude/worktrees",
+      "!.cloudflare",
+      "!src/worker/platform/database/migrations"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
