@@ -5,8 +5,27 @@ import { PluggyClient, type PluggyError } from "./pluggy.client";
 const credentials = { clientId: "fake-client-id", clientSecret: "fake-client-secret" };
 const itemId = "11111111-1111-4111-8111-111111111111";
 
-function clientWith(fetch: (input: string, init: RequestInit) => Promise<Response>) {
-  return new PluggyClient({ ...credentials, fetch });
+type Fetch = (input: string, init: RequestInit) => Promise<Response>;
+
+function clientWith(fetch: Fetch) {
+  return new PluggyClient({ ...credentials, fetch, retryPauseMs: 0 });
+}
+
+const authenticated = () => Response.json({ apiKey: "key" });
+const itemRead = () => Response.json({ status: "UPDATED" });
+const failed = (status: number) => new Response("{}", { status });
+
+/** Authenticates, then answers each call with the next of `answers`. `null` is a network failure. */
+function fetchAnswering(...answers: (Response | null)[]) {
+  const fetch = vi.fn<Fetch>().mockResolvedValueOnce(authenticated());
+  for (const answer of answers) {
+    if (answer) {
+      fetch.mockResolvedValueOnce(answer);
+    } else {
+      fetch.mockRejectedValueOnce(new TypeError("Network connection lost"));
+    }
+  }
+  return fetch;
 }
 
 async function sessionFor(item: FakeItem) {
@@ -23,6 +42,7 @@ async function failureOf(promise: Promise<unknown>) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -160,6 +180,68 @@ describe("PluggyClient", () => {
       status: undefined,
     });
     expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["the network fails", null],
+    ["it answers 500", failed(500)],
+    ["it answers 502", failed(502)],
+    ["it answers 503", failed(503)],
+    ["it answers 504", failed(504)],
+  ])("calls again when %s", async (_, failure) => {
+    const fetch = fetchAnswering(failure, itemRead());
+    const session = await clientWith(fetch).connect();
+
+    await expect(session.getItem(itemId)).resolves.toEqual({ state: "ok" });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([400, 401, 404, 429, 501])("does not call again after a %i", async (status) => {
+    const fetch = fetchAnswering(failed(status));
+    const session = await clientWith(fetch).connect();
+
+    await expect(session.getItem(itemId)).rejects.toMatchObject({ status });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("calls again only once", async () => {
+    const fetch = fetchAnswering(failed(500), failed(503));
+    const session = await clientWith(fetch).connect();
+
+    await expect(session.getItem(itemId)).rejects.toMatchObject({
+      kind: "unavailable",
+      status: 503,
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops calling again after five times in a session", async () => {
+    const fetch = vi.fn<Fetch>(async () => failed(503)).mockResolvedValueOnce(authenticated());
+    const session = await clientWith(fetch).connect();
+
+    for (let call = 0; call < 7; call++) {
+      await failureOf(session.getItem(itemId));
+    }
+
+    // The authentication, seven calls and five repetitions.
+    expect(fetch).toHaveBeenCalledTimes(13);
+  });
+
+  it("waits half a second before calling again", async () => {
+    vi.useFakeTimers();
+    const fetch = vi
+      .fn<Fetch>()
+      .mockResolvedValueOnce(failed(503))
+      .mockResolvedValueOnce(authenticated());
+    const connecting = new PluggyClient({ ...credentials, fetch }).connect();
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(connecting).resolves.toBeDefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("says which fields of a response did not match", async () => {
