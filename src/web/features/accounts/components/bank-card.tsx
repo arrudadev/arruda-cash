@@ -10,7 +10,11 @@ interface BankCardProps {
   firstChoice: boolean;
 }
 
-export function BankCard({ bank, firstChoice }: BankCardProps) {
+interface Props extends BankCardProps {
+  onEditAccount: (accountId: string) => void;
+}
+
+export function BankCard({ bank, firstChoice, onEditAccount }: Props) {
   const isMobile = useIsMobile();
   const titleId = useId();
   const expired = bank.active && bank.status === "expired";
@@ -28,7 +32,13 @@ export function BankCard({ bank, firstChoice }: BankCardProps) {
       </div>
       <ul>
         {bank.accounts.map((account) => (
-          <AccountRow key={account.id} account={account} bank={bank} firstChoice={firstChoice} />
+          <AccountRow
+            key={account.id}
+            account={account}
+            bank={bank}
+            firstChoice={firstChoice}
+            onEdit={() => onEditAccount(account.id)}
+          />
         ))}
       </ul>
       {expired && isMobile && (

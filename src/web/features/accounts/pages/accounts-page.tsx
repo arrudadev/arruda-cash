@@ -1,9 +1,10 @@
 import { Landmark } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { EmptyPage } from "@/global/components/empty-page";
 import { LoadError } from "@/global/components/load-error";
 import { Page } from "@/global/components/page";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { AccountPanel } from "../components/account-panel";
 import { AccountsNotice } from "../components/accounts-notice";
 import { AccountsSkeleton } from "../components/accounts-skeleton";
 import { BankCard } from "../components/bank-card";
@@ -11,7 +12,13 @@ import { PluggyLink } from "../components/pluggy-link";
 import { SyncButton } from "../components/sync-button";
 import { useAccounts } from "../hooks/use-accounts";
 import { useSyncAccounts } from "../hooks/use-sync-accounts";
-import { type AccountsOverview, formatSyncedAt, plural, syncingAccounts } from "../lib/accounts";
+import {
+  type AccountsOverview,
+  type Bank,
+  formatSyncedAt,
+  plural,
+  syncingAccounts,
+} from "../lib/accounts";
 
 export function AccountsPage() {
   const accounts = useAccounts();
@@ -53,6 +60,7 @@ function Intro({ firstChoice }: { firstChoice: boolean }) {
 function Accounts({ overview }: { overview: AccountsOverview }) {
   const isMobile = useIsMobile();
   const sync = useSyncAccounts();
+  const [editing, setEditing] = useState<{ accountId: string; open: boolean }>();
   const { canSync, firstChoice, lastSyncedAt, banks } = overview;
 
   if (!banks.length) {
@@ -96,7 +104,12 @@ function Accounts({ overview }: { overview: AccountsOverview }) {
       <Intro firstChoice={firstChoice} />
       <AccountsNotice overview={overview} />
       {banks.map((bank) => (
-        <BankCard key={bank.id} bank={bank} firstChoice={firstChoice} />
+        <BankCard
+          key={bank.id}
+          bank={bank}
+          firstChoice={firstChoice}
+          onEditAccount={(accountId) => setEditing({ accountId, open: true })}
+        />
       ))}
       {canSync && (
         <p className="text-sm text-muted-foreground">
@@ -109,6 +122,21 @@ function Accounts({ overview }: { overview: AccountsOverview }) {
           <SyncButton {...syncButton} label={firstChoiceLabel} className="w-full" />
         </div>
       )}
+      <AccountPanel
+        selected={findSelected(banks, editing?.accountId)}
+        open={!!editing?.open}
+        onClose={() => setEditing((current) => current && { ...current, open: false })}
+      />
     </Layout>
   );
+}
+
+function findSelected(banks: Bank[], accountId: string | undefined) {
+  for (const bank of banks) {
+    const account = bank.accounts.find((candidate) => candidate.id === accountId);
+    if (account) {
+      return { bank, account };
+    }
+  }
+  return undefined;
 }
