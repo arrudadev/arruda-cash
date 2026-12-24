@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/global/lib/query-client";
 import { accountsApi } from "../../../../test/web/accounts-api";
 import { account, bank, overview } from "../../../../test/web/accounts-fixtures";
-import { openAccounts, toggle } from "../../../../test/web/accounts-screen";
+import { openAccounts, toggle, waysToDismiss } from "../../../../test/web/accounts-screen";
 import { renderApp } from "../../../../test/web/render-app";
 import { stubMobileViewport } from "../../../../test/web/viewport";
 import { type AccountsOverview, accountsQueryKey } from "./lib/accounts";
@@ -100,6 +100,34 @@ describe("account panel flow", () => {
 
     expect(await screen.findByRole("textbox", { name: "Nome no app" })).toHaveValue("");
     expect(patches()).toEqual([]);
+  });
+
+  it.each(waysToDismiss)(
+    "closes with %s, forgetting what was typed and the error",
+    async (_, dismiss) => {
+      api.fail("PATCH /api/accounts/account-1", 500);
+      const { user, panel } = await openPanel("Conta corrente");
+      await user.type(panel.getByRole("textbox", { name: "Nome no app" }), "Outro nome");
+      await user.click(panel.getByRole("button", { name: "Salvar" }));
+      await panel.findByRole("alert");
+
+      await dismiss(user);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await user.click(screen.getByRole("button", { name: /^Conta corrente/ }));
+
+      expect(await screen.findByRole("textbox", { name: "Nome no app" })).toHaveValue("");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(waysToDismiss)("does not close with %s while it saves", async (_, dismiss) => {
+    api.respond("PATCH /api/accounts/account-1", () => new Promise<Response>(() => {}));
+    const { user, panel } = await openPanel("Conta corrente");
+    await user.click(panel.getByRole("button", { name: "Salvar" }));
+
+    await dismiss(user);
+
+    expect(screen.getByRole("dialog", { name: "Conta corrente" })).toBeInTheDocument();
   });
 
   it("stays open with what was typed when saving fails", async () => {
