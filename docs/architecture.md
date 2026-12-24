@@ -103,6 +103,16 @@ export function createNotesRoutes({ database }: NotesDependencies) {
 app.route("/api/notes", createNotesRoutes({ database }));
 ```
 
+### Outside services
+
+A module that calls an outside API keeps its URLs and response formats in `<feature>.client.ts`, which receives
+`fetch` as an argument, so that tests can stub it. `pluggy` is one: it has no routes or tables, and `accounts`
+uses it through `PluggyService`, which lets only the owner of the keys reach Pluggy. The errors of a client carry
+the operation and the status, never what was sent or received, because they reach the logs.
+
+A secret that the app can work without is declared in `cloudflare.config.ts` only in development mode, because a
+declared secret that is missing blocks the deploy.
+
 ### HTTP
 
 - Validate input with `validate(target, zodSchema)`. Failures become a `400` listing the invalid paths.
@@ -126,6 +136,8 @@ Data is isolated in every layer, so one mistake is not enough to expose it.
 - `app.ts` requires a session for every `/api/*` route except `/api/auth`, so a new route is private even if
   its author forgets about it.
 - Repositories filter by `userId`, as in the example above. A record of another user looks like a missing one.
+- A table that points at another table of the same user references its ID and `userId` together, as
+  `bank_account` does with `bank`, so a wrong ID cannot join the data of two users.
 - The logger strips the parameters that Drizzle adds to the errors of failed queries, and Better Auth reports
   through that same logger.
 - The web app drops all cached data, loaded or sent, when someone signs in or out.
@@ -163,7 +175,10 @@ features/<feature>/
 - Code moves to `global` when a second feature needs it.
 - Routes that need a session are children of `RequireAuth` in `routes.tsx`. Under it, `AppLayout`, from the
   `navigation` feature, draws the sidebar from 768 px up and the bottom bar below that, around the page.
-- A page is a `Page` with its title. `EmptyPage` is what it shows when there is nothing to list.
+- A page is a `Page` with its title. `EmptyPage` is what it shows when there is nothing to list, and `LoadError`
+  when its data did not load.
+- A form that edits one item opens in `SidePanel`, beside the page or in a drawer on mobile. A failed action
+  outside a form is reported with a toast, from the `Toaster` mounted in `routes.tsx`.
 - Where the layout only changes size, use Tailwind's `md` variant. `useIsMobile`, at the same breakpoint, is for
   when the component changes, such as a dialog that becomes a drawer.
 - The interface is dark only: `index.html` sets the `dark` class and shadcn/ui tokens provide the colors.

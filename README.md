@@ -21,7 +21,7 @@ The first `pnpm install` also generates the Worker types (`Env`, `D1Database`) i
 skips this step when dependencies are up to date, so if that folder is deleted, run `pnpm cf workers types`.
 
 The app runs at http://localhost:5173. There is no sign-up page: users are created only with
-`pnpm user:create`.
+`pnpm user:create`. To add banks and cards, also set up [Pluggy](#banks-and-cards).
 
 ## Git hooks
 
@@ -66,6 +66,43 @@ to it, so run `pnpm db:migrate` and `pnpm user:create` again afterwards.
 
 Later deploys only need `pnpm db:migrate:remote`, when there are new migrations, and `pnpm run deploy`.
 After setting up the next section, GitHub does both.
+
+## Banks and cards
+
+The app reads banks and cards from [Pluggy](https://pluggy.ai), through the connections authorized in
+[Meu Pluggy](https://meu.pluggy.ai). It takes three values:
+
+| Variable               | Value                                                       |
+| ---------------------- | ----------------------------------------------------------- |
+| `PLUGGY_CLIENT_ID`     | Client ID of the Pluggy API access                          |
+| `PLUGGY_CLIENT_SECRET` | Client Secret of the Pluggy API access                      |
+| `PLUGGY_OWNER_USER_ID` | ID, in this app, of the user that the connections belong to |
+
+They are optional. Without them the app works, but nobody can add a bank or synchronize accounts. Only the owner
+can, and to every other user the app behaves as if the values were not set.
+
+1. In Meu Pluggy, connect your banks. Then open "Acesso à API", turn the API access on, select the connections and
+   take the Client ID, the Client Secret and the ID of each connection (`itemId`). Pluggy has a
+   [guide](https://docs.pluggy.ai/docs/guides/meu-pluggy-personal-use).
+
+2. After creating your user, find its ID. In the local database:
+
+   ```bash
+   pnpm cf d1 raw d558ed67-4fc9-42f9-a2e1-2c22199cb6de --local --sql "SELECT id, email FROM user"
+   ```
+
+   The published database gives the same person another ID. Read it with the same command without `--local`,
+   after `pnpm cf auth login`.
+
+3. For `pnpm dev`, put the three values in `.dev.vars` and restart it.
+
+4. For the published app, after the first deploy, add each value in the Cloudflare dashboard: Workers & Pages >
+   `arruda-cash` > Settings > Variables and Secrets > Add, with the type Secret, and then Deploy. Later deploys
+   keep them. `--secrets-file` cannot send them: it only uploads the secrets declared in `cloudflare.config.ts`,
+   and these are declared only in development mode, because a declared secret that is missing blocks the deploy.
+
+5. In the app, open "Bancos e cartões" and add each connection, with a name for the bank and its ID. If Pluggy
+   changes the ID of a connection, edit the bank and replace it.
 
 ## Continuous integration and deployment
 
