@@ -16,7 +16,7 @@ pre-push:
     - name: typecheck
       run: pnpm typecheck
     - name: test
-      run: pnpm test
+      run: pnpm test:coverage
     - name: secrets
       run: |
         test -x .tools/gitleaks || { echo "Gitleaks is missing. Run: pnpm secrets:install"; exit 1; }

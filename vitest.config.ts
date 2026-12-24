@@ -9,6 +9,19 @@ const alias = { "@": fromRoot("./src/web"), "@worker": fromRoot("./src/worker") 
 
 export default defineConfig({
   test: {
+    coverage: {
+      // The Workers runtime does not support the default provider, V8.
+      provider: "istanbul",
+      reporter: [["text", { skipFull: true }]],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/web/global/components/ui/**",
+        "src/web/main.tsx",
+        "src/worker/index.ts",
+        "src/**/*.schema.ts",
+      ],
+      thresholds: { statements: 90, branches: 80, functions: 90, lines: 90 },
+    },
     projects: [
       {
         plugins: [

@@ -67,10 +67,11 @@ All domain data belongs to one user and must never reach another person. These r
 | `pnpm check:fix`                 | Format, lint and sort imports and Tailwind classes                 |
 | `pnpm typecheck`                 | Generate the Worker types and type-check                           |
 | `pnpm test`                      | Run all tests; add `--project worker` or `--project web` to narrow |
+| `pnpm test:coverage`             | Run all tests and fail below the minimum coverage                  |
 | `pnpm db:generate --name <name>` | Generate a migration from the `*.schema.ts` files                  |
 | `pnpm db:migrate`                | Apply migrations to the local database                             |
 | `pnpm auth:schema`               | Regenerate `auth.schema.ts` after changing the Better Auth options |
 | `pnpm user:create`               | Create a user (sign-up is disabled in the app)                     |
 | `pnpm secrets:install`           | Download Gitleaks, which the pre-push hook needs                   |
 
-Before finishing a change, run `pnpm check`, `pnpm typecheck` and `pnpm test`.
+Before finishing a change, run `pnpm check`, `pnpm typecheck` and `pnpm test:coverage`.

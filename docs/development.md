@@ -73,13 +73,13 @@ pin date before creation date.
 
 Before calling a change done:
 
-- `pnpm check`, `pnpm typecheck` and `pnpm test` pass.
+- `pnpm check`, `pnpm typecheck` and `pnpm test:coverage` pass.
 - Changes to the interface were exercised in the running app, not only in tests.
 - The user data rules in [CLAUDE.md](../CLAUDE.md#user-data) hold.
 - Anything that was not tested is stated.
 
-Never skip the hooks with `--no-verify`, and never weaken a test or a lint rule to make it pass. If one of them
-is wrong, say so.
+Never skip the hooks with `--no-verify`, and never weaken a test or a lint rule, lower the minimum coverage or leave
+a file out of it to make a change pass. If one of them is wrong, say so.
 
 ## 6. Integrate
 
