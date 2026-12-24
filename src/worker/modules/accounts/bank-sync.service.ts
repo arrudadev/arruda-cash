@@ -2,6 +2,7 @@ import { PluggyError, type PluggySession } from "@worker/modules/pluggy/pluggy.c
 import { PluggyUnavailableError } from "@worker/modules/pluggy/pluggy.errors";
 import type { PluggyService } from "@worker/modules/pluggy/pluggy.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
+import { logFailure } from "@worker/platform/http/log-failure";
 import type { Logger } from "@worker/platform/logger/logger";
 import {
   BankAlreadyAddedError,
@@ -94,7 +95,7 @@ export class BankSyncService {
     const session = await this.pluggy.connect(userId);
     const banks = (await this.repository.listBanks(userId)).filter((bank) => bank.active);
     const reads = await Promise.all(
-      banks.map(async (bank) => ({ bank, result: await this.readBank(session, bank) })),
+      banks.map(async (bank) => ({ bank, result: await this.readBank(userId, session, bank) })),
     );
 
     // One bank at a time, because an account may have moved from one to another.
@@ -124,6 +125,7 @@ export class BankSyncService {
   }
 
   private async readBank(
+    userId: string,
     session: PluggySession,
     bank: Bank,
   ): Promise<AccountData[] | "expired" | "failed"> {
@@ -133,7 +135,8 @@ export class BankSyncService {
       if (!(error instanceof PluggyError)) {
         throw error;
       }
-      this.logger.warn({ bankId: bank.id, kind: error.kind, error }, "Pluggy request failed");
+      // The request succeeds, so this failure is not seen anywhere else.
+      logFailure(this.logger, error, { userId, bankId: bank.id });
       return "failed";
     }
   }
@@ -154,8 +157,7 @@ export class BankSyncService {
       if (error.kind === "not_found") {
         throw new BankItemNotFoundError();
       }
-      this.logger.warn({ userId, kind: error.kind, error }, "Pluggy request failed");
-      throw new PluggyUnavailableError();
+      throw new PluggyUnavailableError(error);
     }
   }
 

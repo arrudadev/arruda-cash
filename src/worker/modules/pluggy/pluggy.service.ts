@@ -1,4 +1,3 @@
-import type { Logger } from "@worker/platform/logger/logger";
 import { type PluggyClient, PluggyError } from "./pluggy.client";
 import { PluggyNotConfiguredError, PluggyUnavailableError } from "./pluggy.errors";
 
@@ -9,10 +8,7 @@ export interface PluggyOwner {
 
 export class PluggyService {
   /** `owner` is undefined when the app has no Pluggy credentials. */
-  constructor(
-    private readonly owner: PluggyOwner | undefined,
-    private readonly logger: Logger,
-  ) {}
+  constructor(private readonly owner: PluggyOwner | undefined) {}
 
   isAvailableTo(userId: string) {
     return this.owner?.userId === userId;
@@ -30,8 +26,7 @@ export class PluggyService {
       if (!(error instanceof PluggyError)) {
         throw error;
       }
-      this.logger.warn({ userId, kind: error.kind, error }, "Pluggy authentication failed");
-      throw new PluggyUnavailableError();
+      throw new PluggyUnavailableError(error);
     }
   }
 

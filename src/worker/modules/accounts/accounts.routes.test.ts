@@ -44,6 +44,12 @@ function call(person: Person, method: string, path: string, body?: unknown, targ
   });
 }
 
+// Every answer carries the ID of its own request, so it is left out to compare two of them.
+async function errorOf(response: Response) {
+  const { error } = (await response.json()) as { error: { requestId?: string } };
+  return { ...error, requestId: undefined };
+}
+
 async function overviewOf(person: Person) {
   const response = await call(person, "GET", "");
   return (await response.json()) as AccountsOverview;
@@ -137,7 +143,7 @@ describe("PATCH /api/accounts/:id", () => {
     const missing = await call(bia, "PATCH", `/${crypto.randomUUID()}`, { syncEnabled: true });
 
     expect(others.status).toBe(404);
-    expect(await others.json()).toEqual(await missing.json());
+    await expect(errorOf(others)).resolves.toEqual(await errorOf(missing));
     await expect(repository.listAccounts(ana.id)).resolves.not.toContainEqual(
       expect.objectContaining({ syncEnabled: true }),
     );
@@ -193,9 +199,32 @@ describe("bank routes", () => {
     const missing = await call(bia, "PATCH", `/banks/${crypto.randomUUID()}`, { name: "Nada" });
 
     expect(others.status).toBe(404);
-    expect(await others.json()).toEqual(await missing.json());
+    await expect(errorOf(others)).resolves.toEqual(await errorOf(missing));
     await expect(repository.listBanks(ana.id)).resolves.not.toContainEqual(
       expect.objectContaining({ name: "Invadido" }),
+    );
+  });
+
+  it("logs once that Pluggy failed, saying for whom", async () => {
+    const unreadId = crypto.randomUUID();
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      fakePluggy({ [unreadId]: { itemError: 500 } }).fetch,
+    );
+    const warn = vi.spyOn(platform.logger, "warn").mockImplementation(() => {});
+
+    const response = await call(ana, "POST", "/banks", { name: "Banco Modelo", itemId: unreadId });
+
+    expect(response.status).toBe(502);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        userId: ana.id,
+        code: "PLUGGY_UNAVAILABLE",
+        source: "pluggy",
+        kind: "unavailable",
+        status: 500,
+        operation: "GET /items",
+      }),
+      "failure",
     );
   });
 
@@ -206,9 +235,9 @@ describe("bank routes", () => {
     const noCredentials = await call(ana, "POST", "/banks", body, unconfigured);
 
     expect([notOwner.status, noCredentials.status]).toEqual([409, 409]);
-    const answer = await notOwner.json();
-    expect(answer).toMatchObject({ error: { code: "PLUGGY_NOT_CONFIGURED" } });
-    expect(await noCredentials.json()).toEqual(answer);
+    const answer = await errorOf(notOwner);
+    expect(answer).toMatchObject({ code: "PLUGGY_NOT_CONFIGURED" });
+    await expect(errorOf(noCredentials)).resolves.toEqual(answer);
     expect(pluggy.fetch).not.toHaveBeenCalled();
   });
 
@@ -249,7 +278,7 @@ describe("POST /api/accounts/sync", () => {
     const noCredentials = await call(ana, "POST", "/sync", undefined, createApp(platform));
 
     expect([notOwner.status, noCredentials.status]).toEqual([409, 409]);
-    expect(await notOwner.json()).toEqual(await noCredentials.json());
+    await expect(errorOf(notOwner)).resolves.toEqual(await errorOf(noCredentials));
     expect(pluggy.fetch).not.toHaveBeenCalled();
     await expect(repository.listBanks(ana.id)).resolves.toEqual(before);
     await expect(repository.listBanks(bia.id)).resolves.toContainEqual(

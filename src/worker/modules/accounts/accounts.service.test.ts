@@ -2,7 +2,6 @@ import { env } from "cloudflare:workers";
 import { PluggyClient } from "@worker/modules/pluggy/pluggy.client";
 import { PluggyService } from "@worker/modules/pluggy/pluggy.service";
 import { createDatabase } from "@worker/platform/database/database";
-import { createLogger } from "@worker/platform/logger/logger";
 import { describe, expect, it } from "vitest";
 import { createUser } from "../../../../test/worker/create-user";
 import { fakePluggy } from "../../../../test/worker/fake-pluggy";
@@ -19,7 +18,7 @@ function serviceFor(ownerUserId?: string) {
   });
   return new AccountsService(
     repository,
-    new PluggyService(ownerUserId ? { userId: ownerUserId, client } : undefined, createLogger()),
+    new PluggyService(ownerUserId ? { userId: ownerUserId, client } : undefined),
   );
 }
 

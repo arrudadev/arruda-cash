@@ -15,6 +15,7 @@ export function createRequireSession(auth: Auth) {
     }
 
     c.set("user", session.user);
+    c.set("userId", session.user.id);
     c.set("session", session.session);
     await next();
   });

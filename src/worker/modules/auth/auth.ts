@@ -23,7 +23,10 @@ export function createAuth({ config, database, logger }: AuthDependencies) {
     logger: {
       // Better Auth passes request data as extra arguments, so only errors are kept.
       log: (level, message, ...details) =>
-        logger[level]({ error: details.find((detail) => detail instanceof Error) }, message),
+        logger[level](
+          { source: "auth", error: details.find((detail) => detail instanceof Error) },
+          message,
+        ),
     },
     // Rethrow failures to the router. Better Auth would print them raw, with the query parameters.
     onAPIError: { throw: true },

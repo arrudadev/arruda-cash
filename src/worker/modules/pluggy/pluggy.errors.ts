@@ -8,7 +8,7 @@ export class PluggyNotConfiguredError extends AppError {
 }
 
 export class PluggyUnavailableError extends AppError {
-  constructor() {
-    super(502, "PLUGGY_UNAVAILABLE", "Pluggy did not answer");
+  constructor(cause: Error) {
+    super(502, "PLUGGY_UNAVAILABLE", "Pluggy did not answer", { cause });
   }
 }
