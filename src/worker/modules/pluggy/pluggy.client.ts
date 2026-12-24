@@ -36,13 +36,15 @@ export class PluggyError extends ExternalServiceError {
     status: number | undefined,
     operation: string,
     issues?: string[],
+    options?: ErrorOptions,
   ) {
-    super("pluggy", kind, status, operation, issues);
+    super("pluggy", kind, status, operation, issues, options);
     this.name = "PluggyError";
   }
 }
 
-const authSchema = z.object({ apiKey: z.string().min(1) });
+// A key that cannot go in a header would be quoted by the error of `fetch`, which reaches the logs.
+const authSchema = z.object({ apiKey: z.string().regex(/^[\x21-\x7e]+$/) });
 
 const itemSchema = z.object({
   status: z.string(),
@@ -120,9 +122,10 @@ export class PluggyClient {
     schema: z.ZodType<T>,
     init: RequestInit,
   ) {
-    const { response, signal } = await this.send(retries, path, init);
+    const { response, signal, rejection } = await this.send(retries, path, init);
     if (!response) {
-      throw new PluggyError("unavailable", undefined, operation);
+      // It may be a mistake of ours or a limit of Workers, which only the rejection tells.
+      throw new PluggyError("unavailable", undefined, operation, undefined, { cause: rejection });
     }
 
     if (!response.ok) {
@@ -152,8 +155,12 @@ export class PluggyClient {
     const { fetch, baseUrl = defaultBaseUrl, retryPauseMs: pause = retryPauseMs } = this.options;
     const attempt = async () => {
       const signal = AbortSignal.timeout(timeoutMs);
-      const response = await fetch(`${baseUrl}${path}`, { ...init, signal }).catch(() => undefined);
-      return { response, signal };
+      try {
+        const response = await fetch(`${baseUrl}${path}`, { ...init, signal });
+        return { response, signal, rejection: undefined };
+      } catch (rejection) {
+        return { response: undefined, signal, rejection };
+      }
     };
 
     const first = await attempt();

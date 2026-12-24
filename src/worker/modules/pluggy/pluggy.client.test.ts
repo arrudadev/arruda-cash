@@ -197,6 +197,24 @@ describe("PluggyClient", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps why a call did not get through", async () => {
+    const fetch = fetchAnswering(null, null);
+    const session = await clientWith(fetch).connect();
+
+    const error = await failureOf(session.getItem(itemId));
+
+    expect(error.cause).toEqual(new TypeError("Network connection lost"));
+  });
+
+  it("does not accept a key that could not be sent in a header", async () => {
+    const fetch = vi.fn<Fetch>(async () => Response.json({ apiKey: "secret\nkey" }));
+
+    const error = await failureOf(clientWith(fetch).connect());
+
+    expect(error).toMatchObject({ kind: "invalid_response", issues: ["apiKey: invalid_format"] });
+    expect(JSON.stringify([error.message, error.issues])).not.toContain("secret");
+  });
+
   it.each([400, 401, 404, 429, 501])("does not call again after a %i", async (status) => {
     const fetch = fetchAnswering(failed(status));
     const session = await clientWith(fetch).connect();

@@ -32,6 +32,24 @@ describe("logFailure", () => {
     );
   });
 
+  it("keeps the service as the source of a failure that has its own cause", () => {
+    const error = new ExternalServiceError(
+      "pluggy",
+      "unavailable",
+      undefined,
+      "GET /items",
+      undefined,
+      { cause: new TypeError("Too many subrequests") },
+    );
+
+    logFailure(logger, error);
+
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ source: "pluggy", error }),
+      "failure",
+    );
+  });
+
   it.each([
     ["a failed query", new DrizzleQueryError("select 1", [], new Error("boom")), "database"],
     ["an error of D1", new Error("D1_ERROR: no such table"), "database"],
