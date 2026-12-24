@@ -11,5 +11,10 @@ const messages: Record<string, string> = {
 
 /** The text of an error code of this feature, or `undefined` for any other failure. */
 export function codeMessage(error: Error) {
-  return error instanceof ApiError ? messages[error.code] : undefined;
+  if (!(error instanceof ApiError)) {
+    return undefined;
+  }
+  // An ID in the wrong format is refused before Pluggy is asked about it.
+  const badItemId = error.issues.some(({ path }) => path === "itemId");
+  return messages[badItemId ? "BANK_ITEM_NOT_FOUND" : error.code];
 }

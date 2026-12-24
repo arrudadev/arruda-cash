@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { ChevronRight, CircleAlert } from "lucide-react";
 import { useId } from "react";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { type Bank, plural } from "../lib/accounts";
@@ -11,24 +11,33 @@ interface BankCardProps {
 }
 
 interface Props extends BankCardProps {
+  onEdit: () => void;
   onEditAccount: (accountId: string) => void;
 }
 
-export function BankCard({ bank, firstChoice, onEditAccount }: Props) {
+export function BankCard({ bank, firstChoice, onEdit, onEditAccount }: Props) {
   const isMobile = useIsMobile();
   const titleId = useId();
   const expired = bank.active && bank.status === "expired";
 
   return (
     <section aria-labelledby={titleId} className="overflow-hidden rounded-xl border bg-card">
-      <div className="flex items-center gap-3 p-4">
+      <div className="relative flex items-center gap-3 p-4">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 id={titleId} className="truncate text-base font-medium">
-            {bank.name}
+          <h2 id={titleId} className="text-base font-medium">
+            {/* Its `after` covers the header, under the link. */}
+            <button
+              type="button"
+              onClick={onEdit}
+              className="block max-w-full truncate text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+            >
+              {bank.name}
+            </button>
           </h2>
           <Situation bank={bank} firstChoice={firstChoice} />
         </div>
-        {expired && !isMobile && <PluggyLink />}
+        {expired && !isMobile && <PluggyLink className="z-10" />}
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       </div>
       <ul>
         {bank.accounts.map((account) => (
