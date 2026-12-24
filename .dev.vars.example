@@ -1,3 +1,8 @@
 # Generate with: openssl rand -base64 32
 BETTER_AUTH_SECRET=
 BETTER_AUTH_URL=http://localhost:5173
+
+# Optional, to add banks and sync their accounts. All three are needed.
+PLUGGY_CLIENT_ID=
+PLUGGY_CLIENT_SECRET=
+PLUGGY_OWNER_USER_ID=
