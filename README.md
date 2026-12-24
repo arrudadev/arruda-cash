@@ -130,6 +130,28 @@ merging, because a merge goes to production. The Gitleaks version is updated by 
 Migrations run before the new version is live, so the previous version must keep working with them. To
 remove or rename a column, first deploy code that no longer uses it.
 
+## Finding a problem in production
+
+The Cloudflare dashboard keeps the logs in **Workers & Pages → arruda-cash → Observability**, for seven days on
+the Free plan. To follow them as they happen:
+
+```sh
+pnpm cf observability tail --worker arruda-cash
+```
+
+Filter by `message` equal to `failure` to see only what needs a look. Every error answer of the API has a
+`requestId`, also in the `X-Request-Id` header: filter by it to find that request.
+
+| `source`   | `kind`             | What happened                                                            |
+| ---------- | ------------------ | ------------------------------------------------------------------------ |
+| `app`      |                    | A bug in the app. The line has the stack                                 |
+| `database` |                    | A query to D1 failed                                                     |
+| `pluggy`   | `unavailable`      | Pluggy is down, slow or refusing calls for the moment                    |
+| `pluggy`   | `not_found`        | A saved connection is not there anymore. Update its ID in the app        |
+| `pluggy`   | `unauthorized`     | The keys were refused. Check the three `PLUGGY_*` secrets                |
+| `pluggy`   | `rejected`         | Pluggy refused the request the app built                                 |
+| `pluggy`   | `invalid_response` | The answer has another format than expected; `issues` names what differs |
+
 ## Workers Free plan
 
 The Free plan allows 10 ms of CPU per request, and verifying a password with scrypt takes longer than

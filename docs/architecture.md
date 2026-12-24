@@ -107,8 +107,11 @@ app.route("/api/notes", createNotesRoutes({ database }));
 
 A module that calls an outside API keeps its URLs and response formats in `<feature>.client.ts`, which receives
 `fetch` as an argument, so that tests can stub it. `pluggy` is one: it has no routes or tables, and `accounts`
-uses it through `PluggyService`, which lets only the owner of the keys reach Pluggy. The errors of a client carry
-the operation and the status, never what was sent or received, because they reach the logs.
+uses it through `PluggyService`, which lets only the owner of the keys reach Pluggy. A client throws a subclass of
+`ExternalServiceError`, which tells why the call failed: the service did not answer (`unavailable`), does not
+know what was asked for (`not_found`), refused our keys (`unauthorized`) or our request (`rejected`), or
+answered something unexpected (`invalid_response`). It carries the operation, the status and the fields that did
+not match, never what was sent or received, because it reaches the logs.
 
 A secret that the app can work without is declared in `cloudflare.config.ts` only in development mode, because a
 declared secret that is missing blocks the deploy.
@@ -117,10 +120,23 @@ declared secret that is missing blocks the deploy.
 
 - Validate input with `validate(target, zodSchema)`. Failures become a `400` listing the invalid paths.
 - Services throw `AppError` subclasses such as `NotFoundError`. The router turns them into
-  `{ "error": { "code", "message" } }`. Any other error is logged and returned as a generic `500`.
-- Every request is logged as one JSON line with a `requestId`.
+  `{ "error": { "code", "message", "requestId" } }`. Any other error is returned as a generic `500`. An error
+  that wraps another one passes it as `cause`.
 - Responses are never cached (`Cache-Control: no-store`) and carry security headers. The headers of the
   static files, including the Content Security Policy, are in `public/_headers`.
+
+### Logs
+
+Logs are for finding what is broken, so they hold little and always in the same shape:
+
+- Each request is one `info` line, `request`, with the `requestId`, method, path, status and duration, the
+  `userId` when there is a session and the error `code` when it failed.
+- A failure worth investigating is one `failure` line with the error and its `source`: `app`, `database` or the
+  name of the outside service. It is `warn` when there is nothing for us to fix, such as a service that is down,
+  and `error` otherwise.
+- The router writes that line for every `5xx`. A `4xx` is a mistake of the client and adds nothing.
+- Code that handles a failure and carries on calls `logFailure`, or nobody will know about it. Code that throws
+  does not log, so that each failure is logged once.
 
 ### Database
 
