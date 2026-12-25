@@ -118,6 +118,10 @@ the repository settings on GitHub, under Secrets and variables > Actions, and ad
 | Secret   | `CLOUDFLARE_ACCOUNT_ID` | The ID of the Cloudflare account                  |
 | Variable | `DEPLOY_ENABLED`        | `true`                                            |
 
+This deploy uses `--force`, because without it `cf` refuses to replace a Worker that was last edited in the
+Cloudflare dashboard, as happens after adding a secret there. Secrets are kept, but any other setting changed in the
+dashboard can be overwritten: change it in `cloudflare.config.ts` instead.
+
 Claude reviews every push to a pull request that is not a draft, unless it only changes `design/`, following
 [REVIEW.md](REVIEW.md) and [CLAUDE.md](CLAUDE.md). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, which
 `/install-github-app` creates from Claude Code, and uses the limits of that subscription.
