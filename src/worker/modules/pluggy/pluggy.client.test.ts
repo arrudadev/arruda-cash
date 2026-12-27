@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type FakeItem, fakePluggy } from "../../../../test/worker/fake-pluggy";
+import {
+  type FakeItem,
+  type FakeTransaction,
+  fakePluggy,
+} from "../../../../test/worker/fake-pluggy";
 import { PluggyClient, type PluggyError } from "./pluggy.client";
 
 const credentials = { clientId: "fake-client-id", clientSecret: "fake-client-secret" };
@@ -307,5 +311,164 @@ describe("PluggyClient", () => {
     for (const secret of ["Fictional Owner", "secret-api-key", "fake-client", itemId]) {
       expect(text).not.toContain(secret);
     }
+  });
+
+  describe("listTransactions", () => {
+    const accountId = "33333333-3333-4333-8333-333333333333";
+    const firstPage = { dateFrom: "2026-01-01", after: null };
+
+    async function sessionWith(...transactions: FakeTransaction[]) {
+      const pluggy = fakePluggy();
+      pluggy.transactions[accountId] = transactions;
+      return { pluggy, session: await clientWith(pluggy.fetch).connect() };
+    }
+
+    const answering = async (body: unknown) =>
+      clientWith(fetchAnswering(Response.json(body))).connect();
+
+    it("asks for the account from a day on", async () => {
+      const { pluggy, session } = await sessionWith();
+
+      await expect(session.listTransactions(accountId, firstPage)).resolves.toEqual({
+        transactions: [],
+        next: null,
+      });
+      expect(pluggy.fetch).toHaveBeenLastCalledWith(
+        `https://api.pluggy.ai/v2/transactions?accountId=${accountId}&dateFrom=2026-01-01`,
+        expect.objectContaining({ headers: { "X-API-KEY": "fake-api-key" } }),
+      );
+    });
+
+    it("keeps only what the app uses of each transaction", async () => {
+      const { session } = await sessionWith(
+        {
+          id: "a",
+          type: "CREDIT",
+          description: "Fictional Employer",
+          date: "2026-03-10T03:00:00.000Z",
+          amount: 50.25,
+          operationType: "PIX",
+        },
+        {
+          id: "b",
+          amount: 12.5,
+          creditCardMetadata: {
+            installmentNumber: 2,
+            totalInstallments: 10,
+            purchaseDate: "2026-02-10T03:00:00.000Z",
+          },
+        },
+      );
+
+      const { transactions } = await session.listTransactions(accountId, firstPage);
+
+      expect(transactions).toEqual([
+        {
+          id: "a",
+          type: "CREDIT",
+          description: "Fictional Employer",
+          date: new Date("2026-03-10T03:00:00.000Z"),
+          amount: 50.25,
+          operationType: "PIX",
+          installment: null,
+        },
+        {
+          id: "b",
+          type: "DEBIT",
+          description: "Fictional Store",
+          date: new Date("2026-03-10T03:00:00.000Z"),
+          amount: 12.5,
+          operationType: null,
+          installment: {
+            number: 2,
+            total: 10,
+            purchaseDate: new Date("2026-02-10T03:00:00.000Z"),
+          },
+        },
+      ]);
+    });
+
+    it.each([
+      ["the converted amount of a purchase abroad", 55.1, 55.1],
+      ["zero when that is the converted amount", 0, 0],
+      ["the amount when there is no converted one", null, 10],
+    ])("uses %s", async (_, amountInAccountCurrency, amount) => {
+      const { session } = await sessionWith({ id: "a", amount: 10, amountInAccountCurrency });
+
+      const page = await session.listTransactions(accountId, firstPage);
+
+      expect(page.transactions).toMatchObject([{ amount }]);
+    });
+
+    it.each([
+      ["no number", { totalInstallments: 3 }, null],
+      ["no total", { installmentNumber: 1 }, null],
+      [
+        "no purchase date",
+        { installmentNumber: 1, totalInstallments: 3 },
+        { number: 1, total: 3, purchaseDate: null },
+      ],
+    ])("reads an installment with %s", async (_, creditCardMetadata, installment) => {
+      const { session } = await sessionWith({ id: "a", creditCardMetadata });
+
+      const page = await session.listTransactions(accountId, firstPage);
+
+      expect(page.transactions).toMatchObject([{ installment }]);
+    });
+
+    it("reads page after page until the last one", async () => {
+      const { pluggy, session } = await sessionWith({ id: "a" }, { id: "b" }, { id: "c" });
+      pluggy.pageSize = 2;
+
+      const first = await session.listTransactions(accountId, firstPage);
+      const second = await session.listTransactions(accountId, { ...firstPage, after: first.next });
+
+      expect(first.next).toBe("start==2");
+      expect(first.transactions.map(({ id }) => id)).toEqual(["a", "b"]);
+      expect(second).toMatchObject({ transactions: [{ id: "c" }], next: null });
+    });
+
+    it.each([
+      ["encoded", "?accountId=a&after=MjAy%2BMC0%3D"],
+      ["not encoded", "?accountId=a&after=MjAy+MC0="],
+    ])("takes the cursor of the next page when it comes %s", async (_, next) => {
+      const session = await answering({ results: [], next });
+
+      await expect(session.listTransactions(accountId, firstPage)).resolves.toMatchObject({
+        next: "MjAy+MC0=",
+      });
+    });
+
+    it.each([
+      ["does not say whether there is another page", { results: [] }, "next: invalid_type"],
+      ["has no cursor", { results: [], next: "?accountId=a" }, "next: custom"],
+      [
+        "has an unknown type and an invalid date",
+        {
+          results: [{ id: "a", type: "OTHER", description: "x", date: "soon", amount: 1 }],
+          next: null,
+        },
+        "results.0.type: invalid_value",
+        "results.0.date: invalid_type",
+      ],
+    ])("refuses a page that %s", async (_, body, ...issues) => {
+      const session = await answering(body);
+
+      await expect(session.listTransactions(accountId, firstPage)).rejects.toMatchObject({
+        kind: "invalid_response",
+        operation: "GET /v2/transactions",
+        issues,
+      });
+    });
+
+    it("reports a failure", async () => {
+      const { pluggy, session } = await sessionWith();
+      pluggy.transactionsError = 429;
+
+      await expect(session.listTransactions(accountId, firstPage)).rejects.toMatchObject({
+        kind: "unavailable",
+        status: 429,
+      });
+    });
   });
 });

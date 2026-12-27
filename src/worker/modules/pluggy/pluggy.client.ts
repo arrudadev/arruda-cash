@@ -25,9 +25,32 @@ export interface PluggyAccount {
   lastDigits: string | null;
 }
 
+export interface PluggyTransaction {
+  id: string;
+  /** The direction of the money. The sign of `amount` does not tell it, because cards invert it. */
+  type: "DEBIT" | "CREDIT";
+  description: string;
+  date: Date;
+  /** In the currency of the account. */
+  amount: number;
+  operationType: string | null;
+  installment: { number: number; total: number; purchaseDate: Date | null } | null;
+}
+
+export interface PluggyTransactionPage {
+  transactions: PluggyTransaction[];
+  /** The `after` of the next page, or `null` on the last one. */
+  next: string | null;
+}
+
 export interface PluggySession {
   getItem(itemId: string): Promise<PluggyItem>;
   listAccounts(itemId: string): Promise<PluggyAccount[]>;
+  /** `dateFrom` is a day, as `2026-12-31`. A page has up to 500 transactions. */
+  listTransactions(
+    accountId: string,
+    options: { dateFrom: string; after: string | null },
+  ): Promise<PluggyTransactionPage>;
 }
 
 export class PluggyError extends ExternalServiceError {
@@ -62,6 +85,48 @@ const accountsSchema = z.object({
     }),
   ),
 });
+
+const instantSchema = z.string().pipe(z.coerce.date());
+
+const transactionsSchema = z.object({
+  results: z.array(
+    z.object({
+      id: z.string().min(1),
+      type: z.enum(["DEBIT", "CREDIT"]),
+      description: z.string(),
+      date: instantSchema,
+      amount: z.number(),
+      amountInAccountCurrency: z.number().nullish(),
+      operationType: z.string().nullish(),
+      creditCardMetadata: z
+        .object({
+          installmentNumber: z.number().nullish(),
+          totalInstallments: z.number().nullish(),
+          purchaseDate: instantSchema.nullish(),
+        })
+        .nullish(),
+    }),
+  ),
+  next: z
+    .string()
+    .nullable()
+    .transform((query, context) => {
+      if (query === null) {
+        return null;
+      }
+      // The cursor may come unencoded, and then a plus sign would be read as a space.
+      const after = new URLSearchParams(query.replaceAll("+", "%2B")).get("after");
+      if (!after) {
+        context.addIssue({ code: "custom" });
+        return z.NEVER;
+      }
+      return after;
+    }),
+});
+
+type ReceivedCardMetadata = z.infer<
+  typeof transactionsSchema
+>["results"][number]["creditCardMetadata"];
 
 interface PluggyClientOptions {
   clientId: string;
@@ -111,6 +176,29 @@ export class PluggyClient {
           name,
           lastDigits: lastDigits(number),
         }));
+      },
+
+      listTransactions: async (accountId, { dateFrom, after }) => {
+        const query = new URLSearchParams({ accountId, dateFrom, ...(after && { after }) });
+        const { results, next } = await this.request(
+          retries,
+          "GET /v2/transactions",
+          `/v2/transactions?${query}`,
+          transactionsSchema,
+          authenticated,
+        );
+        return {
+          transactions: results.map((transaction) => ({
+            id: transaction.id,
+            type: transaction.type,
+            description: transaction.description,
+            date: transaction.date,
+            amount: transaction.amountInAccountCurrency ?? transaction.amount,
+            operationType: transaction.operationType ?? null,
+            installment: installmentOf(transaction.creditCardMetadata),
+          })),
+          next,
+        };
       },
     };
   }
@@ -196,6 +284,11 @@ function accountType(type: string, subtype: string | null | undefined): PluggyAc
     return "credit_card";
   }
   return subtype === "SAVINGS_ACCOUNT" ? "savings" : "checking";
+}
+
+function installmentOf(metadata: ReceivedCardMetadata) {
+  const { installmentNumber: number, totalInstallments: total, purchaseDate } = metadata ?? {};
+  return number && total ? { number, total, purchaseDate: purchaseDate ?? null } : null;
 }
 
 // A bank account may come as `12345-6`, with a variation after it (`12345-6/500`) or with the branch
