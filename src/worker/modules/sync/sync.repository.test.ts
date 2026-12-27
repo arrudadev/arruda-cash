@@ -286,6 +286,7 @@ describe("settleAccount", () => {
     const second = await createAccount(owner);
     await start(owner, "run-1");
     await repository.saveAccounts(owner, "run-1", [toRead(account), toRead(second)]);
+    await repository.endBanks(owner, "run-1");
 
     await repository.settleAccount(owner, "run-1", second.id, { status: "done", lastReadAt });
     await expect(repository.findRun(owner)).resolves.toMatchObject({ completedAt: null });
@@ -296,6 +297,22 @@ describe("settleAccount", () => {
     expect(
       Object.fromEntries(run?.accounts.map((item) => [item.accountId, item.status]) ?? []),
     ).toEqual({ [account.id]: "failed", [second.id]: "done" });
+  });
+
+  it("leaves it to the end of the banks to complete a run whose accounts ended before", async () => {
+    await start(owner, "run-1");
+    await repository.saveAccounts(owner, "run-1", [toRead(account)]);
+
+    await repository.settleAccount(owner, "run-1", account.id, { status: "done", lastReadAt });
+    await expect(repository.findRun(owner)).resolves.toMatchObject({
+      completedAt: null,
+      accounts: [{ status: "done" }],
+    });
+    await repository.endBanks(owner, "run-1");
+
+    await expect(repository.findRun(owner)).resolves.toMatchObject({
+      completedAt: expect.any(Date),
+    });
   });
 
   it("keeps the last complete read of an account that fails", async () => {
@@ -310,6 +327,7 @@ describe("settleAccount", () => {
   it("does not change an account that already ended or is in a newer run", async () => {
     await start(owner, "run-1");
     await repository.saveAccounts(owner, "run-1", [toRead(account)]);
+    await repository.endBanks(owner, "run-1");
     await repository.settleAccount(owner, "run-1", account.id, { status: "done", lastReadAt });
 
     await env.DB.prepare("UPDATE sync_run SET updated_at = 1000, completed_at = 1000").run();
