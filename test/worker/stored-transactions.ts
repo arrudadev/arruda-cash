@@ -20,7 +20,6 @@ export interface StoredTransaction {
   updated_at: number;
 }
 
-/** Every column of the transactions of a user, in the order they were saved. */
 export async function storedTransactions(userId: string) {
   const { results } = await env.DB.prepare(
     "SELECT * FROM bank_transaction WHERE user_id = ? ORDER BY rowid",

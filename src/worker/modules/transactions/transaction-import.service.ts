@@ -29,7 +29,6 @@ export class TransactionImportService {
     private readonly pluggy: PluggyService,
   ) {}
 
-  /** Reads and saves one page. Returns the `after` of the next one, or `null` when it was the last. */
   async importPage(
     userId: string,
     account: ImportAccount,
@@ -51,7 +50,7 @@ export class TransactionImportService {
     await this.repository.closeRun(userId, account.id, period, replacements);
   }
 
-  /** How many transactions the run added, in every account. It is only final after each `finish`. */
+  /** Only final after each `finish`, which undoes what was added with a new ID. */
   countNew(userId: string, runId: string) {
     return this.repository.countFirstSeen(userId, runId);
   }

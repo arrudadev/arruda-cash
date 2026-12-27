@@ -31,7 +31,7 @@ export type ListedTransaction = Pick<Row, keyof typeof listedColumns>;
 
 export interface TransactionQuery {
   view: "all" | "review";
-  /** As `2026-12`. The review has every month. */
+  /** As `2026-12`. */
   month: string;
   accountId?: string | undefined;
   /** In the format of `toSearchText`. */
@@ -141,7 +141,6 @@ export class TransactionsRepository {
     return { items, counts: counts ?? { all: 0, review: 0 }, hasAny: any.length > 0 };
   }
 
-  /** Whether it was in review. */
   async keep(userId: string, id: string) {
     const kept = await this.database
       .update(bankTransaction)
@@ -151,7 +150,6 @@ export class TransactionsRepository {
     return kept.length > 0;
   }
 
-  /** Whether it was in review. */
   async remove(userId: string, id: string) {
     const removed = await this.database
       .delete(bankTransaction)
@@ -168,10 +166,7 @@ export class TransactionsRepository {
     return result?.total ?? 0;
   }
 
-  /**
-   * Pairs each transaction that the run did not find with an equal one that it added. Of the equal ones not
-   * found, those that were already missing are the last to get a pair.
-   */
+  // Of equal transactions, one that was already missing is the least likely to have only changed its ID.
   listReplacements(userId: string, accountId: string, { runId, from }: ReadPeriod) {
     return this.database.all<Replacement>(sql`
       WITH unseen AS (
@@ -206,10 +201,7 @@ export class TransactionsRepository {
     `);
   }
 
-  /**
-   * Applies the replacements and marks as missing the other transactions that the run should have found. The
-   * bank may not go back as far as it was asked to, so the oldest one received is where the marks start.
-   */
+  // The bank may not go back as far as it was asked to, so the marks start at the oldest one received.
   async closeRun(
     userId: string,
     accountId: string,
