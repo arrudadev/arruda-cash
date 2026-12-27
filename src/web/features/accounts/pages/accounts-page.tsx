@@ -4,6 +4,7 @@ import { EmptyPage } from "@/global/components/empty-page";
 import { LoadError } from "@/global/components/load-error";
 import { Page } from "@/global/components/page";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { plural } from "@/global/lib/plural";
 import { AccountPanel } from "../components/account-panel";
 import { AccountsNotice } from "../components/accounts-notice";
 import { AccountsSkeleton } from "../components/accounts-skeleton";
@@ -19,7 +20,6 @@ import {
   type AccountsOverview,
   type Bank,
   formatSyncedAt,
-  plural,
   syncingAccounts,
 } from "../lib/accounts";
 
