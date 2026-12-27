@@ -70,5 +70,7 @@ export const bankAccount = sqliteTable(
     }).onDelete("cascade"),
     uniqueIndex("bank_account_userId_pluggyAccountId_idx").on(table.userId, table.pluggyAccountId),
     index("bank_account_bankId_idx").on(table.bankId),
+    // The transactions reference both columns, so that one cannot point at the account of another user.
+    uniqueIndex("bank_account_id_userId_idx").on(table.id, table.userId),
   ],
 );
