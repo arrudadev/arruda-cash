@@ -82,12 +82,19 @@ export class SyncRepository {
       .where(and(isRun(userId, runId), eq(syncRun.stage, "banks")));
   }
 
-  /** It counts as progress from its start, so that no other run starts while the step is writing. */
-  async beginStep(userId: string, runId: string) {
+  /**
+   * It counts as progress from its start, so that no other run starts while the step is writing. Only a step
+   * with something left to do counts, or a repeated message would make a run that stopped look like it is going.
+   */
+  async beginStep(userId: string, runId: string, accountId?: string) {
+    const hasWork =
+      accountId === undefined
+        ? eq(syncRun.stage, "banks")
+        : and(ne(syncRun.stage, "failed"), this.isPending(userId, runId, accountId));
     const begun = await this.database
       .update(syncRun)
       .set({ updatedAt: new Date() })
-      .where(and(isRun(userId, runId), ne(syncRun.stage, "failed")))
+      .where(and(isRun(userId, runId), hasWork))
       .returning({ runId: syncRun.runId });
     return begun.length > 0;
   }
@@ -141,13 +148,6 @@ export class SyncRepository {
   }
 
   async settleAccount(userId: string, runId: string, accountId: string, result: AccountResult) {
-    const pendingAccount = and(
-      eq(accountSync.accountId, accountId),
-      eq(accountSync.userId, userId),
-      eq(accountSync.runId, runId),
-      eq(accountSync.status, "pending"),
-    );
-
     await this.database.batch([
       // Before the account, because it depends on the account being pending.
       this.database
@@ -158,11 +158,19 @@ export class SyncRepository {
             isRun(userId, runId),
             // Before that, the run may still fail, and `endBanks` sees the accounts that ended.
             eq(syncRun.stage, "accounts"),
-            exists(this.database.select().from(accountSync).where(pendingAccount)),
+            this.isPending(userId, runId, accountId),
           ),
         ),
-      this.database.update(accountSync).set(result).where(pendingAccount),
+      this.database
+        .update(accountSync)
+        .set(result)
+        .where(pendingAccount(userId, runId, accountId)),
     ]);
+  }
+
+  private isPending(userId: string, runId: string, accountId: string) {
+    const pending = pendingAccount(userId, runId, accountId);
+    return exists(this.database.select().from(accountSync).where(pending));
   }
 
   // Accounts end in any order, so each one checks whether it is the last.
@@ -180,6 +188,15 @@ export class SyncRepository {
       END`,
     };
   }
+}
+
+function pendingAccount(userId: string, runId: string, accountId: string) {
+  return and(
+    eq(accountSync.accountId, accountId),
+    eq(accountSync.userId, userId),
+    eq(accountSync.runId, runId),
+    eq(accountSync.status, "pending"),
+  );
 }
 
 function isRun(userId: string, runId: string) {
