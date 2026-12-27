@@ -44,7 +44,6 @@ export function formatShortMonth(month: string) {
   return `${shortMonthName(month)} ${month.slice(0, 4)}`;
 }
 
-/** Stays where it is instead of leaving the years that `isMonth` accepts. */
 export function addMonths(month: string, count: number) {
   const date = parseDay(month);
   date.setMonth(date.getMonth() + count);
