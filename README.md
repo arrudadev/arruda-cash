@@ -64,6 +64,8 @@ The production database already exists, and its ID is in `cloudflare.config.ts`.
 account, create one with `pnpm cf d1 create --name arruda-cash` and replace the ID. The local database is tied
 to it, so run `pnpm db:migrate` and `pnpm user:create` again afterwards.
 
+The deploy also creates the queue `arruda-cash-sync`, which the synchronization uses, if the account does not have it.
+
 Later deploys only need `pnpm db:migrate:remote`, when there are new migrations, and `pnpm run deploy`.
 After setting up the next section, GitHub does both.
 
@@ -112,11 +114,11 @@ missing migrations, build, secrets in the Git history and dependencies with know
 On `main`, it can then apply the migrations and deploy. To turn that on, after the first manual deploy, open
 the repository settings on GitHub, under Secrets and variables > Actions, and add:
 
-| Kind     | Name                    | Value                                             |
-| -------- | ----------------------- | ------------------------------------------------- |
-| Secret   | `CLOUDFLARE_API_TOKEN`  | A token limited to editing Workers scripts and D1 |
-| Secret   | `CLOUDFLARE_ACCOUNT_ID` | The ID of the Cloudflare account                  |
-| Variable | `DEPLOY_ENABLED`        | `true`                                            |
+| Kind     | Name                    | Value                                                     |
+| -------- | ----------------------- | --------------------------------------------------------- |
+| Secret   | `CLOUDFLARE_API_TOKEN`  | A token limited to editing Workers scripts, D1 and Queues |
+| Secret   | `CLOUDFLARE_ACCOUNT_ID` | The ID of the Cloudflare account                          |
+| Variable | `DEPLOY_ENABLED`        | `true`                                                    |
 
 This deploy uses `--force`, because without it `cf` refuses to replace a Worker that was last edited in the
 Cloudflare dashboard, as happens after adding a secret there. Secrets are kept, but any other setting changed in the
@@ -149,6 +151,9 @@ To see what needs a look, filter by `level` equal to `error` or `warn`, not by t
 - A line with `source` equal to `auth` comes from Better Auth, with its own message.
 - A Worker that is stopped, such as for exceeding the CPU limit, cannot write a line. Cloudflare still records the
   invocation: filter by `$workers.outcome` different from `ok`.
+
+A synchronization runs in the queue, so its lines have no `requestId`: filter by `userId` or `accountId`. One that the app
+calls interrupted may have been stopped by Cloudflare, which is the last case above.
 
 Every error answer of the API has a `requestId`, also in the `X-Request-Id` header: filter by it to find that
 request.

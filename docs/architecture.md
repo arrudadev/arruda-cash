@@ -1,13 +1,15 @@
 # Architecture
 
 One Cloudflare Worker serves everything. Requests to `/api/*` run the Hono app; every other path is
-served from the static assets of the React SPA.
+served from the static assets of the React SPA. The same Worker publishes and consumes a queue, for what does not fit
+in a request.
 
 ```text
 src/
   worker/                 API
     index.ts              Worker entrypoint
-    app.ts                Composition root: creates shared dependencies and mounts modules
+    app.ts                Composition root of the API: creates shared dependencies and mounts modules
+    queue.ts              Composition root of the queue consumer
     platform/             Foundation shared by all modules
       config/             Environment validation
       database/           D1 connection and migrations
@@ -29,13 +31,14 @@ test/                     Test setup; the tests live next to the code
 
 Each module is split by responsibility, and each layer knows only the one below it.
 
-| File                      | Responsibility                                                           |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `<feature>.routes.ts`     | Builds the layers, injects dependencies and maps paths to the controller |
-| `<feature>.controller.ts` | API entry point: validates input, calls the service, shapes the response |
-| `<feature>.service.ts`    | Business rules; knows nothing about HTTP or SQL                          |
-| `<feature>.repository.ts` | Drizzle queries; the only layer that touches the database                |
-| `<feature>.schema.ts`     | Drizzle tables owned by the module                                       |
+| File                      | Responsibility                                                                |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `<feature>.routes.ts`     | Builds the layers, injects dependencies and maps paths to the controller      |
+| `<feature>.controller.ts` | API entry point: validates input, calls the service, shapes the response      |
+| `<feature>.consumer.ts`   | Queue entry point: validates a message, calls the service, says if it is done |
+| `<feature>.service.ts`    | Business rules; knows nothing about HTTP or SQL                               |
+| `<feature>.repository.ts` | Drizzle queries; the only layer that touches the database                     |
+| `<feature>.schema.ts`     | Drizzle tables owned by the module                                            |
 
 `platform` never imports from `modules`. A module uses another module through its service, never through
 its repository or tables; the exception is a foreign key between `*.schema.ts` files. Biome enforces these
@@ -44,7 +47,8 @@ rules by restricting what each kind of file may import, so keep the file suffixe
 ### Dependency injection
 
 Dependencies are plain constructor or factory arguments; there is no container. `app.ts` creates what
-modules share, and each `routes` file builds its own layers. This is the shape of a module, using a
+modules share, and each `routes` file builds its own layers. `sync` uses services of other modules, so `queue.ts` builds
+it for both the API and the consumer. This is the shape of a module, using a
 hypothetical `notes` feature:
 
 ```ts
@@ -139,6 +143,8 @@ Logs are for finding what is broken, so they hold little and always in the same 
   name of the outside service. It is `warn` when there is nothing for us to fix, such as a service that is down,
   and `error` otherwise.
 - The router writes that line for every `5xx`. A `4xx` is a mistake of the client and adds nothing.
+- A queue consumer logs each failed attempt and lets no error escape, because Cloudflare would log its message as it is,
+  with the parameters of a failed query.
 - Code that handles a failure and carries on calls `logFailure`, or nobody will know about it. Code that throws
   does not log, so that each failure is logged once.
 
@@ -170,12 +176,38 @@ step does little, and any of them can be repeated without changing the result.
 - Nothing is marked before the oldest transaction received, nor when none was, because a bank may send less than it
   was asked for.
 
+### Synchronizing
+
+A synchronization is a run on the server, which goes on if the browser closes. `POST /api/sync` starts one, or answers
+with the one that is running, and `GET /api/sync` tells how it is going. It goes through the queue `arruda-cash-sync`,
+one step for each message, for the limits of an execution described above:
+
+| Message  | Step                                                                                    | Then sends                   |
+| -------- | --------------------------------------------------------------------------------------- | ---------------------------- |
+| `banks`  | Updates the banks and saves as `pending` every account that is on, in a bank that is ok | One `page` for each account  |
+| `page`   | Imports one page of an account                                                          | The next `page`, or `finish` |
+| `finish` | Looks for what is missing in the account and saves it as `done`                         | Nothing                      |
+
+- `sync_run` has the current run of each user and `account_sync` how each account of it is going. The state is worked out
+  when it is read: a run is finished when it is past the banks and no account is `pending`, and interrupted after five
+  minutes without a step.
+- The queue may deliver a message twice, late or out of order. A step does nothing if its run is not the current one, if
+  the run failed or if its account is not `pending`, and every other step can be repeated.
+- An account is read from 12 months ago the first time, and also when the connection changed its `pluggyAccountId`. After
+  that, it is read from 90 days before its last complete read started. The day does not change during a run.
+- An `AppError`, such as Pluggy not answering, is not tried again: it fails the run in `banks`, and only the account in
+  the others. Any other error is tried again by the queue, and fails the same way in the last attempt.
+- `maxRetries` is in `cloudflare.config.ts` and in `sync.messages.ts`, and must be the same in both.
+
 ### User data
 
 Data is isolated in every layer, so one mistake is not enough to expose it.
 
 - `app.ts` requires a session for every `/api/*` route except `/api/auth`, so a new route is private even if
   its author forgets about it.
+- A message of the queue has no session. Its `userId` is the one of the session that started the run, which
+  `SyncService.start` puts in the first message and each step passes on. A message carries nothing else but IDs and the
+  cursor of the page.
 - Repositories filter by `userId`, as in the example above. A record of another user looks like a missing one.
 - A table that points at another table of the same user references its ID and `userId` together, as
   `bank_account` does with `bank`, so a wrong ID cannot join the data of two users.

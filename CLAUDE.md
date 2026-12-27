@@ -29,7 +29,7 @@ a platform limitation or a non-obvious constraint. Never describe what the code 
 ## Rules
 
 - Dependencies are injected through constructors or factory arguments. Only `*.routes.ts` files and
-  `src/worker/app.ts` build them.
+  `src/worker/app.ts` and `src/worker/queue.ts` build them.
 - Only repositories query the database. The exception is Better Auth, which owns the auth tables.
 - Every repository has tests that run its queries against D1.
 - Components never call the API. They use hooks from their feature.
@@ -51,7 +51,9 @@ All domain data belongs to one user and must never reach another person. These r
 
 - Every domain table has a `userId`. Every repository method takes the `userId` and filters by it, in
   reads, updates and deletes, including lookups by ID.
-- The `userId` comes from `c.var.user.id`, never from the request body, path or query.
+- The `userId` comes from `c.var.user.id`, never from the request body, path or query. In a queue consumer it comes from
+  the message, and the first message of a run takes it from `c.var.user.id`.
+- A queue message carries only IDs and cursors, and its consumer lets no error escape, because Cloudflare logs it as it is.
 - Someone else's record is a `NotFoundError`, the same answer as a record that does not exist.
 - Every repository method has a test in which a second user cannot read, change or delete the record. For one
   that creates or totals, the test shows that the second user's list or total does not include it.
