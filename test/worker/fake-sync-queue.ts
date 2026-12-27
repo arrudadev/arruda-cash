@@ -13,7 +13,11 @@ export function fakeSyncQueue() {
       return {} as QueueSendResponse;
     }),
     sendBatch: vi.fn(async (messages: Iterable<MessageSendRequest<SyncMessage>>) => {
-      waiting.push(...Array.from(messages, ({ body }) => body));
+      const bodies = Array.from(messages, ({ body }) => body);
+      if (bodies.length > 100) {
+        throw new Error("Cloudflare takes up to 100 messages at once");
+      }
+      waiting.push(...bodies);
       return {} as QueueSendBatchResponse;
     }),
   };

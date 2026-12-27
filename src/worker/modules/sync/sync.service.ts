@@ -11,6 +11,8 @@ import type { SyncRepository, SyncRun } from "./sync.repository";
 // More than the slowest step takes, with every call to Pluggy running out of time.
 const interruptedAfterMs = 5 * 60 * 1000;
 
+const messagesPerBatch = 100;
+
 export interface SyncStatus {
   /** `interrupted` is a run that stopped before the end, and then another one may start. */
   state: "idle" | "running" | "finished" | "failed" | "interrupted";
@@ -152,10 +154,13 @@ export class SyncService {
     );
 
     const saved = await repository.findRun(userId);
-    const pending = saved?.accounts.filter(({ status }) => status === "pending") ?? [];
-    if (saved?.runId === runId && pending.length > 0) {
+    if (saved?.runId !== runId) {
+      return;
+    }
+    const pending = saved.accounts.filter(({ status }) => status === "pending");
+    for (let start = 0; start < pending.length; start += messagesPerBatch) {
       await queue.sendBatch(
-        pending.map(({ accountId }) => ({
+        pending.slice(start, start + messagesPerBatch).map(({ accountId }) => ({
           body: { type: "page", runId, userId, accountId, after: null },
         })),
       );

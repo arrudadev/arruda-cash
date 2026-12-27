@@ -225,6 +225,27 @@ describe("a run", () => {
     expect(daysRead("checking")).toEqual([]);
   });
 
+  it("reads more accounts than the queue takes at once", async () => {
+    const accounts = Array.from({ length: 101 }, (_, index) => ({
+      id: `many-${index}`,
+      name: "Conta",
+      number: `${1000 + index}`,
+    }));
+    pluggy.items[otherItemId] = { accounts };
+    await banks.readBanks(owner);
+    await env.DB.prepare(
+      "UPDATE bank_account SET sync_enabled = 1 WHERE user_id = ? AND pluggy_account_id LIKE 'many-%'",
+    )
+      .bind(owner)
+      .run();
+    await service.start(owner);
+
+    await expect(deliver(consume, await take())).resolves.toBe(1);
+
+    const sent = queue.waiting.map((message) => "accountId" in message && message.accountId);
+    expect(new Set(sent).size).toBe(101);
+  });
+
   it("does not read the accounts of a bank that could not be read", async () => {
     await turnOn("checking", "digital");
     pluggy.items[otherItemId] = { itemError: 401 };
