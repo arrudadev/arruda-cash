@@ -368,7 +368,7 @@ describe("transactions list", () => {
       api.overview = overview({ banks: [bank({ status })] });
       await open();
 
-      expect(main().getByText("Não foi possível atualizar o Banco Exemplo")).toBeInTheDocument();
+      expect(main().getByText("Não foi possível atualizar: Banco Exemplo")).toBeInTheDocument();
       expect(main().getByText(text)).toBeInTheDocument();
       expect(main().queryAllByRole("link", { name: "Abrir o Meu Pluggy" })).toHaveLength(links);
       expect(main().getByText("Mercado Exemplo")).toBeInTheDocument();
@@ -378,7 +378,7 @@ describe("transactions list", () => {
       api.sync = syncStatus({ failedAccountIds: ["account-2"] });
       await open();
 
-      expect(main().getByText("Não foi possível atualizar o Banco Exemplo")).toBeInTheDocument();
+      expect(main().getByText("Não foi possível atualizar: Banco Exemplo")).toBeInTheDocument();
     });
   });
 });

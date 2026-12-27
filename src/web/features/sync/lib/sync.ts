@@ -42,15 +42,17 @@ export function describeResult(status: SyncStatus, banks: Bank[]): SyncResult {
   if (!first && !status.failedAccountIds.length) {
     return { failed: false, title: added };
   }
-  const missing = () => {
+  const title = () => {
     if (!first) {
-      return "algumas contas";
+      return "Não foi possível atualizar algumas contas";
     }
-    return failed.length === 1 ? `o ${first.name}` : `${failed.length} bancos`;
+    return failed.length === 1
+      ? `Não foi possível atualizar: ${first.name}`
+      : `Não foi possível atualizar ${failed.length} bancos`;
   };
   return {
     failed: true,
-    title: `Não foi possível atualizar ${missing()}`,
+    title: title(),
     description: `${added}.`,
   };
 }
