@@ -143,12 +143,13 @@ export class SyncService {
       userId,
       runId,
       toImport.map(({ id, pluggyAccountId, type }) => {
+        const last = lastReads.find((read) => read.accountId === id);
         // Another ID in Pluggy is another connection, of which nothing was read yet.
-        const lastRead = lastReads.find(
-          (read) => read.accountId === id && read.pluggyAccountId === pluggyAccountId,
-        );
-        const lastReadAt = lastRead?.lastReadAt ?? null;
-        const readFrom = firstDayToRead(startedAt, lastReadAt);
+        const lastReadAt = last?.pluggyAccountId === pluggyAccountId ? last.lastReadAt : null;
+        // A first read that did not end may have saved with new IDs what was already there. Starting on a
+        // later day would leave what is before it duplicated.
+        const readFrom =
+          last && !last.lastReadAt ? last.readFrom : firstDayToRead(startedAt, lastReadAt);
         return { accountId: id, pluggyAccountId, type, readFrom, lastReadAt };
       }),
     );
