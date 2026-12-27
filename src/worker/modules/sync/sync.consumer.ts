@@ -57,7 +57,8 @@ export class SyncConsumer {
   }
 
   private log(error: unknown, message: SyncMessage) {
-    logFailure(this.logger, error as Error, {
+    const failure = error instanceof Error ? error : new Error("Something else was thrown");
+    logFailure(this.logger, failure, {
       userId: message.userId,
       accountId: "accountId" in message ? message.accountId : undefined,
     });

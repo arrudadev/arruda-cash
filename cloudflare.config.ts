@@ -31,7 +31,14 @@ export default defineConfig(({ mode }) => ({
     },
     triggers: [
       // The consumer has the same `maxRetries`. `pnpm dev` does not start if this file imports it from there.
-      triggers.queue({ name: syncQueue, maxBatchSize: 1, maxBatchTimeout: 0, maxRetries: 2 }),
+      triggers.queue({
+        name: syncQueue,
+        maxBatchSize: 1,
+        maxBatchTimeout: 0,
+        maxRetries: 2,
+        // Without it the three attempts are over in a second, before a short failure is.
+        retryDelay: 10,
+      }),
     ],
   },
 }));

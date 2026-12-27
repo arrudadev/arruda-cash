@@ -198,7 +198,7 @@ one step for each message, for the limits of an execution described above:
 - An account is read from 12 months ago the first time, and also when the connection changed its `pluggyAccountId`. After
   that, it is read from 90 days before its last complete read started. The day does not change during a run.
 - An `AppError`, such as Pluggy not answering, is not tried again: it fails the run in `banks`, and only the account in
-  the others. Any other error is tried again by the queue, and fails the same way in the last attempt.
+  the others. Any other error is tried again by the queue, ten seconds later, and fails the same way in the last attempt.
 - `maxRetries` is in `cloudflare.config.ts` and in `sync.messages.ts`, and must be the same in both.
 
 ### User data

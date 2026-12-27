@@ -80,6 +80,18 @@ describe("consume", () => {
     expect(lines[0]).not.toContain("secret");
   });
 
+  it.each(["secret-text", undefined, { secret: "secret-field" }])(
+    "logs without its content something thrown that is not an error: %j",
+    async (thrown) => {
+      process.mockRejectedValue(thrown);
+
+      await expect(deliverOnce(consume, page)).resolves.toBe("retry");
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toContain("secret");
+    },
+  );
+
   it("logs both failures when giving up fails too", async () => {
     process.mockRejectedValue(new TypeError("first"));
     fail.mockRejectedValue(new TypeError("second"));

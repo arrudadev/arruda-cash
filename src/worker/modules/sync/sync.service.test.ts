@@ -68,6 +68,7 @@ beforeEach(async () => {
     banks,
     transactions,
     queue,
+    logger,
   });
   consume = new SyncConsumer(service, logger).consume;
 
@@ -318,11 +319,16 @@ describe("start", () => {
     await expect(runAll()).resolves.toMatchObject({ state: "finished" });
   });
 
-  it("reports that the message was not sent even when the run cannot be marked", async () => {
+  it("reports that the message was not sent and logs that the run could not be marked", async () => {
     queue.send.mockRejectedValueOnce(new Error("The queue is down"));
     vi.spyOn(repository, "failRun").mockRejectedValueOnce(new Error("D1_ERROR: down"));
 
     await expect(service.start(owner)).rejects.toThrow("The queue is down");
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ source: "database", userId: owner }),
+      "failure",
+    );
   });
 
   it("refuses who does not own the keys, without starting anything", async () => {
