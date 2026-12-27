@@ -621,6 +621,23 @@ describe("a failure", () => {
     await expect(service.getStatus(owner)).resolves.toMatchObject({ state: "failed" });
   });
 
+  it("of the banks after every account ended does not count as a complete run", async () => {
+    await turnOn("checking");
+    await service.start(owner);
+    const message = await take();
+    vi.spyOn(repository, "endBanks").mockRejectedValueOnce(new Error("D1_ERROR: locked"));
+    await expect(deliverOnce(consume, message)).resolves.toBe("retry");
+    await deliverAll();
+    pluggy.authError = 401;
+
+    await expect(deliverOnce(consume, message, 2)).resolves.toBe("done");
+
+    await expect(service.getStatus(owner)).resolves.toMatchObject({
+      state: "failed",
+      lastCompletedAt: null,
+    });
+  });
+
   it("drops the messages that a failed run left behind", async () => {
     await turnOn("checking");
     await service.start(owner);

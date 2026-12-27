@@ -159,6 +159,8 @@ export class SyncRepository {
         .where(
           and(
             isRun(userId, runId),
+            // Before that, the run may still fail, and `endBanks` sees the accounts that ended.
+            eq(syncRun.stage, "accounts"),
             exists(this.database.select().from(accountSync).where(pendingAccount)),
           ),
         ),
