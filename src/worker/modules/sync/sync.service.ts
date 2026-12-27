@@ -86,7 +86,9 @@ export class SyncService {
       return;
     }
     if (message.type === "banks") {
-      await this.readBanks(userId, run);
+      if (run.stage === "banks") {
+        await this.readBanks(userId, run);
+      }
       return;
     }
 
@@ -130,30 +132,25 @@ export class SyncService {
     await repository.settleAccount(userId, runId, message.accountId, { status: "failed" });
   }
 
-  private async readBanks(userId: string, run: SyncRun) {
+  private async readBanks(userId: string, { runId, startedAt }: SyncRun) {
     const { repository, accounts, banks, queue } = this.dependencies;
-    const { runId, startedAt } = run;
 
-    // When this message comes again after saving the accounts, only their messages may be missing.
-    if (run.stage === "banks") {
-      await banks.readBanks(userId);
-      const lastReads = await repository.listLastReads(userId);
-      const toImport = await accounts.listToImport(userId);
-      // All of them before any message, or the first account to end would look like the last.
-      await repository.saveAccounts(
-        userId,
-        runId,
-        toImport.map(({ id, pluggyAccountId, type }) => {
-          // Another ID in Pluggy is another connection, of which nothing was read yet.
-          const lastRead = lastReads.find(
-            (read) => read.accountId === id && read.pluggyAccountId === pluggyAccountId,
-          );
-          const lastReadAt = lastRead?.lastReadAt ?? null;
-          const readFrom = firstDayToRead(startedAt, lastReadAt);
-          return { accountId: id, pluggyAccountId, type, readFrom, lastReadAt };
-        }),
-      );
-    }
+    await banks.readBanks(userId);
+    const lastReads = await repository.listLastReads(userId);
+    const toImport = await accounts.listToImport(userId);
+    await repository.saveAccounts(
+      userId,
+      runId,
+      toImport.map(({ id, pluggyAccountId, type }) => {
+        // Another ID in Pluggy is another connection, of which nothing was read yet.
+        const lastRead = lastReads.find(
+          (read) => read.accountId === id && read.pluggyAccountId === pluggyAccountId,
+        );
+        const lastReadAt = lastRead?.lastReadAt ?? null;
+        const readFrom = firstDayToRead(startedAt, lastReadAt);
+        return { accountId: id, pluggyAccountId, type, readFrom, lastReadAt };
+      }),
+    );
 
     const saved = await repository.findRun(userId);
     const pending = saved?.accounts.filter(({ status }) => status === "pending") ?? [];
@@ -164,6 +161,9 @@ export class SyncService {
         })),
       );
     }
+    // Only after sending: until then this message has to be done again, and after it a repeated one must not
+    // fail a run that is going.
+    await repository.endBanks(userId, runId);
   }
 }
 

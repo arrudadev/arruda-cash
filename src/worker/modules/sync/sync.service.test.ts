@@ -384,20 +384,42 @@ describe("a repeated message", () => {
     await expect(repository.findRun(owner)).resolves.toEqual(run);
   });
 
-  it("sends the messages of the accounts that were saved but not sent", async () => {
+  it("sends again only the messages of the accounts that did not end", async () => {
     await turnOn("checking", "digital");
     await service.start(owner);
     const message = await take();
-    queue.sendBatch.mockRejectedValueOnce(new Error("The queue is down"));
+    vi.spyOn(repository, "endBanks").mockRejectedValueOnce(new Error("D1_ERROR: locked"));
     await expect(deliverOnce(consume, message)).resolves.toBe("retry");
-    pluggy.fetch.mockClear();
+    await deliver(consume, await take("checking"));
+    await deliver(consume, await take("checking"));
+    queue.waiting.length = 0;
 
     await expect(deliverOnce(consume, message, 2)).resolves.toBe("done");
 
-    expect(queue.waiting).toHaveLength(2);
-    expect(pluggy.fetch).not.toHaveBeenCalled();
+    expect(queue.waiting).toEqual([
+      expect.objectContaining({ type: "page", accountId: await accountIdOf("digital") }),
+    ]);
     await deliverAll();
     await expect(service.getStatus(owner)).resolves.toMatchObject({ state: "finished" });
+  });
+
+  it("cannot fail a run whose accounts are being read", async () => {
+    await turnOn("checking");
+    await service.start(owner);
+    const message = await take();
+    await deliver(consume, message);
+    queue.sendBatch.mockRejectedValue(new Error("The queue is down"));
+    vi.spyOn(banks, "readBanks").mockRejectedValue(new TypeError("Unexpected"));
+
+    await expect(deliver(consume, message)).resolves.toBe(1);
+    await service.fail(message);
+
+    await expect(service.getStatus(owner)).resolves.toMatchObject({ state: "running" });
+    await deliverAll();
+    await expect(service.getStatus(owner)).resolves.toMatchObject({
+      state: "finished",
+      failedAccountIds: [],
+    });
   });
 });
 
@@ -533,6 +555,16 @@ describe("a failure", () => {
     expect(logger.error).toHaveBeenCalledTimes(3);
   });
 
+  it("to send the messages of the accounts fails the run in the last attempt", async () => {
+    await turnOn("checking");
+    await service.start(owner);
+    queue.sendBatch.mockRejectedValue(new Error("The queue is down"));
+
+    await expect(deliver(consume, await take())).resolves.toBe(3);
+
+    await expect(service.getStatus(owner)).resolves.toMatchObject({ state: "failed" });
+  });
+
   it("that was not expected fails the run in the last attempt to read the banks", async () => {
     vi.spyOn(banks, "readBanks").mockRejectedValue(new TypeError("Unexpected"));
     await service.start(owner);
@@ -545,9 +577,9 @@ describe("a failure", () => {
   it("drops the messages that a failed run left behind", async () => {
     await turnOn("checking");
     await service.start(owner);
-    await deliver(consume, await take());
-    const { runId } = (await repository.findRun(owner)) ?? {};
-    await repository.failRun(owner, runId ?? "");
+    vi.spyOn(repository, "endBanks").mockRejectedValue(new Error("D1_ERROR: locked"));
+    await expect(deliver(consume, await take())).resolves.toBe(3);
+    expect(queue.waiting).toHaveLength(3);
     pluggy.fetch.mockClear();
 
     await deliverAll();
