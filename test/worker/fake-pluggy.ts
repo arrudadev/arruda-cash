@@ -43,6 +43,8 @@ export function fakePluggy(items: Record<string, FakeItem> = {}) {
     pageSize: 500,
     authError: undefined as number | undefined,
     transactionsError: undefined as number | undefined,
+    /** Makes every page point at the one after the first, which then points at itself. */
+    repeatsCursor: false,
     fetch: vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
       if (url.pathname === "/auth") {
@@ -86,7 +88,11 @@ export function fakePluggy(items: Record<string, FakeItem> = {}) {
 }
 
 function transactionPage(
-  { transactions, pageSize }: { transactions: Record<string, FakeTransaction[]>; pageSize: number },
+  {
+    transactions,
+    pageSize,
+    repeatsCursor,
+  }: { transactions: Record<string, FakeTransaction[]>; pageSize: number; repeatsCursor: boolean },
   query: URLSearchParams,
 ) {
   const accountId = query.get("accountId") ?? "";
@@ -106,7 +112,7 @@ function transactionPage(
       ...transaction,
     }))
     .filter(({ date }) => date >= dateFrom);
-  const end = start + pageSize;
+  const end = repeatsCursor ? pageSize : start + pageSize;
   const next = new URLSearchParams({ accountId, after: `start==${end}` });
 
   return { results: found.slice(start, end), next: end < found.length ? `?${next}` : null };

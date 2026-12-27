@@ -584,6 +584,34 @@ describe("a failure", () => {
     );
   });
 
+  it("of a page that points at itself fails the account, instead of reading it forever", async () => {
+    await turnOn("checking");
+    pluggy.pageSize = 1;
+    pluggy.repeatsCursor = true;
+    pluggy.transactions.checking = [
+      { id: "a", date: daysAgo(3) },
+      { id: "b", date: daysAgo(2) },
+    ];
+
+    const accountId = await accountIdOf("checking");
+    await expect(runAll()).resolves.toMatchObject({
+      state: "finished",
+      failedAccountIds: [accountId],
+    });
+
+    expect(daysRead("checking")).toHaveLength(2);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        source: "pluggy",
+        kind: "invalid_response",
+        issues: ["next: custom"],
+        userId: owner,
+        accountId,
+      }),
+      "failure",
+    );
+  });
+
   it("of Pluggy before the banks fails the run, at once, and another one may start", async () => {
     await turnOn("checking");
     await service.start(owner);

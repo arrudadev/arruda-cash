@@ -461,6 +461,19 @@ describe("PluggyClient", () => {
       });
     });
 
+    it("refuses a page that points at itself", async () => {
+      const session = await answering({ results: [], next: "?accountId=a&after=MjAy+MC0=" });
+
+      await expect(
+        session.listTransactions(accountId, { ...firstPage, after: "MjAy+MC0=" }),
+      ).rejects.toMatchObject({
+        kind: "invalid_response",
+        status: 200,
+        operation: "GET /v2/transactions",
+        issues: ["next: custom"],
+      });
+    });
+
     it("reports a failure", async () => {
       const { pluggy, session } = await sessionWith();
       pluggy.transactionsError = 429;
