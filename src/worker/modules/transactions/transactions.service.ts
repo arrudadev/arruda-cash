@@ -5,7 +5,6 @@ import type { TransactionQuery, TransactionsRepository } from "./transactions.re
 const pageSize = 25;
 
 export interface TransactionSearch extends Pick<TransactionQuery, "view" | "month" | "accountId"> {
-  /** Starts at 1. */
   page: number;
   text?: string | undefined;
 }
@@ -20,10 +19,8 @@ export interface TransactionList {
     installment: { number: number; total: number } | null;
     needsReview: boolean;
   }[];
-  /** Of the view that was asked for. */
   total: number;
   counts: { all: number; review: number };
-  /** Whether the user has any transaction, whatever the filters. */
   hasAny: boolean;
 }
 

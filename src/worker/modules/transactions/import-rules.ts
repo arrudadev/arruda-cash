@@ -9,7 +9,6 @@ const localDay = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** What to save of a transaction, or `null` when it is not something the user spent or got back. */
 export function toTransactionData(
   accountType: PluggyAccountType,
   transaction: PluggyTransaction,
