@@ -16,7 +16,7 @@ export interface SyncStatus {
   state: "idle" | "running" | "finished" | "failed" | "interrupted";
   /** When a run last got to the end, even if some account failed in it. */
   lastCompletedAt: string | null;
-  /** How many transactions the last run added. It is only final when the run is not running. */
+  /** Only final when the run is not running. */
   added: number;
   failedAccountIds: string[];
 }
@@ -54,7 +54,6 @@ export class SyncService {
     };
   }
 
-  /** Starts a run, unless there is one running. Returns the status of the one that is. */
   async start(userId: string): Promise<SyncStatus> {
     const { repository, pluggy, banks, queue, logger } = this.dependencies;
     pluggy.assertAvailableTo(userId);
@@ -80,7 +79,6 @@ export class SyncService {
     return this.getStatus(userId);
   }
 
-  /** Does the step of a message. It does nothing for a run that is over or was replaced. */
   async process(message: SyncMessage) {
     const { userId, runId } = message;
     const run = await this.dependencies.repository.findRun(userId);
@@ -123,7 +121,6 @@ export class SyncService {
     );
   }
 
-  /** Gives up the step of a message: without the banks the run fails, and otherwise only the account. */
   async fail(message: SyncMessage) {
     const { repository } = this.dependencies;
     const { userId, runId } = message;

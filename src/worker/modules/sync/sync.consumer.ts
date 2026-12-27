@@ -4,7 +4,6 @@ import type { Logger } from "@worker/platform/logger/logger";
 import { maxRetries, type SyncMessage, syncMessageSchema } from "./sync.messages";
 import type { SyncService } from "./sync.service";
 
-/** Entry point of the messages, as a controller is of the requests. */
 export class SyncConsumer {
   constructor(
     private readonly service: SyncService,
@@ -34,7 +33,6 @@ export class SyncConsumer {
     }
   };
 
-  /** Whether the message does not have to come again. */
   private async isDone(message: SyncMessage, isLastAttempt: boolean) {
     try {
       await this.service.process(message);

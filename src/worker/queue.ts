@@ -11,13 +11,11 @@ import { TransactionsRepository } from "./modules/transactions/transactions.repo
 import type { PluggyConfig } from "./platform/config/config";
 import type { Platform } from "./platform/platform";
 
-/** The consumer of the queue, which has no session: the user of a message is the one who started the run. */
 export function createQueueConsumer(platform: Platform) {
   const pluggy = createPluggyService(platform.config.pluggy);
   return new SyncConsumer(createSyncService(platform, pluggy), platform.logger).consume;
 }
 
-/** Used by the API, which starts a run, and by the consumer, which carries it on. */
 export function createSyncService(
   { database, logger, syncQueue }: Platform,
   pluggy: PluggyService,

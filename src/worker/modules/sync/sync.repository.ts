@@ -32,14 +32,13 @@ export type SyncRun = Pick<RunRow, keyof typeof runColumns> & { accounts: RunAcc
 export type LastRead = Pick<AccountRow, keyof typeof lastReadColumns>;
 export type AccountToRead = Omit<RunAccount, "status"> & Pick<AccountRow, "lastReadAt">;
 
-/** What happened to an account. `lastReadAt` is when the run that read it started. */
+/** `lastReadAt` is when the run that read it started. */
 export type AccountResult = { status: "done"; lastReadAt: Date } | { status: "failed" };
 
 /** What changes a run does nothing when it is not the current one of the user. */
 export class SyncRepository {
   constructor(private readonly database: Database) {}
 
-  /** The current run, with the accounts that it includes. */
   async findRun(userId: string): Promise<SyncRun | undefined> {
     const [[run], accounts] = await this.database.batch([
       this.database.select(runColumns).from(syncRun).where(eq(syncRun.userId, userId)),
@@ -55,7 +54,7 @@ export class SyncRepository {
     return run && { ...run, accounts };
   }
 
-  /** Whether it started. It does not when the current run is no longer `previousRunId`. */
+  /** It does not start when the current run is no longer `previousRunId`. */
   async startRun(
     userId: string,
     { runId, startedAt }: Pick<RunRow, "runId" | "startedAt">,
@@ -82,12 +81,10 @@ export class SyncRepository {
       .where(and(isRun(userId, runId), eq(syncRun.stage, "banks")));
   }
 
-  /** Records that the run goes on. */
   async touchRun(userId: string, runId: string) {
     await this.database.update(syncRun).set({ updatedAt: new Date() }).where(isRun(userId, runId));
   }
 
-  /** The last read of each account that was ever included in a run. */
   listLastReads(userId: string): Promise<LastRead[]> {
     return this.database
       .select(lastReadColumns)

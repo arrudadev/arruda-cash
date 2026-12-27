@@ -106,7 +106,6 @@ export class BankSyncService {
     await this.repository.reviewAccounts(userId, new Date());
   }
 
-  /** Updates the active banks and their accounts. A bank that cannot be read does not stop the others. */
   async readBanks(userId: string) {
     const session = await this.pluggy.connect(userId);
     const banks = (await this.repository.listBanks(userId)).filter((bank) => bank.active);

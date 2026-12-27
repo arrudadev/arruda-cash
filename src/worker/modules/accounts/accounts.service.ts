@@ -86,7 +86,6 @@ export class AccountsService {
     };
   }
 
-  /** The accounts whose transactions can be read: turned on, and in a bank that was read without failing. */
   async listToImport(userId: string): Promise<AccountToImport[]> {
     const [banks, accounts] = await Promise.all([
       this.repository.listBanks(userId),
