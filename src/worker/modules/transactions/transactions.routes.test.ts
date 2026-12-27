@@ -130,11 +130,11 @@ describe("POST /api/transactions/search", () => {
     });
   });
 
-  it.each(["acucar", "AÇÚCAR", "  Açúcar "])("finds %j whatever the accents", async (text) => {
-    await save({ description: "Pão de Açúcar" }, {});
+  it.each(["acai", "AÇAÍ", "  Açaí "])("finds %j whatever the accents", async (text) => {
+    await save({ description: "Padaria Açaí Fictícia" }, {});
 
     await expect(search(ana, { text })).resolves.toMatchObject({
-      items: [{ description: "Pão de Açúcar" }],
+      items: [{ description: "Padaria Açaí Fictícia" }],
       total: 1,
     });
   });
