@@ -121,6 +121,7 @@ describe("saveAccounts", () => {
     await expect(repository.listLastReads(owner)).resolves.toContainEqual({
       accountId: second.id,
       pluggyAccountId: second.pluggyAccountId,
+      readFrom: "2025-12-10",
       lastReadAt,
     });
   });

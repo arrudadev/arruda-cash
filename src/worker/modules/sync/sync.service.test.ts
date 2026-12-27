@@ -8,7 +8,7 @@ import { TransactionImportService } from "@worker/modules/transactions/transacti
 import { TransactionsRepository } from "@worker/modules/transactions/transactions.repository";
 import { createDatabase } from "@worker/platform/database/database";
 import { createLogger } from "@worker/platform/logger/logger";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccount } from "../../../../test/worker/create-account";
 import { createUser } from "../../../../test/worker/create-user";
 import { type FakeAccount, fakePluggy } from "../../../../test/worker/fake-pluggy";
@@ -38,6 +38,10 @@ let banks: BankSyncService;
 let transactions: TransactionImportService;
 let service: SyncService;
 let consume: SyncConsumer["consume"];
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(async () => {
   vi.restoreAllMocks();
@@ -299,6 +303,31 @@ describe("the period", () => {
     expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
     await expect(savedIds()).resolves.toEqual(["new"]);
     await expect(missingIds()).resolves.toEqual([]);
+  });
+
+  it("does not move until the first read of a new connection ends", async () => {
+    await turnOn("checking");
+    const oldest = daysAgo(362);
+    pluggy.transactions.checking = [{ id: "old", date: oldest }];
+    await runAll();
+    const before = await storedTransactions(owner);
+    pluggy.items[itemId] = { accounts: [{ ...checking, id: "checking-again" }, card] };
+    pluggy.transactions = { "checking-again": [{ id: "new", date: oldest }] };
+    const from = firstDayToRead(new Date(), null);
+    await service.start(owner);
+    await deliver(consume, await take());
+    await deliver(consume, await take());
+    await expect(savedIds()).resolves.toEqual(["new", "old"]);
+    queue.waiting.length = 0;
+
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 24 * 60 * 60 * 1000 });
+    await expect(runAll()).resolves.toMatchObject({ state: "finished", added: 0 });
+
+    await expect(savedIds()).resolves.toEqual(["new"]);
+    const after = await storedTransactions(owner);
+    expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+    await expect(missingIds()).resolves.toEqual([]);
+    expect(daysRead("checking-again")).toEqual([from, from]);
   });
 });
 

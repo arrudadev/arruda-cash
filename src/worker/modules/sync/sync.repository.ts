@@ -24,6 +24,7 @@ const accountColumns = {
 const lastReadColumns = {
   accountId: accountSync.accountId,
   pluggyAccountId: accountSync.pluggyAccountId,
+  readFrom: accountSync.readFrom,
   lastReadAt: accountSync.lastReadAt,
 };
 
