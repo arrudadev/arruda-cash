@@ -143,11 +143,11 @@ describe("sync flow", () => {
     [{ added: 0 }, [], "Nenhum lançamento novo"],
     [{ state: "failed" }, [], "Não foi possível sincronizar. Tente de novo em alguns minutos."],
     [{ state: "interrupted" }, [], "A sincronização parou antes do fim. Tente de novo."],
-    [{ added: 8 }, [bank({ status: "expired" })], "Não foi possível atualizar o Banco Exemplo"],
+    [{ added: 8 }, [bank({ status: "expired" })], "Não foi possível atualizar: Banco Exemplo"],
     [
       { added: 8, failedAccountIds: ["account-1"] },
       [bank()],
-      "Não foi possível atualizar o Banco Exemplo",
+      "Não foi possível atualizar: Banco Exemplo",
     ],
     [
       { added: 8, failedAccountIds: ["other"] },

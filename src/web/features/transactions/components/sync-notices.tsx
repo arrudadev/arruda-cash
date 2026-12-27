@@ -27,7 +27,7 @@ export function SyncNotices({ banks }: { banks: Bank[] }) {
       <Notice
         key={bank.id}
         icon={CircleAlert}
-        title={`Não foi possível atualizar o ${bank.name}`}
+        title={`Não foi possível atualizar: ${bank.name}`}
         description={
           bank.status === "ok" || bank.status === "failed" ? incomplete : bankProblems[bank.status]
         }
