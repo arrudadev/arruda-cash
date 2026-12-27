@@ -1,7 +1,5 @@
 import type { AuthenticatedEnv } from "@worker/modules/auth/auth.middleware";
-import { PluggyClient } from "@worker/modules/pluggy/pluggy.client";
-import { PluggyService } from "@worker/modules/pluggy/pluggy.service";
-import type { PluggyConfig } from "@worker/platform/config/config";
+import type { PluggyService } from "@worker/modules/pluggy/pluggy.service";
 import type { Database } from "@worker/platform/database/database";
 import type { Logger } from "@worker/platform/logger/logger";
 import { Hono } from "hono";
@@ -13,24 +11,14 @@ import { BankSyncService } from "./bank-sync.service";
 interface AccountsDependencies {
   database: Database;
   logger: Logger;
-  pluggy: PluggyConfig | undefined;
+  pluggy: PluggyService;
 }
 
 export function createAccountsRoutes({ database, logger, pluggy }: AccountsDependencies) {
-  const pluggyService = new PluggyService(
-    pluggy && {
-      userId: pluggy.ownerUserId,
-      client: new PluggyClient({
-        ...pluggy,
-        // Workers refuses `fetch` when it is called as a method of another object.
-        fetch: (input, init) => fetch(input, init),
-      }),
-    },
-  );
   const repository = new AccountsRepository(database);
   const controller = new AccountsController(
-    new AccountsService(repository, pluggyService),
-    new BankSyncService(repository, pluggyService, logger),
+    new AccountsService(repository, pluggy),
+    new BankSyncService(repository, pluggy, logger),
   );
 
   return new Hono<AuthenticatedEnv>()
