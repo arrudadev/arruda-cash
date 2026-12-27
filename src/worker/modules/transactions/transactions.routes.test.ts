@@ -1,0 +1,247 @@
+import { env } from "cloudflare:workers";
+import { createApp } from "@worker/app";
+import { createPlatform } from "@worker/platform/platform";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createAccount } from "../../../../test/worker/create-account";
+import { type Person, signIn } from "../../../../test/worker/sign-in";
+import { storedTransactions } from "../../../../test/worker/stored-transactions";
+import { toSearchText } from "./search-text";
+import { type TransactionData, TransactionsRepository } from "./transactions.repository";
+import type { TransactionList } from "./transactions.service";
+
+const platform = createPlatform(env);
+const repository = new TransactionsRepository(platform.database);
+const app = createApp(platform);
+
+const firstPage = { view: "all", month: "2026-03", page: 1 };
+
+let ana: Person;
+let bia: Person;
+let accountId: string;
+
+beforeAll(async () => {
+  ana = await signIn("ana@example.com");
+  bia = await signIn("bia@example.com");
+  accountId = (await createAccount(ana.id)).id;
+});
+
+beforeEach(async () => {
+  await env.DB.prepare("DELETE FROM bank_transaction").run();
+});
+
+function call(person: Person, method: string, path: string, body?: unknown) {
+  return app.request(`http://localhost/api/transactions${path}`, {
+    method,
+    headers: { cookie: person.cookie, "content-type": "application/json" },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+}
+
+async function search(person: Person, body: object = {}) {
+  const response = await call(person, "POST", "/search", { ...firstPage, ...body });
+  expect(response.status).toBe(200);
+  return (await response.json()) as TransactionList;
+}
+
+async function save(...changes: Partial<TransactionData>[]) {
+  await repository.savePage(
+    ana.id,
+    accountId,
+    "run-1",
+    changes.map((change) => {
+      const description = change.description ?? "Loja Fictícia";
+      return {
+        pluggyTransactionId: crypto.randomUUID(),
+        date: "2026-03-10",
+        occurredAt: new Date("2026-03-10T03:00:00Z"),
+        amountCents: -1000,
+        description,
+        searchText: toSearchText(description),
+        installmentNumber: null,
+        installmentTotal: null,
+        ...change,
+      };
+    }),
+  );
+}
+
+/** Saves a transaction of Ana that is in review, and returns its ID. */
+async function saveInReview() {
+  await save({ description: "Em revisão" });
+  const stored = (await storedTransactions(ana.id)).at(-1);
+  await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1000 WHERE id = ?")
+    .bind(stored?.id)
+    .run();
+  return stored?.id ?? "";
+}
+
+// Every answer carries the ID of its own request, so it is left out to compare two of them.
+async function errorOf(response: Response) {
+  const { error } = (await response.json()) as { error: { requestId?: string } };
+  return { ...error, requestId: undefined };
+}
+
+describe("POST /api/transactions/search", () => {
+  it("returns the fields of the list and nothing else", async () => {
+    await save({ installmentNumber: 3, installmentTotal: 10 });
+
+    await expect(search(ana)).resolves.toEqual({
+      items: [
+        {
+          id: expect.any(String),
+          date: "2026-03-10",
+          description: "Loja Fictícia",
+          amountCents: -1000,
+          accountId,
+          installment: { number: 3, total: 10 },
+          needsReview: false,
+        },
+      ],
+      total: 1,
+      counts: { all: 1, review: 0 },
+      hasAny: true,
+    });
+  });
+
+  it("returns 25 for each page and the total of the view", async () => {
+    await save(...Array.from({ length: 26 }, () => ({})));
+    await saveInReview();
+
+    const [first, second, third] = [
+      await search(ana),
+      await search(ana, { page: 2 }),
+      await search(ana, { page: 3 }),
+    ];
+
+    expect([first, second, third].map(({ items }) => items.length)).toEqual([25, 2, 0]);
+    expect([first, second, third].map(({ total }) => total)).toEqual([27, 27, 27]);
+  });
+
+  it("returns what is in review from every month", async () => {
+    const id = await saveInReview();
+    await save({});
+
+    const result = await search(ana, { view: "review", month: "2020-01" });
+
+    expect(result).toMatchObject({
+      items: [{ id, installment: null, needsReview: true }],
+      total: 1,
+      counts: { all: 0, review: 1 },
+    });
+  });
+
+  it.each(["acucar", "AÇÚCAR", "  Açúcar "])("finds %j whatever the accents", async (text) => {
+    await save({ description: "Pão de Açúcar" }, {});
+
+    await expect(search(ana, { text })).resolves.toMatchObject({
+      items: [{ description: "Pão de Açúcar" }],
+      total: 1,
+    });
+  });
+
+  it("ignores an empty text", async () => {
+    await save({}, {});
+
+    await expect(search(ana, { text: "  " })).resolves.toMatchObject({ total: 2 });
+  });
+
+  it("filters by account, and tells an empty month from an app without transactions", async () => {
+    await save({});
+
+    await expect(search(ana, { accountId: crypto.randomUUID() })).resolves.toEqual({
+      items: [],
+      total: 0,
+      counts: { all: 0, review: 0 },
+      hasAny: true,
+    });
+  });
+
+  it("returns nothing of another user", async () => {
+    await saveInReview();
+    const nothing = { items: [], total: 0, counts: { all: 0, review: 0 }, hasAny: false };
+
+    await expect(search(bia)).resolves.toEqual(nothing);
+    await expect(search(bia, { view: "review", accountId })).resolves.toEqual(nothing);
+    await expect(search(bia, { userId: ana.id })).resolves.toEqual(nothing);
+  });
+
+  it.each([
+    ["view", { view: "ignored" }],
+    ["month", { month: "2026-13" }],
+    ["month", { month: "2026-3" }],
+    ["page", { page: 0 }],
+    ["page", { page: 1.5 }],
+    ["accountId", { accountId: "account" }],
+    ["text", { text: "a".repeat(101) }],
+  ])("refuses an invalid %s", async (path, body) => {
+    const response = await call(ana, "POST", "/search", { ...firstPage, ...body });
+
+    expect(response.status).toBe(400);
+    await expect(errorOf(response)).resolves.toMatchObject({
+      code: "VALIDATION_ERROR",
+      issues: [{ path }],
+    });
+  });
+});
+
+describe("POST /api/transactions/:id/keep", () => {
+  it("takes the transaction out of review", async () => {
+    const id = await saveInReview();
+
+    const response = await call(ana, "POST", `/${id}/keep`);
+
+    expect(response.status).toBe(204);
+    await expect(search(ana)).resolves.toMatchObject({
+      items: [{ id, needsReview: false }],
+      counts: { all: 1, review: 0 },
+    });
+  });
+});
+
+describe("DELETE /api/transactions/:id", () => {
+  it("deletes the transaction", async () => {
+    const id = await saveInReview();
+
+    const response = await call(ana, "DELETE", `/${id}`);
+
+    expect(response.status).toBe(204);
+    await expect(search(ana)).resolves.toMatchObject({ items: [], hasAny: false });
+  });
+});
+
+describe.each([
+  ["keep", "POST", "/keep"],
+  ["delete", "DELETE", ""],
+])("what can not be used to %s", (_, method, suffix) => {
+  it("answers the same for one out of review, of another user or that does not exist", async () => {
+    const inReview = await saveInReview();
+    await save({});
+    const before = await storedTransactions(ana.id);
+    const outOfReview = before.find(({ id }) => id !== inReview)?.id;
+
+    const responses = [
+      await call(ana, method, `/${outOfReview}${suffix}`),
+      await call(bia, method, `/${inReview}${suffix}`),
+      await call(ana, method, `/${crypto.randomUUID()}${suffix}`),
+    ];
+
+    expect(responses.map(({ status }) => status)).toEqual([404, 404, 404]);
+    const [first, ...others] = await Promise.all(responses.map(errorOf));
+    expect(others).toEqual([first, first]);
+    await expect(storedTransactions(ana.id)).resolves.toEqual(before);
+  });
+
+  it("refuses an ID in another format", async () => {
+    expect((await call(ana, method, `/1${suffix}`)).status).toBe(400);
+  });
+});
+
+it.each([
+  ["POST", "/search"],
+  ["POST", `/${crypto.randomUUID()}/keep`],
+  ["DELETE", `/${crypto.randomUUID()}`],
+])("needs a session for %s %s", async (method, path) => {
+  const response = await call({ id: "", cookie: "" }, method, path, firstPage);
+
+  expect(response.status).toBe(401);
+});
