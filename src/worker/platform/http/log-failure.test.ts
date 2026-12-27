@@ -24,10 +24,10 @@ describe("logFailure", () => {
     ["rejected", "error"],
     ["invalid_response", "error"],
   ] as const)("logs an outside service that is %s as %s", (kind, level) => {
-    logFailure(logger, outside(kind), { bankId: "bank-1" });
+    logFailure(logger, outside(kind), { bankId: "bank-1", accountId: "account-1" });
 
     expect(logger[level]).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ source: "pluggy", kind, bankId: "bank-1" }),
+      expect.objectContaining({ source: "pluggy", kind, bankId: "bank-1", accountId: "account-1" }),
       "failure",
     );
   });

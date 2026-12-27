@@ -7,6 +7,7 @@ interface FailureContext {
   userId?: string | undefined;
   code?: string | undefined;
   bankId?: string | undefined;
+  accountId?: string | undefined;
 }
 
 /** The one way to log a failure. */
