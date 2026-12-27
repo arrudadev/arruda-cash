@@ -9,6 +9,10 @@ export function firstDayToRead(startedAt: Date, lastReadAt: Date | null) {
     day.setUTCDate(day.getUTCDate() - daysReadAgain);
   } else {
     day.setUTCMonth(day.getUTCMonth() - monthsOfFirstRead);
+    // February 29 becomes March 1, and the last day of February would never be read.
+    if (day.getUTCDate() !== startedAt.getUTCDate()) {
+      day.setUTCDate(0);
+    }
   }
   return day.toISOString().slice(0, 10);
 }
