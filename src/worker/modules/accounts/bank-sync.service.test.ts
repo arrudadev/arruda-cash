@@ -373,6 +373,18 @@ describe("sync", () => {
     });
   });
 
+  it("only confirms when it is asked to, so that reading again does not confirm what is new", async () => {
+    await addBank();
+    await enable("checking");
+    await serviceFor().confirmChoice(owner);
+    pluggy.items[itemId] = { accounts: [checking, card, other] };
+
+    await serviceFor().readBanks(owner);
+    await serviceFor().readBanks(owner);
+
+    await expect(storedAccount("digital")).resolves.toMatchObject({ reviewedAt: null });
+  });
+
   it("does not confirm a first choice with every account turned off", async () => {
     await addBank();
 

@@ -168,6 +168,57 @@ describe("list", () => {
   });
 });
 
+describe("listToImport", () => {
+  async function turnOn(userId: string) {
+    for (const { id } of await repository.listAccounts(userId)) {
+      await repository.updateAccount(userId, id, { syncEnabled: true });
+    }
+  }
+
+  it("lists the accounts turned on, with what is needed to read them", async () => {
+    const userId = await createUser();
+    const card = received("Cartão", { type: "credit_card" });
+    await addBank(userId, [card]);
+    await turnOn(userId);
+    await addBank(userId, [received("Desligada")]);
+
+    await expect(serviceFor().listToImport(userId)).resolves.toEqual([
+      { id: expect.any(String), pluggyAccountId: card.pluggyAccountId, type: "credit_card" },
+    ]);
+  });
+
+  it.each([
+    ["is inactive", { active: false }],
+    ["has expired", { status: "expired" }],
+    ["could not be read", { status: "failed" }],
+  ] as const)("leaves out the accounts of a bank that %s", async (_, changes) => {
+    const userId = await createUser();
+    const bankId = await addBank(userId, [received("Conta corrente")]);
+    await turnOn(userId);
+    await repository.saveBank(userId, bankId, changes);
+
+    await expect(serviceFor().listToImport(userId)).resolves.toEqual([]);
+  });
+
+  it("leaves out an account that is gone", async () => {
+    const userId = await createUser();
+    const bankId = await addBank(userId, [received("Conta corrente")]);
+    await turnOn(userId);
+    const missing = (await repository.listAccounts(userId)).map(({ id }) => id);
+    await repository.saveBank(userId, bankId, {}, { inserted: [], found: [], missing });
+
+    await expect(serviceFor().listToImport(userId)).resolves.toEqual([]);
+  });
+
+  it("does not list the accounts of another user", async () => {
+    const [userId, other] = [await createUser(), await createUser()];
+    await addBank(other, [received("Conta corrente")]);
+    await turnOn(other);
+
+    await expect(serviceFor().listToImport(userId)).resolves.toEqual([]);
+  });
+});
+
 describe("update", () => {
   it("renames the account and goes back to the name of the bank", async () => {
     const userId = await createUser();
