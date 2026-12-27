@@ -91,9 +91,23 @@ export class BankSyncService {
   }
 
   async sync(userId: string) {
-    this.pluggy.assertAvailableTo(userId);
     await this.confirmChoice(userId);
+    await this.readBanks(userId);
+  }
 
+  /** Synchronizing confirms the accounts chosen so far; new ones will wait for a decision. */
+  async confirmChoice(userId: string) {
+    this.pluggy.assertAvailableTo(userId);
+    const accounts = await this.repository.listAccounts(userId);
+    // A first choice with everything turned off has not been made yet.
+    if (isFirstChoice(accounts) && !accounts.some((account) => account.syncEnabled)) {
+      return;
+    }
+    await this.repository.reviewAccounts(userId, new Date());
+  }
+
+  /** Updates the active banks and their accounts. A bank that cannot be read does not stop the others. */
+  async readBanks(userId: string) {
     const session = await this.pluggy.connect(userId);
     const banks = (await this.repository.listBanks(userId)).filter((bank) => bank.active);
     const reads = [];
@@ -123,16 +137,6 @@ export class BankSyncService {
         reconcileAccounts(accounts, result, bank.id),
       );
     }
-  }
-
-  /** Synchronizing confirms the accounts chosen so far; new ones will wait for a decision. */
-  private async confirmChoice(userId: string) {
-    const accounts = await this.repository.listAccounts(userId);
-    // A first choice with everything turned off has not been made yet.
-    if (isFirstChoice(accounts) && !accounts.some((account) => account.syncEnabled)) {
-      return;
-    }
-    await this.repository.reviewAccounts(userId, new Date());
   }
 
   private async readBank(

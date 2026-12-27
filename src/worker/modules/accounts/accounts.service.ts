@@ -31,6 +31,8 @@ export interface AccountChoice {
   syncEnabled?: boolean | undefined;
 }
 
+export type AccountToImport = Pick<BankAccount, "id" | "pluggyAccountId" | "type">;
+
 const typeOrder: Record<BankAccount["type"], number> = {
   checking: 0,
   credit_card: 1,
@@ -82,6 +84,24 @@ export class AccountsService {
           })),
       })),
     };
+  }
+
+  /** The accounts whose transactions can be read: turned on, and in a bank that was read without failing. */
+  async listToImport(userId: string): Promise<AccountToImport[]> {
+    const [banks, accounts] = await Promise.all([
+      this.repository.listBanks(userId),
+      this.repository.listAccounts(userId),
+    ]);
+    const readable = new Set(
+      banks.filter(({ active, status }) => active && status === "ok").map(({ id }) => id),
+    );
+
+    return accounts
+      .filter(
+        ({ bankId, syncEnabled, missingSince }) =>
+          readable.has(bankId) && syncEnabled && !missingSince,
+      )
+      .map(({ id, pluggyAccountId, type }) => ({ id, pluggyAccountId, type }));
   }
 
   async update(userId: string, id: string, { displayName, syncEnabled }: AccountChoice) {
