@@ -189,8 +189,8 @@ one step for each message, for the limits of an execution described above:
 | `finish` | Looks for what is missing in the account and saves it as `done`                         | Nothing                      |
 
 - `sync_run` has the current run of each user and `account_sync` how each account of it is going. The state is worked out
-  when it is read: a run is finished when it is past the banks and no account is `pending`, and interrupted after five
-  minutes without a step.
+  when it is read: a run is finished when it is past the banks and no account is `pending`, and interrupted five minutes
+  after its last step started. The slowest step takes about two, so it is over before another run may start.
 - The stage of the banks ends only after the messages of the accounts are sent. Until then `banks` is done again, except
   for the accounts that the run already has, and after that a repeated one does nothing and cannot fail the run.
 - The queue may deliver a message twice, late or out of order. A step does nothing if its run is not the current one, if

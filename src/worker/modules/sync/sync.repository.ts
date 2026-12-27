@@ -35,7 +35,7 @@ export type AccountToRead = Omit<RunAccount, "status"> & Pick<AccountRow, "lastR
 /** `lastReadAt` is when the run that read it started. */
 export type AccountResult = { status: "done"; lastReadAt: Date } | { status: "failed" };
 
-/** What changes a run does nothing when it is not the current one of the user. */
+/** A message of an older run may come late, so what changes a run checks that it is still the current one. */
 export class SyncRepository {
   constructor(private readonly database: Database) {}
 
@@ -54,7 +54,7 @@ export class SyncRepository {
     return run && { ...run, accounts };
   }
 
-  /** It does not start when the current run is no longer `previousRunId`. */
+  /** Two requests may replace the same `previousRunId` at once, and only one of them can start a run. */
   async startRun(
     userId: string,
     { runId, startedAt }: Pick<RunRow, "runId" | "startedAt">,
@@ -73,7 +73,7 @@ export class SyncRepository {
     return started.length > 0;
   }
 
-  /** It does nothing after the stage of the banks, when only an account can fail. */
+  /** After the stage of the banks the accounts are being read, and one that fails must not stop the others. */
   async failRun(userId: string, runId: string) {
     await this.database
       .update(syncRun)
@@ -81,10 +81,7 @@ export class SyncRepository {
       .where(and(isRun(userId, runId), eq(syncRun.stage, "banks")));
   }
 
-  /**
-   * Whether the step may go on. It counts as progress from its start, so that no other run takes the place of
-   * this one while the step is writing.
-   */
+  /** It counts as progress from its start, so that no other run starts while the step is writing. */
   async beginStep(userId: string, runId: string) {
     const begun = await this.database
       .update(syncRun)
@@ -101,7 +98,7 @@ export class SyncRepository {
       .where(eq(accountSync.userId, userId));
   }
 
-  /** It does nothing after the stage of the banks, nor to an account that the run already has. */
+  /** The banks may be read again after some account of the run ended, and that one must stay as it is. */
   async saveAccounts(userId: string, runId: string, accounts: AccountToRead[]) {
     // One parameter for all of them, because D1 accepts 100 parameters in each statement.
     const rows = JSON.stringify(
@@ -142,7 +139,6 @@ export class SyncRepository {
       .where(and(isRun(userId, runId), eq(syncRun.stage, "banks")));
   }
 
-  /** It does nothing if the account is not pending. */
   async settleAccount(userId: string, runId: string, accountId: string, result: AccountResult) {
     const pendingAccount = and(
       eq(accountSync.accountId, accountId),
@@ -152,7 +148,7 @@ export class SyncRepository {
     );
 
     await this.database.batch([
-      // Before the account, whose status tells whether there is anything to record.
+      // Before the account, because it depends on the account being pending.
       this.database
         .update(syncRun)
         .set(this.progress(userId, runId, accountId))

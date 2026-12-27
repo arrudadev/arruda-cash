@@ -3,7 +3,6 @@ import type { SyncConsumer } from "@worker/modules/sync/sync.consumer";
 import { maxRetries, type SyncMessage } from "@worker/modules/sync/sync.messages";
 import { vi } from "vitest";
 
-/** Keeps what is sent in `waiting`, for the test to deliver when and how it wants. */
 export function fakeSyncQueue() {
   const waiting: SyncMessage[] = [];
   return {

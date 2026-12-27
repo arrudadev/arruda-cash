@@ -34,10 +34,7 @@ interface SyncServiceDependencies {
   logger: Logger;
 }
 
-/**
- * A run is one message that reads the banks and then, for each account, one for each page and one to finish.
- * The queue may deliver any of them more than once and in any order, so every step can be repeated.
- */
+/** The queue may deliver a message more than once and in any order, so every step can be repeated. */
 export class SyncService {
   constructor(private readonly dependencies: SyncServiceDependencies) {}
 
@@ -168,8 +165,7 @@ export class SyncService {
         })),
       );
     }
-    // Only after sending: until then this message has to be done again, and after it a repeated one must not
-    // fail a run that is going.
+    // Only after sending, because from here on a repeated message does nothing and cannot fail the run.
     await repository.endBanks(userId, runId);
   }
 }
