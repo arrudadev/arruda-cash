@@ -1,6 +1,8 @@
-import { CircleHelp, Info, type LucideIcon } from "lucide-react";
+import { CircleHelp, Info } from "lucide-react";
+import { Notice } from "@/global/components/notice";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
-import { type Account, type AccountsOverview, nameOf, plural } from "../lib/accounts";
+import { plural } from "@/global/lib/plural";
+import { type Account, type AccountsOverview, nameOf } from "../lib/accounts";
 
 export function AccountsNotice({ overview }: { overview: AccountsOverview }) {
   const isMobile = useIsMobile();
@@ -54,22 +56,4 @@ function oneIsOff(account: Account, isMobile: boolean) {
   const subject = isMobile ? "Está" : `${article} ${nameOf(account)} está`;
 
   return `${subject} ${off} até você ativar.`;
-}
-
-interface NoticeProps {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-}
-
-function Notice({ icon: Icon, title, description }: NoticeProps) {
-  return (
-    <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3">
-      <Icon aria-hidden className="size-4 shrink-0" />
-      <div className="flex min-w-0 flex-col gap-0.5 text-sm">
-        <p className="font-medium">{title}</p>
-        <p className="text-muted-foreground">{description}</p>
-      </div>
-    </div>
-  );
 }

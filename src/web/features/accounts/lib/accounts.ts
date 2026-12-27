@@ -35,12 +35,14 @@ export const typeLabels: Record<AccountType, string> = {
   credit_card: "Cartão de crédito",
 };
 
+export const bankProblems: Record<Exclude<Bank["status"], "ok">, string> = {
+  expired: "A autorização venceu. Renove no Meu Pluggy.",
+  not_found: "Não encontramos essa conexão. Confira o ID deste banco.",
+  failed: "Não foi possível atualizar este banco.",
+};
+
 export function nameOf(account: Account) {
   return account.displayName ?? account.originalName;
-}
-
-export function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 export function syncingAccounts(banks: Bank[]) {
