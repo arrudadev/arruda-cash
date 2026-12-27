@@ -16,7 +16,7 @@ import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { plural } from "@/global/lib/plural";
 import { Filters } from "../components/filters";
 import { FiltersDrawer } from "../components/filters-drawer";
-import { MonthSelect } from "../components/month-select";
+import { MonthPicker } from "../components/month-picker";
 import { NeverImported, NothingFound } from "../components/no-transactions";
 import { Pagination } from "../components/pagination";
 import { ReviewPanel } from "../components/review-panel";
@@ -77,7 +77,7 @@ export function TransactionsPage() {
         <>
           {!isMobile && <LastSync />}
           {view === "all" && !neverImported && (
-            <MonthSelect month={month} onChange={search.setMonth} />
+            <MonthPicker month={month} onChange={search.setMonth} />
           )}
           {canStart && <SyncButton label={isMobile ? undefined : "Sincronizar"} />}
         </>

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  addMonths,
   currentMonth,
   formatDay,
   formatMonth,
   formatShortMonth,
   isMonth,
-  monthOptions,
+  monthsOfYear,
 } from "./dates";
 
 const now = new Date(2026, 0, 31, 12);
@@ -40,15 +41,20 @@ describe("months", () => {
   });
 
   it.each([
-    ["2026-01", "2027-01", "2025-01", 25],
-    ["2025-01", "2027-01", "2024-01", 37],
-    ["2027-01", "2028-01", "2025-01", 37],
-  ])("offers a year around %s and today", (selected, first, last, count) => {
-    const options = monthOptions(selected, now);
+    ["2026-12", 1, "2027-01"],
+    ["2026-01", -3, "2025-10"],
+    ["2026-05", 12, "2027-05"],
+    ["2000-02", -2, "2000-02"],
+    ["2099-12", 1, "2099-12"],
+  ])("moves from %s by %i to %s, without leaving the years accepted", (month, count, moved) => {
+    expect(addMonths(month, count)).toBe(moved);
+  });
 
-    expect(options[0]).toBe(first);
-    expect(options.at(-1)).toBe(last);
-    expect(options).toHaveLength(count);
-    expect(options).toContain(selected);
+  it("lists the months of a year", () => {
+    const months = monthsOfYear("2026-05");
+
+    expect(months).toHaveLength(12);
+    expect(months[0]).toBe("2026-01");
+    expect(months.at(-1)).toBe("2026-12");
   });
 });
