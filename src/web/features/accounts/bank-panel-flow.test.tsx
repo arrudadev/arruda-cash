@@ -1,14 +1,14 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/global/lib/query-client";
-import { accountsApi } from "../../../../test/web/accounts-api";
 import { bank, overview } from "../../../../test/web/accounts-fixtures";
 import { openAccounts, waysToDismiss } from "../../../../test/web/accounts-screen";
+import { fakeApi } from "../../../../test/web/fake-api";
 import { renderApp } from "../../../../test/web/render-app";
 import { stubMobileViewport } from "../../../../test/web/viewport";
 import { type AccountsOverview, accountsQueryKey } from "./lib/accounts";
 
-let api: ReturnType<typeof accountsApi>;
+let api: ReturnType<typeof fakeApi>;
 
 // The auth client captures `fetch` on import, so it has to be replaced before that.
 const fetchMock = vi.hoisted(() => {
@@ -18,7 +18,7 @@ const fetchMock = vi.hoisted(() => {
 });
 
 beforeEach(() => {
-  api = accountsApi();
+  api = fakeApi();
   fetchMock.mockImplementation(api.fetch);
 });
 
