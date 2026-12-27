@@ -245,6 +245,11 @@ features/<feature>/
 - Hooks call the API with `apiRequest` from `global/lib/api-client.ts`. It throws `ApiError`, with a message
   ready for the user and the API error `code`. After a `401`, the session is checked again and the user goes
   back to the login page.
+- The server owns the synchronization, and the browser only starts it and asks how it is going. `useSyncWatcher`, in
+  `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
+  it ends, it loads the accounts and the transactions again and tells the result with a toast, on any page.
+- `useSearch`, in `transactions`, keeps the month, the page, the tab and the account in the address, and the text of
+  the search only in the state of the page. The search is a `POST`, so the text goes in the body.
 - `ErrorPage` replaces any page that throws while rendering.
 - A feature may use hooks and components of another feature. `global` never imports from `features`, and
   the web app never imports from the worker. Biome enforces both.
@@ -252,7 +257,7 @@ features/<feature>/
 - Routes that need a session are children of `RequireAuth` in `routes.tsx`. Under it, `AppLayout`, from the
   `navigation` feature, draws the sidebar from 768 px up and the bottom bar below that, around the page.
 - A page is a `Page` with its title. `EmptyPage` is what it shows when there is nothing to list, and `LoadError`
-  when its data did not load.
+  when its data did not load. `Notice` is a warning above the content, which may have an action.
 - A form that edits one item opens in `SidePanel`, beside the page or in a drawer on mobile. A failed action
   outside a form is reported with a toast, from the `Toaster` mounted in `routes.tsx`.
 - Where the layout only changes size, use Tailwind's `md` variant. `useIsMobile`, at the same breakpoint, is for

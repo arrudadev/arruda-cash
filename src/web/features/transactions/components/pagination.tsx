@@ -1,0 +1,57 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/global/components/ui/button";
+import { plural } from "@/global/lib/plural";
+import { pageCount, pageSize } from "../lib/transactions";
+
+interface PaginationProps {
+  page: number;
+  total: number;
+  onChange: (page: number) => void;
+}
+
+export function Pagination({ page, total, onChange }: PaginationProps) {
+  const pages = pageCount(total);
+  const first = (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, total);
+
+  function go(next: number) {
+    window.scrollTo({ top: 0 });
+    onChange(next);
+  }
+
+  return (
+    <nav
+      aria-label="Paginação"
+      className="flex flex-col items-center justify-between gap-3 text-sm text-muted-foreground md:flex-row"
+    >
+      <p>
+        {first} a {last} de {plural(total, "lançamento", "lançamentos")}
+      </p>
+      {pages > 1 && (
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Página anterior"
+            disabled={page === 1}
+            onClick={() => go(page - 1)}
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+          <p>
+            Página {page} de {pages}
+          </p>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Próxima página"
+            disabled={page === pages}
+            onClick={() => go(page + 1)}
+          >
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      )}
+    </nav>
+  );
+}

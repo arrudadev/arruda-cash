@@ -15,12 +15,22 @@ const fetchMock = vi.hoisted(() => {
 
 const session = { user: { id: "1", name: "Ana", email: "ana@example.com" }, session: { id: "1" } };
 
-const noAccounts = { canSync: true, firstChoice: false, lastSyncedAt: null, banks: [] };
+// The answers of the API to someone who has nothing yet.
+const answers: Record<string, unknown> = {
+  "/api/accounts": { canSync: true, firstChoice: false, lastSyncedAt: null, banks: [] },
+  "/api/sync": { state: "idle", lastCompletedAt: null, added: 0, failedAccountIds: [] },
+  "/api/transactions/search": {
+    items: [],
+    total: 0,
+    counts: { all: 0, review: 0 },
+    hasAny: false,
+  },
+};
 
 beforeEach(() => {
   fetchMock.mockImplementation(async (input) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input, location.origin);
-    return Response.json(pathname === "/api/accounts" ? noAccounts : session);
+    return Response.json(answers[pathname] ?? session);
   });
 });
 
@@ -88,7 +98,7 @@ describe("navigation", () => {
   it.each(["/", "/transactions"])("takes from %s to the accounts", async (path) => {
     const user = await renderAt(path);
 
-    await user.click(screen.getByRole("link", { name: "Escolher contas" }));
+    await user.click(await screen.findByRole("link", { name: "Escolher contas" }));
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bancos e cartões");
   });
