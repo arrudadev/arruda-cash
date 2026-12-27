@@ -17,11 +17,32 @@ export interface FakeItem {
   accountsError?: number;
 }
 
-/** A stand-in for the Pluggy API. Change `items` and `authError` between calls. */
+export interface FakeTransaction {
+  id: string;
+  type?: string;
+  description?: string;
+  date?: string;
+  amount?: number;
+  amountInAccountCurrency?: number | null;
+  operationType?: string | null;
+  creditCardMetadata?: {
+    installmentNumber?: number | null;
+    totalInstallments?: number | null;
+    purchaseDate?: string | null;
+  } | null;
+}
+
+/**
+ * A stand-in for the Pluggy API. Change `items`, `transactions`, which are by account, `pageSize` and the
+ * errors between calls.
+ */
 export function fakePluggy(items: Record<string, FakeItem> = {}) {
   const pluggy = {
     items,
+    transactions: {} as Record<string, FakeTransaction[]>,
+    pageSize: 500,
     authError: undefined as number | undefined,
+    transactionsError: undefined as number | undefined,
     fetch: vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
       if (url.pathname === "/auth") {
@@ -44,6 +65,11 @@ export function fakePluggy(items: Record<string, FakeItem> = {}) {
         }));
         return Response.json({ page: 1, total: results.length, totalPages: 1, results });
       }
+      if (url.pathname === "/v2/transactions") {
+        return pluggy.transactionsError
+          ? failure(pluggy.transactionsError)
+          : Response.json(transactionPage(pluggy, url.searchParams));
+      }
 
       const item = pluggy.items[url.pathname.replace("/items/", "")];
       if (!item || item.itemError) {
@@ -57,6 +83,33 @@ export function fakePluggy(items: Record<string, FakeItem> = {}) {
     }),
   };
   return pluggy;
+}
+
+function transactionPage(
+  { transactions, pageSize }: { transactions: Record<string, FakeTransaction[]>; pageSize: number },
+  query: URLSearchParams,
+) {
+  const accountId = query.get("accountId") ?? "";
+  const dateFrom = query.get("dateFrom") ?? "";
+  const start = Number(query.get("after")?.replace("start==", "") ?? 0);
+  const found = (transactions[accountId] ?? [])
+    .map((transaction) => ({
+      type: "DEBIT",
+      description: "Fictional Store",
+      date: "2026-03-10T03:00:00.000Z",
+      amount: -10,
+      currencyCode: "BRL",
+      status: "POSTED",
+      balance: 1234.56,
+      providerId: null,
+      creditCardMetadata: null,
+      ...transaction,
+    }))
+    .filter(({ date }) => date >= dateFrom);
+  const end = start + pageSize;
+  const next = new URLSearchParams({ accountId, after: `start==${end}` });
+
+  return { results: found.slice(start, end), next: end < found.length ? `?${next}` : null };
 }
 
 function failure(status: number) {
