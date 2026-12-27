@@ -40,9 +40,9 @@ export interface TransactionQuery {
   offset: number;
 }
 
-/** A run reads one account from the day `from`, as `2026-12-31`, on. */
 export interface ReadPeriod {
   runId: string;
+  /** As `2026-12-31`. */
   from: string;
 }
 

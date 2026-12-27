@@ -33,7 +33,6 @@ function query(changes: Partial<TransactionQuery> = {}): TransactionQuery {
   return { view: "all", month: "2026-03", limit: 25, offset: 0, ...changes };
 }
 
-/** Two users with an account each. */
 async function scenario() {
   const [owner, other] = [await createUser(), await createUser()];
   const [account, otherAccount] = [await createAccount(owner), await createAccount(other)];
@@ -54,7 +53,6 @@ function change(id: string, column: "missing_since" | "kept_at", value: number) 
     .run();
 }
 
-/** A user with one transaction in review, and a second user. */
 async function reviewScenario() {
   const people = await scenario();
   await repository.savePage(people.owner, people.account.id, "run-1", [received()]);
@@ -400,7 +398,6 @@ describe("countFirstSeen", () => {
 describe("listReplacements and closeRun", () => {
   const period = { runId: "run-2", from: "2026-03-01" };
 
-  /** The transaction of the first run came back in the second one with another ID. */
   async function replacedScenario() {
     const people = await scenario();
     const old = received();
