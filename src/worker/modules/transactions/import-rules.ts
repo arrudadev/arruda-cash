@@ -54,9 +54,17 @@ function dayOf(date: Date, installment: PluggyTransaction["installment"]) {
     return day;
   }
 
-  const [year = 0, month = 0] = localDay.format(installment.purchaseDate).split("-").map(Number);
+  const purchaseDay = localDay.format(installment.purchaseDate);
+  const [year = 0, month = 0] = purchaseDay.split("-").map(Number);
   const monthIndex = month - 1 + installment.number - 1;
   const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0));
   const dayOfMonth = Math.min(Number(day.slice(8)), lastDay.getUTCDate());
-  return new Date(Date.UTC(year, monthIndex, dayOfMonth)).toISOString().slice(0, 10);
+  const installmentDay = new Date(Date.UTC(year, monthIndex, dayOfMonth))
+    .toISOString()
+    .slice(0, 10);
+  // The day comes from another month when the bank is late, and may be before the purchase.
+  if (installmentDay < purchaseDay) {
+    return purchaseDay;
+  }
+  return installmentDay;
 }
