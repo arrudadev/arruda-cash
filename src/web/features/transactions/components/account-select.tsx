@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { type Bank, nameOf } from "@/features/accounts/lib/accounts";
+import { type Bank, enabledAccountsByBank, nameOf } from "@/features/accounts/lib/accounts";
 import {
   Select,
   SelectContent,
@@ -21,7 +21,8 @@ interface AccountSelectProps
 }
 
 export function AccountSelect({ banks, accountId, onChange, ...trigger }: AccountSelectProps) {
-  const selected = banks.flatMap((bank) => bank.accounts).find(({ id }) => id === accountId);
+  const options = enabledAccountsByBank(banks);
+  const selected = options.flatMap((bank) => bank.accounts).find(({ id }) => id === accountId);
 
   return (
     <Select
@@ -35,18 +36,16 @@ export function AccountSelect({ banks, accountId, onChange, ...trigger }: Accoun
         <SelectGroup>
           <SelectItem value={all}>{allLabel}</SelectItem>
         </SelectGroup>
-        {banks
-          .filter((bank) => bank.accounts.length)
-          .map((bank) => (
-            <SelectGroup key={bank.id}>
-              <SelectLabel>{bank.name}</SelectLabel>
-              {bank.accounts.map((account) => (
-                <SelectItem key={account.id} value={account.id}>
-                  {nameOf(account)}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          ))}
+        {options.map((bank) => (
+          <SelectGroup key={bank.id}>
+            <SelectLabel>{bank.name}</SelectLabel>
+            {bank.accounts.map((account) => (
+              <SelectItem key={account.id} value={account.id}>
+                {nameOf(account)}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        ))}
       </SelectContent>
     </Select>
   );

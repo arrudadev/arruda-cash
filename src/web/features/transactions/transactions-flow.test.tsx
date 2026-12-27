@@ -358,8 +358,66 @@ describe("transactions list", () => {
       expect(address()).toBe("");
     });
 
+    it("offers only the accounts that are on, in banks that are active", async () => {
+      api.overview = overview({
+        banks: [
+          bank({
+            accounts: [
+              account(),
+              account({ id: "gone", originalName: "Conta sumida", isMissing: true }),
+              account({ id: "off", originalName: "Conta desligada", syncEnabled: false }),
+            ],
+          }),
+          bank({
+            id: "bank-2",
+            name: "Banco sem contas",
+            accounts: [account({ id: "off-2", originalName: "Poupança", syncEnabled: false })],
+          }),
+          bank({
+            id: "bank-3",
+            name: "Banco inativo",
+            active: false,
+            accounts: [account({ id: "account-4", originalName: "Conta antiga" })],
+          }),
+        ],
+      });
+      const user = await open();
+
+      await user.click(screen.getByRole("combobox", { name: "Conta" }));
+
+      const options = await screen.findAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        "Todas as contas",
+        "Conta corrente",
+        "Conta sumida",
+      ]);
+      expect(screen.getByText("Banco Exemplo")).toBeInTheDocument();
+      expect(screen.queryByText("Banco sem contas")).not.toBeInTheDocument();
+      expect(screen.queryByText("Banco inativo")).not.toBeInTheDocument();
+    });
+
+    const inactive = bank({
+      active: false,
+      accounts: [account({ id: "account-3", originalName: "Poupança" })],
+    });
+
+    it.each([
+      ["is off", bank()],
+      ["is in an inactive bank", inactive],
+    ])("ignores an account in the address that %s", async (_, stored) => {
+      api.overview = overview({ banks: [stored] });
+      api.transactions = [transaction({ accountId: "account-3" })];
+      await open("?account=account-3");
+
+      await waitFor(() => expect(searches().at(-1)).not.toHaveProperty("accountId"));
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+      expect(row("Mercado Exemplo")).toHaveTextContent("Poupança");
+      expect(screen.getByRole("combobox", { name: "Conta" })).toHaveTextContent("Todas as contas");
+    });
+
     it("clears the filter of an account that has nothing", async () => {
-      const user = await open("?account=account-3");
+      api.transactions = [transaction()];
+      const user = await open("?account=account-1");
 
       expect(main().getByText("Nenhum lançamento nesta conta")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
@@ -382,7 +440,9 @@ describe("transactions list", () => {
       await user.click(drawer.getByRole("button", { name: "Limpar filtros" }));
       expect(await drawer.findByRole("button", { name: "Ver 2 lançamentos" })).toBeInTheDocument();
 
-      await choose(user, "Conta", "Cartão 0000");
+      await user.click(drawer.getByRole("combobox", { name: "Conta" }));
+      expect(await screen.findAllByRole("option")).toHaveLength(3);
+      await user.click(screen.getByRole("option", { name: "Cartão 0000" }));
       await user.click(await drawer.findByRole("button", { name: "Ver 1 lançamento" }));
 
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

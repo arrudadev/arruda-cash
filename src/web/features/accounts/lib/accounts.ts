@@ -44,11 +44,18 @@ export function nameOf(account: Account) {
   return account.displayName ?? account.originalName;
 }
 
-export function syncingAccounts(banks: Bank[]) {
+/** With the ones that are missing, which may have transactions already imported. */
+export function enabledAccountsByBank(banks: Bank[]) {
   return banks
     .filter((bank) => bank.active)
+    .map((bank) => ({ ...bank, accounts: bank.accounts.filter(({ syncEnabled }) => syncEnabled) }))
+    .filter((bank) => bank.accounts.length);
+}
+
+export function syncingAccounts(banks: Bank[]) {
+  return enabledAccountsByBank(banks)
     .flatMap((bank) => bank.accounts)
-    .filter((account) => account.syncEnabled && !account.isMissing);
+    .filter((account) => !account.isMissing);
 }
 
 export function findAccount(overview: AccountsOverview, id: string) {

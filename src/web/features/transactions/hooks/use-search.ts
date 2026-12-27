@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
-import { findAccount } from "@/features/accounts/lib/accounts";
+import { enabledAccountsByBank } from "@/features/accounts/lib/accounts";
 import { currentMonth, isMonth } from "../lib/dates";
 import type { TransactionSearch, View } from "../lib/transactions";
 
@@ -25,13 +25,18 @@ export function useSearch() {
   const month = params.get("month");
   const page = Number(params.get("page"));
   const accountId = params.get("account");
-  // The address may have been typed or be of another user, and nothing would be left to choose in the filter.
-  const isUnknown = accountId && accounts.data && !findAccount(accounts.data, accountId);
+  // The address may have been typed, be of another user or have an account turned off since, which the filter
+  // does not show.
+  const canFilter =
+    !accounts.data ||
+    enabledAccountsByBank(accounts.data.banks).some((bank) =>
+      bank.accounts.some(({ id }) => id === accountId),
+    );
   const search: TransactionSearch = {
     view: params.get("view") === "review" ? "review" : "all",
     month: isMonth(month) ? month : currentMonth(),
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
-    ...(accountId && !isUnknown && { accountId }),
+    ...(accountId && canFilter && { accountId }),
     ...(searchedText && { text: searchedText }),
   };
 
