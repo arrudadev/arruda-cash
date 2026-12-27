@@ -306,10 +306,11 @@ describe("settleAccount", () => {
     await repository.saveAccounts(owner, "run-1", [toRead(account)]);
     await repository.settleAccount(owner, "run-1", account.id, { status: "done", lastReadAt });
 
+    await env.DB.prepare("UPDATE sync_run SET updated_at = 1000, completed_at = 1000").run();
+    const before = await repository.findRun(owner);
+
     await repository.settleAccount(owner, "run-1", account.id, { status: "failed" });
-    await expect(repository.findRun(owner)).resolves.toMatchObject({
-      accounts: [{ status: "done" }],
-    });
+    await expect(repository.findRun(owner)).resolves.toEqual(before);
 
     await start(owner, "run-2", "run-1");
     await repository.saveAccounts(owner, "run-2", [toRead(account)]);

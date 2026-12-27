@@ -1,5 +1,5 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, exists, ne, sql } from "drizzle-orm";
 import { accountSync, syncRun } from "./sync.schema";
 
 type RunRow = typeof syncRun.$inferSelect;
@@ -138,24 +138,30 @@ export class SyncRepository {
 
   /** It does nothing if the account is not pending. */
   async settleAccount(userId: string, runId: string, accountId: string, result: AccountResult) {
+    const pendingAccount = and(
+      eq(accountSync.accountId, accountId),
+      eq(accountSync.userId, userId),
+      eq(accountSync.runId, runId),
+      eq(accountSync.status, "pending"),
+    );
+
     await this.database.batch([
+      // Before the account, whose status tells whether there is anything to record.
       this.database
-        .update(accountSync)
-        .set(result)
+        .update(syncRun)
+        .set(this.progress(userId, runId, accountId))
         .where(
           and(
-            eq(accountSync.accountId, accountId),
-            eq(accountSync.userId, userId),
-            eq(accountSync.runId, runId),
-            eq(accountSync.status, "pending"),
+            isRun(userId, runId),
+            exists(this.database.select().from(accountSync).where(pendingAccount)),
           ),
         ),
-      this.database.update(syncRun).set(this.progress(userId, runId)).where(isRun(userId, runId)),
+      this.database.update(accountSync).set(result).where(pendingAccount),
     ]);
   }
 
-  /** Accounts end in any order, so each one checks whether it was the last. */
-  private progress(userId: string, runId: string) {
+  // Accounts end in any order, so each one checks whether it is the last.
+  private progress(userId: string, runId: string, settledAccountId = "") {
     const now = new Date();
     return {
       updatedAt: now,
@@ -163,6 +169,7 @@ export class SyncRepository {
         WHEN EXISTS (
           SELECT 1 FROM account_sync
           WHERE user_id = ${userId} AND run_id = ${runId} AND status = 'pending'
+            AND account_id <> ${settledAccountId}
         ) THEN ${syncRun.completedAt}
         ELSE ${now.getTime()}
       END`,
