@@ -12,6 +12,7 @@ CREATE TABLE `bank_transaction` (
 	`installment_total` integer,
 	`first_seen_run_id` text NOT NULL,
 	`last_seen_run_id` text NOT NULL,
+	`last_seen_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
 	`missing_since` integer,
 	`kept_at` integer,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,

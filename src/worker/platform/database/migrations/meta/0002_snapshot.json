@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9d38d872-72e5-4f29-b59a-4c300b9efe82",
+  "id": "5789ad7e-222c-4c0f-841c-8fee2bc86503",
   "prevId": "77babc22-973a-4e18-b702-2aaccefc8223",
   "tables": {
     "bank": {
@@ -760,6 +760,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         },
         "missing_since": {
           "name": "missing_since",

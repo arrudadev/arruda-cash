@@ -164,9 +164,9 @@ step does little, and any of them can be repeated without changing the result.
 - The payment of a card bill from a bank account is imported along with the purchases of the card, because Pluggy does
   not identify it there. That is why the list shows no total.
 - `finish` looks at the saved transactions that the run did not see, although `occurredAt` is inside the period it
-  read. One that is equal to a new one only changed its ID, and keeps its record. The others are marked with
-  `missingSince`, which puts them in review: the user removes or keeps them, and the mark clears itself if they come
-  back.
+  read. One that is equal to another first saved after the last run that found it only changed its ID, and keeps its
+  record. That run may have stopped before its `finish`. The others are marked with `missingSince`, which puts them in
+  review: the user removes or keeps them, and the mark clears itself if they come back.
 - Nothing is marked before the oldest transaction received, nor when none was, because a bank may send less than it
   was asked for.
 

@@ -47,7 +47,7 @@ async function onlyStored(userId: string) {
   return stored;
 }
 
-function change(id: string, column: "missing_since" | "kept_at", value: number) {
+function change(id: string, column: "missing_since" | "kept_at" | "last_seen_at", value: number) {
   return env.DB.prepare(`UPDATE bank_transaction SET ${column} = ? WHERE id = ?`)
     .bind(value, id)
     .run();
@@ -80,6 +80,7 @@ describe("savePage", () => {
       occurred_at: Date.parse("2026-03-10T03:00:00Z"),
       first_seen_run_id: "run-1",
       last_seen_run_id: "run-1",
+      last_seen_at: expect.any(Number),
       missing_since: null,
       kept_at: null,
       created_at: expect.any(Number),
@@ -157,6 +158,7 @@ describe("savePage", () => {
       installment_number: 1,
       installment_total: 2,
       last_seen_run_id: "run-2",
+      last_seen_at: expect.any(Number),
       updated_at: expect.any(Number),
     });
   });
@@ -423,12 +425,14 @@ describe("listReplacements and closeRun", () => {
         duplicateId: duplicate.id,
         pluggyTransactionId: renewed.pluggyTransactionId,
         occurredAt: renewed.occurredAt.getTime(),
+        lastSeenAt: duplicate.last_seen_at,
       },
     ]);
     await expect(onlyStored(owner)).resolves.toEqual({
       ...kept,
       pluggy_transaction_id: renewed.pluggyTransactionId,
       last_seen_run_id: "run-2",
+      last_seen_at: expect.any(Number),
       updated_at: expect.any(Number),
     });
   });
@@ -455,15 +459,29 @@ describe("listReplacements and closeRun", () => {
     await expect(repository.listReplacements(owner, second.id, period)).resolves.toEqual([]);
   });
 
-  it("prefers the pair that was not missing yet", async () => {
+  it("prefers the pair that was seen last", async () => {
     const { owner, account } = await scenario();
     await repository.savePage(owner, account.id, "run-0", [received(), received()]);
     const [missing, current] = await storedTransactions(owner);
     await change(missing?.id ?? "", "missing_since", 1000);
+    await change(missing?.id ?? "", "last_seen_at", 1000);
     await repository.savePage(owner, account.id, "run-2", [received()]);
 
     await expect(repository.listReplacements(owner, account.id, period)).resolves.toMatchObject([
       { id: current?.id },
+    ]);
+  });
+
+  it("pairs an older one when the last one found can not be replaced", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-0", [received()]);
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+    const [older, last] = await storedTransactions(owner);
+    await repository.savePage(owner, account.id, "run-2", [received()]);
+    await change(last?.id ?? "", "last_seen_at", Date.now() + 60_000);
+
+    await expect(repository.listReplacements(owner, account.id, period)).resolves.toMatchObject([
+      { id: older?.id },
     ]);
   });
 

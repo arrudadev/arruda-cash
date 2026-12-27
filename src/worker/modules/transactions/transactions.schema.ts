@@ -33,6 +33,7 @@ export const bankTransaction = sqliteTable(
     installmentTotal: integer("installment_total"),
     firstSeenRunId: text("first_seen_run_id").notNull(),
     lastSeenRunId: text("last_seen_run_id").notNull(),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).default(now).notNull(),
     /** Since when Pluggy does not return it, while the user has not decided what to do. */
     missingSince: integer("missing_since", { mode: "timestamp_ms" }),
     /** When the user chose to keep it although Pluggy does not return it. */

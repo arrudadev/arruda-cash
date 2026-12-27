@@ -68,10 +68,14 @@ async function review() {
   );
 }
 
-// Writing the same thing again only changes when it was written.
+// Reading the same thing again only changes when it was read.
 async function snapshot() {
   const stored = await storedTransactions(owner);
-  return stored.map((transaction) => ({ ...transaction, updated_at: undefined }));
+  return stored.map((transaction) => ({
+    ...transaction,
+    updated_at: undefined,
+    last_seen_at: undefined,
+  }));
 }
 
 describe("importPage", () => {
@@ -373,5 +377,152 @@ describe("finish", () => {
     bankSends(on("2026-03-01", "a"));
     await run("run-5");
     await expect(review()).resolves.toEqual({ a: false, b: true });
+  });
+
+  describe("after runs that stopped before the end", () => {
+    const days = ["2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"];
+    const sent = (prefix: string) => days.map((day, index) => on(day, `${prefix}-${index}`));
+    const allSeen = (prefix: string) =>
+      Object.fromEntries(days.map((_, index) => [`${prefix}-${index}`, false]));
+
+    async function readUntilPage(lastPage: number, runId: string) {
+      let after: string | null = null;
+      for (let page = 1; page <= lastPage; page++) {
+        after = await service.importPage(owner, account, { runId, from, after });
+      }
+      pluggy.transactionsError = 503;
+      await expect(
+        service.importPage(owner, account, { runId, from, after }),
+      ).rejects.toMatchObject({ code: "PLUGGY_UNAVAILABLE" });
+      pluggy.transactionsError = undefined;
+    }
+
+    beforeEach(() => {
+      pluggy.pageSize = 2;
+    });
+
+    it("keeps every record when a new connection failed on the second page", async () => {
+      bankSends(...sent("old"));
+      await run("run-1");
+      const before = await storedTransactions(owner);
+      bankSends(...sent("new"));
+
+      await readUntilPage(1, "run-2");
+      await expect(storedTransactions(owner)).resolves.toHaveLength(7);
+      await run("run-3");
+
+      await expect(review()).resolves.toEqual(allSeen("new"));
+      const after = await storedTransactions(owner);
+      expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+      await expect(service.countNew(owner, "run-3")).resolves.toBe(0);
+
+      const repeated = await snapshot();
+      await run("run-3");
+      await expect(snapshot()).resolves.toEqual(repeated);
+    });
+
+    it("keeps every record when it failed several times", async () => {
+      bankSends(...sent("old"));
+      await run("run-1");
+      const before = await storedTransactions(owner);
+
+      bankSends(...sent("new"));
+      await readUntilPage(1, "run-2");
+      await readUntilPage(2, "run-3");
+      await readUntilPage(1, "run-4");
+      await run("run-5");
+
+      await expect(review()).resolves.toEqual(allSeen("new"));
+      const after = await storedTransactions(owner);
+      expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+    });
+
+    it("pairs one to one equal transactions that came in different runs", async () => {
+      pluggy.pageSize = 1;
+      bankSends(on("2026-03-01", "a"), on("2026-03-01", "b"));
+      await run("run-1");
+      const before = await storedTransactions(owner);
+      bankSends(on("2026-03-01", "c"), on("2026-03-01", "d"));
+      await readUntilPage(1, "run-2");
+
+      await run("run-3");
+
+      await expect(review()).resolves.toEqual({ c: false, d: false });
+      const after = await storedTransactions(owner);
+      expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+    });
+
+    it("counts only what is new in the run", async () => {
+      bankSends(...sent("old"));
+      await run("run-1");
+      bankSends(...sent("new"), on("2026-03-06", "added"));
+      await readUntilPage(1, "run-2");
+
+      await run("run-3");
+
+      await expect(review()).resolves.toEqual({ ...allSeen("new"), added: false });
+      await expect(service.countNew(owner, "run-3")).resolves.toBe(1);
+    });
+  });
+
+  it.each([
+    ["the same page", 500],
+    ["two pages", 1],
+  ])("marks one of two equal transactions that came together in %s", async (_, pageSize) => {
+    pluggy.pageSize = pageSize;
+    bankSends(on("2026-03-01", "a"), on("2026-03-01", "b"));
+    await run("run-1");
+    bankSends(on("2026-03-01", "b"));
+
+    await run("run-2");
+
+    await expect(review()).resolves.toEqual({ a: true, b: false });
+  });
+
+  it.each([
+    ["the same page", 500],
+    ["two pages", 1],
+  ])("marks the older of two equal transactions after both came in %s", async (_, pageSize) => {
+    pluggy.pageSize = pageSize;
+    bankSends(on("2026-03-01", "a"));
+    await run("run-1");
+    bankSends(on("2026-03-01", "a"), on("2026-03-01", "b"));
+    await run("run-2");
+    bankSends(on("2026-03-01", "b"));
+
+    await run("run-3");
+
+    await expect(review()).resolves.toEqual({ a: true, b: false });
+    await run("run-4");
+    await expect(review()).resolves.toEqual({ a: true, b: false });
+  });
+
+  it("pairs what lost its ID when an equal transaction is still there", async () => {
+    bankSends(on("2026-03-01", "a"), on("2026-03-01", "b"));
+    await run("run-1");
+    bankSends(on("2026-03-01", "b"), on("2026-03-01", "c"));
+
+    await run("run-2");
+
+    await expect(review()).resolves.toEqual({ b: false, c: false });
+  });
+
+  it("takes out of review what comes back with another ID in a run that stops", async () => {
+    bankSends(on("2026-03-01", "a"), on("2026-03-02", "b"));
+    await run("run-1");
+    bankSends(on("2026-03-01", "x", { amount: 99 }), on("2026-03-02", "b"));
+    await run("run-2");
+    await expect(review()).resolves.toEqual({ a: true, x: false, b: false });
+    const missing = (await storedTransactions(owner)).find((stored) => stored.missing_since);
+
+    bankSends(on("2026-03-01", "c"), on("2026-03-01", "x", { amount: 99 }), on("2026-03-02", "b"));
+    await readPages("run-3");
+    await run("run-4");
+
+    await expect(review()).resolves.toEqual({ c: false, x: false, b: false });
+    const stored = await storedTransactions(owner);
+    expect(stored.find((transaction) => transaction.pluggy_transaction_id === "c")?.id).toBe(
+      missing?.id,
+    );
   });
 });
