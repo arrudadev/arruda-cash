@@ -158,8 +158,9 @@ A statement accepts 100 parameters. To write many rows at once, send them as one
 Pluggy, and `finish` after the last one. Workers Free allows 10 ms of CPU and 50 subrequests per execution, so each
 step does little, and any of them can be repeated without changing the result.
 
-- `import-rules.ts` decides what is imported, its sign and its day. The day of an installment is in the month of the
-  purchase plus its number, so `date` may differ from `occurredAt`, which is the instant the bank sent.
+- `import-rules.ts` decides what is imported, its sign and its day. The first installment is in the month of the
+  purchase and each other one a month after the one before, on the day of the month that the bank sent, so `date` may
+  differ from `occurredAt`, which is the instant the bank sent.
 - `finish` looks at the saved transactions that the run did not see, although `occurredAt` is inside the period it
   read. One that is equal to a new one only changed its ID, and keeps its record. The others are marked with
   `missingSince`, which puts them in review: the user removes or keeps them, and the mark clears itself if they come
