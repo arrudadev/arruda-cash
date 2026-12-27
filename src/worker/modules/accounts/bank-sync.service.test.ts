@@ -338,9 +338,12 @@ describe("editBank", () => {
   });
 });
 
-describe("sync", () => {
+describe("confirmChoice and readBanks", () => {
   const other: FakeAccount = { id: "digital", name: "Conta digital", number: "55555-5" };
-  const sync = () => serviceFor().sync(owner);
+  const sync = async (service = serviceFor()) => {
+    await service.confirmChoice(owner);
+    await service.readBanks(owner);
+  };
 
   async function enable(pluggyAccountId: string) {
     const account = await storedAccount(pluggyAccountId);
@@ -516,7 +519,7 @@ describe("sync", () => {
     await enable("checking");
     pluggy.fetch.mockClear();
 
-    await expect(service().sync(owner)).rejects.toMatchObject({ code: "PLUGGY_NOT_CONFIGURED" });
+    await expect(sync(service())).rejects.toMatchObject({ code: "PLUGGY_NOT_CONFIGURED" });
     expect(pluggy.fetch).not.toHaveBeenCalled();
     await expect(storedAccount("checking")).resolves.toMatchObject({ reviewedAt: null });
   });
@@ -534,7 +537,7 @@ describe("sync", () => {
       return pluggy.fetch(input, init);
     };
 
-    await serviceFor(owner, slow).sync(owner);
+    await sync(serviceFor(owner, slow));
 
     expect(most).toBe(6);
     // The authentication and the connection of each bank, which Pluggy does not know.
