@@ -1,21 +1,202 @@
-import { ArrowLeftRight } from "lucide-react";
-import { Link } from "react-router";
-import { EmptyPage } from "@/global/components/empty-page";
+import { cn } from "cn";
+import { TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useAccounts } from "@/features/accounts/hooks/use-accounts";
+import type { AccountsOverview } from "@/features/accounts/lib/accounts";
+import { LastSync } from "@/features/sync/components/last-sync";
+import { SyncButton } from "@/features/sync/components/sync-button";
+import { useSync } from "@/features/sync/hooks/use-sync";
+import { LoadError } from "@/global/components/load-error";
+import { Notice } from "@/global/components/notice";
 import { Page } from "@/global/components/page";
-import { buttonVariants } from "@/global/components/ui/button";
+import { Badge } from "@/global/components/ui/badge";
+import { Button } from "@/global/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/global/components/ui/tabs";
+import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { plural } from "@/global/lib/plural";
+import { Filters } from "../components/filters";
+import { FiltersDrawer } from "../components/filters-drawer";
+import { MonthSelect } from "../components/month-select";
+import { NeverImported, NothingFound } from "../components/no-transactions";
+import { Pagination } from "../components/pagination";
+import { ReviewPanel } from "../components/review-panel";
+import { SyncNotices } from "../components/sync-notices";
+import { TransactionList } from "../components/transaction-list";
+import { TransactionsSkeleton } from "../components/transactions-skeleton";
+import { type Search, useSearch } from "../hooks/use-search";
+import { useTransactions } from "../hooks/use-transactions";
+import {
+  pageCount,
+  type Transaction,
+  type TransactionResults,
+  type View,
+} from "../lib/transactions";
 
 export function TransactionsPage() {
+  const isMobile = useIsMobile();
+  const accounts = useAccounts();
+  const sync = useSync();
+  const search = useSearch();
+  const transactions = useTransactions(search.search);
+  const { view, month } = search.search;
+
+  const overview = accounts.data;
+  const results = transactions.data;
+  const neverImported = results?.hasAny === false;
+  // Starting confirms the choice of accounts, which has to be made on their page.
+  const canStart = overview?.canSync && !overview.firstChoice && overview.banks.length > 0;
+
+  function body() {
+    if (overview && results) {
+      return (
+        <Results
+          results={results}
+          overview={overview}
+          search={search}
+          updating={transactions.isPlaceholderData}
+        />
+      );
+    }
+    return (!overview && accounts.isError) || (!results && transactions.isError) ? (
+      <LoadError
+        onRetry={() => {
+          void accounts.refetch();
+          void transactions.refetch();
+        }}
+        retrying={accounts.isFetching || transactions.isFetching}
+      />
+    ) : (
+      <TransactionsSkeleton />
+    );
+  }
+
   return (
-    <Page title="Lançamentos">
-      <EmptyPage
-        icon={ArrowLeftRight}
-        title="Nenhum lançamento ainda"
-        description="Escolha as contas para importar até 12 meses, já com as regras aplicadas."
-      >
-        <Link to="/accounts" className={buttonVariants()}>
-          Escolher contas
-        </Link>
-      </EmptyPage>
+    <Page
+      title="Lançamentos"
+      actions={
+        <>
+          {!isMobile && <LastSync />}
+          {view === "all" && !neverImported && (
+            <MonthSelect month={month} onChange={search.setMonth} />
+          )}
+          {canStart && <SyncButton label={isMobile ? undefined : "Sincronizar"} />}
+        </>
+      }
+    >
+      {isMobile && <LastSync />}
+      {overview && <SyncNotices banks={overview.banks} />}
+      {overview && neverImported ? (
+        <NeverImported syncing={sync.data?.state === "running"} />
+      ) : (
+        <Tabs
+          value={view}
+          onValueChange={(value: View) => search.setView(value)}
+          className="flex-1 gap-4 md:gap-6"
+        >
+          {view === "all" && !!results?.counts.review && (
+            <Notice
+              icon={TriangleAlert}
+              title={`${plural(results.counts.review, "lançamento", "lançamentos")} para revisar`}
+              description={
+                results.counts.review === 1
+                  ? "Ele não aparece mais no banco. Confira se foi cancelado."
+                  : "Eles não aparecem mais no banco. Confira se foram cancelados."
+              }
+            >
+              <Button variant="outline" onClick={() => search.setView("review")}>
+                Revisar
+              </Button>
+            </Notice>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TabsList>
+              <ViewTab view="all" label="Todos" count={results?.counts.all} />
+              <ViewTab view="review" label="A revisar" count={results?.counts.review} />
+            </TabsList>
+            {isMobile ? (
+              <FiltersDrawer
+                search={search}
+                banks={overview?.banks ?? []}
+                total={transactions.isPlaceholderData ? undefined : results?.total}
+              />
+            ) : (
+              <Filters search={search} banks={overview?.banks ?? []} />
+            )}
+          </div>
+          <TabsContent value={view} className="flex flex-col gap-4 md:gap-6">
+            {body()}
+          </TabsContent>
+        </Tabs>
+      )}
     </Page>
+  );
+}
+
+function ViewTab({
+  view,
+  label,
+  count,
+}: {
+  view: View;
+  label: string;
+  count?: number | undefined;
+}) {
+  return (
+    <TabsTrigger value={view} className="max-md:px-2">
+      {label} {count !== undefined && <Badge variant="secondary">{count}</Badge>}
+    </TabsTrigger>
+  );
+}
+
+interface ResultsProps {
+  results: TransactionResults;
+  overview: AccountsOverview;
+  search: Search;
+  /** Still showing the previous search. */
+  updating: boolean;
+}
+
+function Results({ results, overview, search, updating }: ResultsProps) {
+  const [reviewing, setReviewing] = useState<{ transaction: Transaction; open: boolean }>();
+  const { items, total } = results;
+  const { page } = search.search;
+  const lastPage = pageCount(total);
+  const isPastTheEnd = !updating && page > lastPage;
+
+  // The last page empties when its only transaction is removed.
+  useEffect(() => {
+    if (isPastTheEnd) {
+      search.setPage(lastPage, { replace: true });
+    }
+  });
+
+  return (
+    <>
+      <div
+        aria-busy={updating || isPastTheEnd}
+        className={cn(
+          "flex flex-col gap-4 transition-opacity md:gap-6",
+          (updating || isPastTheEnd) && "opacity-50",
+        )}
+      >
+        {total > 0 && (
+          <>
+            <TransactionList
+              transactions={items}
+              overview={overview}
+              onReview={(transaction) => setReviewing({ transaction, open: true })}
+            />
+            <Pagination page={Math.min(page, lastPage)} total={total} onChange={search.setPage} />
+          </>
+        )}
+        {!total && (updating ? <TransactionsSkeleton /> : <NothingFound search={search} />)}
+      </div>
+      <ReviewPanel
+        transaction={reviewing?.transaction}
+        overview={overview}
+        open={!!reviewing?.open}
+        onClose={() => setReviewing((current) => current && { ...current, open: false })}
+      />
+    </>
   );
 }

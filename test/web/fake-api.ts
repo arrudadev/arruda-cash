@@ -1,8 +1,10 @@
 import { type Mock, vi } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
 import type { SyncStatus } from "@/features/sync/lib/sync";
+import type { Transaction } from "@/features/transactions/lib/transactions";
 import { overview } from "./accounts-fixtures";
 import { syncStatus } from "./sync-fixtures";
+import { search } from "./transactions-fixtures";
 
 type Respond = () => Response | Promise<Response>;
 
@@ -15,6 +17,7 @@ interface ApiRequest {
 interface FakeApi {
   overview: AccountsOverview;
   sync: SyncStatus;
+  transactions: Transaction[];
   requests: ApiRequest[];
   responses: Map<string, Respond>;
   respond(route: string, response: Respond): void;
@@ -23,13 +26,14 @@ interface FakeApi {
 }
 
 /**
- * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview` and `/api/sync` with
- * `sync`, which starts to run on a `POST`. `respond` replaces the answer of one `"METHOD /path"`.
+ * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
+ * `sync`, which starts to run on a `POST`, and searches in `transactions`. `respond` replaces the answer of one `"METHOD /path"`.
  */
 export function fakeApi(initial: AccountsOverview = overview()) {
   const api: FakeApi = {
     overview: initial,
     sync: syncStatus(),
+    transactions: [],
     requests: [],
     responses: new Map<string, Respond>(),
     respond(route, response) {
@@ -54,6 +58,18 @@ export function fakeApi(initial: AccountsOverview = overview()) {
           api.sync = { ...api.sync, state: "running" };
         }
         return Response.json(api.sync, { status: method === "POST" ? 202 : 200 });
+      }
+      if (path === "/api/transactions/search") {
+        return Response.json(search(api.transactions, JSON.parse(String(init?.body))));
+      }
+      const [, id, keep] = path.match(/^\/api\/transactions\/([^/]+)(\/keep)?$/) ?? [];
+      if (id) {
+        api.transactions = keep
+          ? api.transactions.map((item) =>
+              item.id === id ? { ...item, needsReview: false } : item,
+            )
+          : api.transactions.filter((item) => item.id !== id);
+        return new Response(null, { status: 204 });
       }
       return method === "PATCH" && !path.includes("/banks/")
         ? new Response(null, { status: 204 })

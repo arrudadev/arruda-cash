@@ -1,0 +1,520 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
+import { createMemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "@/routes";
+import { account, bank, overview } from "../../../../test/web/accounts-fixtures";
+import { waysToDismiss } from "../../../../test/web/accounts-screen";
+import { fakeApi } from "../../../../test/web/fake-api";
+import { renderRouter } from "../../../../test/web/render-app";
+import { syncStatus } from "../../../../test/web/sync-fixtures";
+import { transaction, transactions } from "../../../../test/web/transactions-fixtures";
+import { stubMobileViewport } from "../../../../test/web/viewport";
+
+let api: ReturnType<typeof fakeApi>;
+let router: ReturnType<typeof createMemoryRouter>;
+
+// The auth client captures `fetch` on import, so it has to be replaced before that.
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", mock);
+  return mock;
+});
+
+beforeEach(() => {
+  vi.setSystemTime(new Date(2026, 0, 20, 12));
+  api = fakeApi();
+  api.transactions = [transaction()];
+  fetchMock.mockImplementation(api.fetch);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function render(address = "") {
+  router = createMemoryRouter(routes, { initialEntries: [`/transactions${address}`] });
+  return renderRouter(router);
+}
+
+async function open(address = "") {
+  const user = render(address);
+  await screen.findByRole("heading", { level: 1 });
+  await loaded();
+  return user;
+}
+
+const loaded = () =>
+  waitFor(() => {
+    expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument();
+    expect(document.querySelector("[aria-busy=true]")).not.toBeInTheDocument();
+  });
+const main = () => within(screen.getByRole("main"));
+const searches = () =>
+  api.requests.filter(({ path }) => path === "/api/transactions/search").map(({ body }) => body);
+const address = () => router.state.location.search;
+const row = (description: string) => {
+  const item = main().getByText(description).closest("tr, li");
+  if (!item) {
+    throw new Error(`No row for ${description}`);
+  }
+  return item;
+};
+async function choose(user: UserEvent, field: string, option: string) {
+  await user.click(screen.getByRole("combobox", { name: field }));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
+describe("transactions list", () => {
+  it("shows gray blocks while loading", async () => {
+    api.respond("POST /api/transactions/search", () => new Promise<Response>(() => {}));
+    render();
+
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Lançamentos");
+    expect(main().getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+  });
+
+  it.each(["POST /api/transactions/search", "GET /api/accounts"])(
+    "offers to try again when %s fails",
+    async (route) => {
+      api.fail(route, 400);
+      const user = render();
+
+      expect(await screen.findByText("Não foi possível carregar")).toBeInTheDocument();
+      api.responses.clear();
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+    },
+  );
+
+  it("asks for the first page of the current month", async () => {
+    await open();
+
+    expect(searches()).toEqual([{ view: "all", month: "2026-01", page: 1 }]);
+    expect(main().getByText("Sincronizado hoje às 12h00")).toBeInTheDocument();
+    expect(main().getByRole("combobox", { name: "Mês" })).toHaveTextContent("janeiro de 2026");
+  });
+
+  it("groups by day and shows the account, the amount and what each one is", async () => {
+    api.overview = overview({
+      banks: [
+        bank({
+          accounts: [
+            account({ displayName: "Dia a dia" }),
+            account({ id: "account-2", originalName: "Cartão 0000", type: "credit_card" }),
+          ],
+        }),
+      ],
+    });
+    api.transactions = [
+      transaction({ installment: { number: 3, total: 10 } }),
+      transaction({ id: "2", description: "Loja Exemplo", amountCents: 4117 }),
+      transaction({ id: "3", description: "Padaria", date: "2026-01-14", accountId: "account-1" }),
+    ];
+    await open();
+
+    const [, first, second] = screen.getAllByRole("rowgroup").map((group) => within(group));
+    expect(first?.getByRole("rowheader")).toHaveTextContent("15 de janeiro, quinta");
+    expect(second?.getByRole("rowheader")).toHaveTextContent("14 de janeiro, quarta");
+    expect(first?.getAllByRole("row")).toHaveLength(3);
+    expect(row("Mercado Exemplo")).toHaveTextContent("Mercado Exemplo3 de 10Cartão 0000−R$ 341,17");
+    expect(row("Loja Exemplo")).toHaveTextContent("Loja ExemploEstornoCartão 0000+R$ 41,17");
+    expect(row("Padaria")).toHaveTextContent("PadariaDia a dia−R$ 341,17");
+    expect(main().queryByRole("button", { name: "Padaria" })).not.toBeInTheDocument();
+  });
+
+  it("puts the account under the description on mobile", async () => {
+    stubMobileViewport();
+    await open();
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("15 de janeiro, quinta");
+    expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploCartão 0000−R$ 341,17");
+    expect(main().getByRole("combobox", { name: "Mês" })).toHaveTextContent("jan 2026");
+  });
+
+  it("changes the month in the address", async () => {
+    api.transactions = [transaction({ date: "2025-12-10" })];
+    const user = await open();
+    expect(main().getByText("Nenhum lançamento em janeiro de 2026")).toBeInTheDocument();
+
+    await choose(user, "Mês", "dezembro de 2025");
+
+    expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+    expect(address()).toBe("?month=2025-12");
+    expect(searches().at(-1)).toEqual({ view: "all", month: "2025-12", page: 1 });
+  });
+
+  it("does not say that a month is empty before it loads", async () => {
+    const user = await open("?month=2025-11");
+    api.respond("POST /api/transactions/search", () => new Promise<Response>(() => {}));
+
+    await choose(user, "Mês", "janeiro de 2026");
+
+    expect(main().getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Nenhum lançamento/)).not.toBeInTheDocument();
+  });
+
+  it.each(["?month=2026-13&page=-1&view=other&account=unknown", "?month=x&page=1.5"])(
+    "ignores what makes no sense in the address: %s",
+    async (wrong) => {
+      await open(wrong);
+
+      await waitFor(() =>
+        expect(searches().at(-1)).toEqual({ view: "all", month: "2026-01", page: 1 }),
+      );
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+    },
+  );
+
+  describe("pagination", () => {
+    beforeEach(() => {
+      vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      api.transactions = transactions(64);
+    });
+
+    it("goes through the pages, in the address", async () => {
+      const user = await open();
+      const next = () => main().getByRole("button", { name: "Próxima página" });
+      const previous = () => main().getByRole("button", { name: "Página anterior" });
+      expect(main().getByText("1 a 25 de 64 lançamentos")).toBeInTheDocument();
+      expect(main().getByText("Página 1 de 3")).toBeInTheDocument();
+      expect(previous()).toBeDisabled();
+
+      await user.click(next());
+      expect(await screen.findByText("Compra 26")).toBeInTheDocument();
+      expect(address()).toBe("?page=2");
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+
+      await user.click(next());
+      expect(await screen.findByText("51 a 64 de 64 lançamentos")).toBeInTheDocument();
+      expect(next()).toBeDisabled();
+
+      await user.click(previous());
+      await user.click(previous());
+      expect(await screen.findByText("Compra 1")).toBeInTheDocument();
+      expect(address()).toBe("");
+    });
+
+    it("has no buttons for a single page", async () => {
+      api.transactions = [transaction()];
+      await open();
+
+      expect(main().getByText("1 a 1 de 1 lançamento")).toBeInTheDocument();
+      expect(main().queryByText(/^Página/)).not.toBeInTheDocument();
+    });
+
+    it("goes to the last page when the address is past it", async () => {
+      await open("?page=9");
+
+      expect(await screen.findByText("Página 3 de 3")).toBeInTheDocument();
+      expect(await screen.findByText("Compra 64")).toBeInTheDocument();
+      expect(address()).toBe("?page=3");
+    });
+
+    it("goes back to the first page when a filter changes", async () => {
+      const user = await open("?page=3");
+
+      await choose(user, "Conta", "Cartão 0000");
+
+      expect(await screen.findByText("Página 1 de 3")).toBeInTheDocument();
+      expect(address()).toBe("?account=account-2");
+    });
+  });
+
+  describe("filters", () => {
+    beforeEach(() => {
+      api.transactions = [
+        transaction(),
+        transaction({ id: "2", description: "Padaria", accountId: "account-1" }),
+      ];
+    });
+
+    it("searches the description without putting the text in any address", async () => {
+      const user = await open("?page=2");
+
+      await user.type(screen.getByRole("searchbox", { name: "Buscar na descrição" }), " padaria ");
+
+      await waitFor(() => expect(screen.queryByText("Mercado Exemplo")).not.toBeInTheDocument());
+      expect(main().getByText("Padaria")).toBeInTheDocument();
+      expect(searches().at(-1)).toEqual({
+        view: "all",
+        month: "2026-01",
+        page: 1,
+        text: "padaria",
+      });
+      // One request for the whole text, not one for each letter.
+      expect(searches().filter((body) => JSON.stringify(body).includes("text"))).toHaveLength(1);
+      expect(address()).toBe("");
+      const urls = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(urls.join()).not.toContain("padaria");
+      expect(screen.getByRole("searchbox")).toHaveAttribute("maxlength", "100");
+    });
+
+    it("clears a search that finds nothing", async () => {
+      const user = await open();
+
+      await user.type(screen.getByRole("searchbox"), "farmácia");
+      expect(await screen.findByText("Nenhum lançamento encontrado")).toBeInTheDocument();
+      expect(main().getByText(/^Nada em janeiro de 2026 combina/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Limpar busca" }));
+
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+      expect(screen.getByRole("searchbox")).toHaveValue("");
+    });
+
+    it("filters by account, by its ID in the address", async () => {
+      const user = await open();
+
+      await choose(user, "Conta", "Conta corrente");
+      await waitFor(() => expect(screen.queryByText("Mercado Exemplo")).not.toBeInTheDocument());
+      expect(main().getByText("Padaria")).toBeInTheDocument();
+      expect(address()).toBe("?account=account-1");
+
+      await choose(user, "Conta", "Todas as contas");
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+      expect(address()).toBe("");
+    });
+
+    it("clears the filter of an account that has nothing", async () => {
+      const user = await open("?account=account-3");
+
+      expect(main().getByText("Nenhum lançamento nesta conta")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+    });
+
+    it("filters in a drawer on mobile", async () => {
+      stubMobileViewport();
+      const user = await open();
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+
+      await user.click(main().getByRole("button", { name: "Filtrar" }));
+      const drawer = within(await screen.findByRole("dialog", { name: "Filtrar lançamentos" }));
+      expect(drawer.getByRole("button", { name: "Limpar filtros" })).toBeDisabled();
+      expect(drawer.getByRole("button", { name: "Ver 2 lançamentos" })).toBeInTheDocument();
+
+      await user.type(drawer.getByRole("searchbox", { name: "Descrição" }), "padaria");
+      expect(await drawer.findByRole("button", { name: "Ver 1 lançamento" })).toBeInTheDocument();
+      await user.click(drawer.getByRole("button", { name: "Limpar filtros" }));
+      expect(await drawer.findByRole("button", { name: "Ver 2 lançamentos" })).toBeInTheDocument();
+
+      await choose(user, "Conta", "Cartão 0000");
+      await user.click(await drawer.findByRole("button", { name: "Ver 1 lançamento" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(main().getByRole("button", { name: /^Filtrar\s?, 1 ativo$/ })).toBeInTheDocument();
+      expect(main().queryByText("Padaria")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("nothing imported yet", () => {
+    beforeEach(() => {
+      api.transactions = [];
+    });
+
+    it("sends to the choice of accounts", async () => {
+      api.overview = overview({ firstChoice: true });
+      api.sync = syncStatus({ state: "idle", lastCompletedAt: null });
+      const user = await open();
+
+      expect(await screen.findByText("Nenhum lançamento ainda")).toBeInTheDocument();
+      expect(main().getByText("Escolha as contas para importar até 12 meses.")).toBeInTheDocument();
+      expect(main().queryByRole("combobox")).not.toBeInTheDocument();
+      // It would confirm a choice that was not made.
+      expect(main().queryByRole("button", { name: "Sincronizar" })).not.toBeInTheDocument();
+      await user.click(main().getByRole("link", { name: "Escolher contas" }));
+
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bancos e cartões");
+    });
+
+    it("asks to wait while the first synchronization runs", async () => {
+      api.sync = syncStatus({ state: "running", lastCompletedAt: null });
+      await open();
+
+      expect(
+        await screen.findByText("Eles aparecem aqui quando a sincronização terminar."),
+      ).toBeInTheDocument();
+      expect(main().queryByRole("link", { name: "Escolher contas" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("synchronization", () => {
+    it("starts and keeps the list usable", async () => {
+      const user = await open();
+
+      await user.click(main().getByRole("button", { name: "Sincronizar" }));
+
+      expect(await screen.findByText("Sincronizando")).toBeInTheDocument();
+      expect(main().getByRole("button", { name: "Sincronizar" })).toBeDisabled();
+      expect(main().getByText("Mercado Exemplo")).toBeInTheDocument();
+      expect(main().getByRole("combobox", { name: "Mês" })).toBeEnabled();
+    });
+
+    it("does not offer it to who cannot synchronize", async () => {
+      api.overview = overview({ canSync: false });
+      await open();
+
+      expect(main().queryByRole("button", { name: "Sincronizar" })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["expired", "A autorização venceu. Renove no Meu Pluggy.", 1],
+      ["not_found", "Não encontramos essa conexão. Confira o ID deste banco.", 0],
+      ["failed", "Pode faltar algum lançamento. Tente de novo em alguns minutos.", 0],
+    ] as const)("says that the bank %s", async (status, text, links) => {
+      api.overview = overview({ banks: [bank({ status })] });
+      await open();
+
+      expect(main().getByText("Não foi possível atualizar o Banco Exemplo")).toBeInTheDocument();
+      expect(main().getByText(text)).toBeInTheDocument();
+      expect(main().queryAllByRole("link", { name: "Abrir o Meu Pluggy" })).toHaveLength(links);
+      expect(main().getByText("Mercado Exemplo")).toBeInTheDocument();
+    });
+
+    it("names the bank of an account that failed", async () => {
+      api.sync = syncStatus({ failedAccountIds: ["account-2"] });
+      await open();
+
+      expect(main().getByText("Não foi possível atualizar o Banco Exemplo")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("transactions to review", () => {
+  const warning = "O banco não mostra mais este lançamento. Ele pode ter sido cancelado.";
+
+  beforeEach(() => {
+    api.transactions = [
+      transaction(),
+      transaction({ id: "gone", description: "Assinatura", needsReview: true }),
+      transaction({ id: "old", description: "Hotel", date: "2025-08-02", needsReview: true }),
+    ];
+  });
+
+  async function openPanel(user: UserEvent, description = "Assinatura") {
+    await user.click(main().getByRole("button", { name: description }));
+    return within(await screen.findByRole("dialog", { name: description }));
+  }
+
+  it("points them out and shows the ones of every month", async () => {
+    const user = await open("?month=2026-01");
+    expect(main().getByRole("tab", { name: "Todos 2" })).toHaveAttribute("aria-selected", "true");
+    expect(main().getByText("2 lançamentos para revisar")).toBeInTheDocument();
+    expect(row("Assinatura")).toHaveTextContent("Não aparece mais no banco");
+    expect(row("Mercado Exemplo")).not.toHaveTextContent("Não aparece mais no banco");
+
+    await user.click(main().getByRole("button", { name: "Revisar" }));
+
+    expect(await screen.findByText("Hotel")).toBeInTheDocument();
+    expect(main().getByText("2 de agosto de 2025, sábado")).toBeInTheDocument();
+    expect(main().getByRole("tab", { name: "A revisar 2" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(main().queryByRole("combobox", { name: "Mês" })).not.toBeInTheDocument();
+    expect(main().queryByText("2 lançamentos para revisar")).not.toBeInTheDocument();
+    expect(address()).toBe("?month=2026-01&view=review");
+
+    await user.click(main().getByRole("tab", { name: /^Todos/ }));
+    expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+  });
+
+  it("keeps one", async () => {
+    const user = await open();
+    const panel = await openPanel(user);
+    expect(panel.getByText(warning)).toBeInTheDocument();
+    expect(panel.getByText("15 de janeiro, quinta, Cartão 0000")).toBeInTheDocument();
+
+    await user.click(panel.getByRole("button", { name: "Manter" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.requests).toContainEqual({
+      method: "POST",
+      path: "/api/transactions/gone/keep",
+      body: undefined,
+    });
+    expect(main().getByText("1 lançamento para revisar")).toBeInTheDocument();
+    expect(row("Assinatura")).not.toHaveTextContent("Não aparece mais no banco");
+  });
+
+  it.each(waysToDismiss)("closes the panel with %s and changes nothing", async (_, dismiss) => {
+    const user = await open();
+    await openPanel(user);
+
+    await dismiss(user);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(main().getByText("2 lançamentos para revisar")).toBeInTheDocument();
+  });
+
+  it("removes one only after confirming", async () => {
+    const user = await open();
+    const removals = () => api.requests.filter(({ method }) => method === "DELETE");
+    const panel = await openPanel(user);
+
+    await user.click(panel.getByRole("button", { name: "Remover" }));
+    const dialog = () => screen.findByRole("dialog", { name: "Remover este lançamento?" });
+    await user.click(within(await dialog()).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Remover este lançamento?" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(removals()).toHaveLength(0);
+
+    await user.click(panel.getByRole("button", { name: "Remover" }));
+    await user.click(within(await dialog()).getByRole("button", { name: "Remover" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(removals().map(({ path }) => path)).toEqual(["/api/transactions/gone"]);
+    expect(main().queryByText("Assinatura")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [500, "INTERNAL_ERROR", "Não foi possível concluir a operação. Tente novamente."],
+    [404, "NOT_FOUND", "Este lançamento não está mais para revisar."],
+  ])("says why it could not keep or remove: %i", async (status, code, text) => {
+    api.fail("POST /api/transactions/gone/keep", status, code);
+    api.fail("DELETE /api/transactions/gone", status, code);
+    const user = await open();
+    const panel = await openPanel(user);
+
+    await user.click(panel.getByRole("button", { name: "Manter" }));
+    expect(await panel.findByText(text)).toBeInTheDocument();
+
+    await user.click(panel.getByRole("button", { name: "Remover" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Remover este lançamento?" }));
+    await user.click(dialog.getByRole("button", { name: "Remover" }));
+    expect(await dialog.findByText(text)).toBeInTheDocument();
+  });
+
+  it("goes to the page before when the last page empties", async () => {
+    api.transactions = [
+      ...transactions(25, { needsReview: true }),
+      transaction({ id: "gone", description: "Assinatura", needsReview: true }),
+    ];
+    const user = await open("?view=review&page=2");
+    const panel = await openPanel(user);
+
+    await user.click(panel.getByRole("button", { name: "Manter" }));
+
+    expect(await screen.findByText("Compra 25")).toBeInTheDocument();
+    expect(address()).toBe("?view=review");
+  });
+
+  it("says when the account has nothing to review", async () => {
+    await open("?view=review&account=account-1");
+
+    expect(main().getByText("Ela não tem nada para revisar.")).toBeInTheDocument();
+  });
+
+  it("says when there is nothing left", async () => {
+    api.transactions = [transaction()];
+    await open("?view=review");
+
+    expect(main().getByText("Nada para revisar")).toBeInTheDocument();
+  });
+});
