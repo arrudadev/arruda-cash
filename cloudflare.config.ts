@@ -36,7 +36,8 @@ export default defineConfig(({ mode }) => ({
         maxBatchSize: 1,
         maxBatchTimeout: 0,
         maxRetries: 2,
-        // Without it the three attempts are over in a second, before a short failure is.
+        // Without it the three attempts are over in a second, before a short failure of the database is. The ones
+        // of Pluggy are not tried again.
         retryDelay: 10,
       }),
     ],
