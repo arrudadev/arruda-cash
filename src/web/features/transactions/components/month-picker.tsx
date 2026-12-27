@@ -32,6 +32,7 @@ export function MonthPicker({ month, onChange }: MonthPickerProps) {
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const focused = useRef<HTMLButtonElement>(null);
+  const label = isMobile ? formatShortMonth(month) : formatMonth(month);
 
   function choose(value: string) {
     setOpen(false);
@@ -46,16 +47,16 @@ export function MonthPicker({ month, onChange }: MonthPickerProps) {
         render={
           <Button
             variant="outline"
-            aria-label={`Mês: ${formatMonth(month)}`}
+            aria-label={`Mês: ${label}`}
             className="font-normal max-md:px-3"
           />
         }
       >
         <CalendarIcon aria-hidden className="text-muted-foreground" />
-        {isMobile ? formatShortMonth(month) : formatMonth(month)}
+        {label}
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Escolher mês" initialFocus={focused}>
-        <Months selected={month} onChoose={choose} focused={focused} />
+        <Months key={month} selected={month} onChoose={choose} focused={focused} />
       </PopoverContent>
     </Popover>
   );
