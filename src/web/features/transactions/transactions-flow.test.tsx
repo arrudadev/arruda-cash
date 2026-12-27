@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,6 +137,7 @@ describe("transactions list", () => {
     expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("15 de janeiro, quinta");
     expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploCartão 0000−R$ 341,17");
     expect(monthButton()).toHaveTextContent("jan 2026");
+    expect(monthButton()).toHaveAccessibleName("Mês: jan 2026");
   });
 
   describe("month picker", () => {
@@ -194,6 +195,19 @@ describe("transactions list", () => {
 
       await waitFor(() => expect(address()).toBe("?month=2025-10"));
       await waitFor(() => expect(monthButton()).toHaveFocus());
+    });
+
+    it("follows the month when the person goes back with it open", async () => {
+      const user = await open("?month=2025-12");
+      await user.click((await openMonths(user)).getByRole("button", { name: "Mês atual" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      const months = await openMonths(user);
+
+      await act(() => router.navigate(-1));
+
+      expect(months.getByRole("button", { pressed: true })).toHaveAccessibleName(
+        "dezembro de 2025",
+      );
     });
 
     it("closes without changing anything, and forgets the year it was showing", async () => {
