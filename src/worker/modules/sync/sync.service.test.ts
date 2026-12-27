@@ -96,7 +96,6 @@ function daysAgo(days: number) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** The first message waiting, or the first one of an account of Pluggy. */
 async function take(pluggyAccountId?: string): Promise<SyncMessage> {
   const accountId = pluggyAccountId && (await accountIdOf(pluggyAccountId));
   const index = queue.waiting.findIndex(

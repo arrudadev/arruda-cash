@@ -19,7 +19,6 @@ export function fakeSyncQueue() {
   };
 }
 
-/** Delivers a message once, and tells whether the consumer asked for it again. */
 export async function deliverOnce(
   consume: SyncConsumer["consume"],
   body: unknown,
@@ -36,7 +35,6 @@ export async function deliverOnce(
   return explicitAcks.length ? "done" : "retry";
 }
 
-/** Delivers a message as many times as the queue would. Returns how many. */
 export async function deliver(consume: SyncConsumer["consume"], body: unknown) {
   for (let attempts = 1; attempts <= maxRetries + 1; attempts++) {
     if ((await deliverOnce(consume, body, attempts)) === "done") {
