@@ -60,6 +60,11 @@ const row = (description: string) => {
   }
   return item;
 };
+const monthButton = () => main().getByRole("button", { name: /^Mês: / });
+async function openMonths(user: UserEvent) {
+  await user.click(monthButton());
+  return within(await screen.findByRole("dialog", { name: "Escolher mês" }));
+}
 async function choose(user: UserEvent, field: string, option: string) {
   await user.click(screen.getByRole("combobox", { name: field }));
   await user.click(await screen.findByRole("option", { name: option }));
@@ -93,7 +98,7 @@ describe("transactions list", () => {
 
     expect(searches()).toEqual([{ view: "all", month: "2026-01", page: 1 }]);
     expect(main().getByText("Sincronizado hoje às 12h00")).toBeInTheDocument();
-    expect(main().getByRole("combobox", { name: "Mês" })).toHaveTextContent("janeiro de 2026");
+    expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
   it("groups by day and shows the account, the amount and what each one is", async () => {
@@ -131,26 +136,103 @@ describe("transactions list", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("15 de janeiro, quinta");
     expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploCartão 0000−R$ 341,17");
-    expect(main().getByRole("combobox", { name: "Mês" })).toHaveTextContent("jan 2026");
+    expect(monthButton()).toHaveTextContent("jan 2026");
   });
 
-  it("changes the month in the address", async () => {
-    api.transactions = [transaction({ date: "2025-12-10" })];
-    const user = await open();
-    expect(main().getByText("Nenhum lançamento em janeiro de 2026")).toBeInTheDocument();
+  describe("month picker", () => {
+    it("opens on the selected month and applies another one, in the address", async () => {
+      api.transactions = [transaction({ date: "2025-12-10" })];
+      const user = await open();
+      expect(main().getByText("Nenhum lançamento em janeiro de 2026")).toBeInTheDocument();
 
-    await choose(user, "Mês", "dezembro de 2025");
+      const months = await openMonths(user);
+      const selected = months.getByRole("button", { name: "janeiro de 2026" });
+      expect(selected).toHaveAttribute("aria-pressed", "true");
+      expect(selected).toHaveAttribute("aria-current", "date");
+      await waitFor(() => expect(selected).toHaveFocus());
+      await user.click(months.getByRole("button", { name: "Ano anterior" }));
+      await user.click(months.getByRole("button", { name: "dezembro de 2025" }));
 
-    expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
-    expect(address()).toBe("?month=2025-12");
-    expect(searches().at(-1)).toEqual({ view: "all", month: "2025-12", page: 1 });
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(monthButton()).toHaveAccessibleName("Mês: dezembro de 2025");
+      expect(monthButton()).toHaveFocus();
+      expect(address()).toBe("?month=2025-12");
+      expect(searches().at(-1)).toEqual({ view: "all", month: "2025-12", page: 1 });
+    });
+
+    it("tells the current month from the selected one and goes back to it", async () => {
+      const user = await open("?month=2026-03");
+      const months = await openMonths(user);
+      const current = months.getByRole("button", { name: "janeiro de 2026" });
+      expect(current).toHaveAttribute("aria-current", "date");
+      expect(current).toHaveAttribute("aria-pressed", "false");
+      expect(months.getByRole("button", { pressed: true })).toHaveAccessibleName("março de 2026");
+
+      await user.click(months.getByRole("button", { name: "Mês atual" }));
+
+      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+      expect(address()).toBe("");
+    });
+
+    it("moves with the keyboard, also to another year", async () => {
+      const user = await open();
+      monthButton().focus();
+      await user.keyboard("{Enter}");
+      const months = within(await screen.findByRole("dialog", { name: "Escolher mês" }));
+      const focused = (name: string) =>
+        waitFor(() => expect(months.getByRole("button", { name })).toHaveFocus());
+      await focused("janeiro de 2026");
+
+      await user.keyboard("{ArrowDown}{ArrowRight}");
+      await focused("maio de 2026");
+      await user.keyboard("{PageDown}{ArrowUp}{ArrowUp}");
+      await focused("novembro de 2026");
+      await user.keyboard("{PageUp}{ArrowLeft}");
+      await focused("outubro de 2025");
+      await user.keyboard("{Enter}");
+
+      await waitFor(() => expect(address()).toBe("?month=2025-10"));
+      await waitFor(() => expect(monthButton()).toHaveFocus());
+    });
+
+    it("closes without changing anything, and forgets the year it was showing", async () => {
+      vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      api.transactions = transactions(30);
+      const user = await open("?page=2");
+      const months = await openMonths(user);
+      await user.click(months.getByRole("button", { name: "Próximo ano" }));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      const again = await openMonths(user);
+      await user.click(again.getByRole("button", { name: "janeiro de 2026" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(address()).toBe("?page=2");
+    });
+
+    it.each([
+      ["2000-05", "Ano anterior", "Próximo ano"],
+      ["2099-05", "Próximo ano", "Ano anterior"],
+    ])("stops at the ends of what the address accepts: %s", async (month, end, other) => {
+      const user = await open(`?month=${month}`);
+
+      const months = await openMonths(user);
+
+      expect(months.getByRole("button", { name: end })).toHaveAttribute("aria-disabled", "true");
+      expect(months.getByRole("button", { name: other })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    });
   });
 
   it("does not say that a month is empty before it loads", async () => {
     const user = await open("?month=2025-11");
     api.respond("POST /api/transactions/search", () => new Promise<Response>(() => {}));
 
-    await choose(user, "Mês", "janeiro de 2026");
+    await user.click((await openMonths(user)).getByRole("button", { name: "Mês atual" }));
 
     expect(main().getByRole("status", { name: "Carregando" })).toBeInTheDocument();
     expect(screen.queryByText(/^Nenhum lançamento/)).not.toBeInTheDocument();
@@ -322,6 +404,7 @@ describe("transactions list", () => {
       expect(await screen.findByText("Nenhum lançamento ainda")).toBeInTheDocument();
       expect(main().getByText("Escolha as contas para importar até 12 meses.")).toBeInTheDocument();
       expect(main().queryByRole("combobox")).not.toBeInTheDocument();
+      expect(main().queryByRole("button", { name: /^Mês/ })).not.toBeInTheDocument();
       // It would confirm a choice that was not made.
       expect(main().queryByRole("button", { name: "Sincronizar" })).not.toBeInTheDocument();
       await user.click(main().getByRole("link", { name: "Escolher contas" }));
@@ -349,7 +432,7 @@ describe("transactions list", () => {
       expect(await screen.findByText("Sincronizando")).toBeInTheDocument();
       expect(main().getByRole("button", { name: "Sincronizar" })).toBeDisabled();
       expect(main().getByText("Mercado Exemplo")).toBeInTheDocument();
-      expect(main().getByRole("combobox", { name: "Mês" })).toBeEnabled();
+      expect(monthButton()).toBeEnabled();
     });
 
     it("does not offer it to who cannot synchronize", async () => {
@@ -413,7 +496,7 @@ describe("transactions to review", () => {
       "aria-selected",
       "true",
     );
-    expect(main().queryByRole("combobox", { name: "Mês" })).not.toBeInTheDocument();
+    expect(main().queryByRole("button", { name: /^Mês/ })).not.toBeInTheDocument();
     expect(main().queryByText("2 lançamentos para revisar")).not.toBeInTheDocument();
     expect(address()).toBe("?month=2026-01&view=review");
 

@@ -5,7 +5,7 @@ const format = (options: Intl.DateTimeFormatOptions) => {
 const dayAndMonth = format({ day: "numeric", month: "long" });
 const weekday = format({ weekday: "long" });
 const monthName = format({ month: "long" });
-const shortMonthName = format({ month: "short" });
+const monthAbbreviation = format({ month: "short" });
 
 /** From "2026-01-15", in the time zone of the browser. `new Date` would read it as UTC, a day earlier in Brazil. */
 function parseDay(day: string) {
@@ -36,25 +36,23 @@ export function formatMonth(month: string) {
   return `${monthName(date)} de ${date.getFullYear()}`;
 }
 
-export function formatShortMonth(month: string) {
-  const date = parseDay(month);
-  return `${shortMonthName(date).replace(".", "")} ${date.getFullYear()}`;
+export function shortMonthName(month: string) {
+  return monthAbbreviation(parseDay(month)).replace(".", "");
 }
 
-/**
- * The newest first, from a year after to a year before the current and the selected months. Installments are
- * already there in the months to come, and choosing the last one brings more, so every month can be reached.
- */
-export function monthOptions(selected: string, now = new Date()) {
-  const current = currentMonth(now);
-  const date = parseDay(selected > current ? selected : current);
-  const last = parseDay(selected < current ? selected : current);
-  date.setMonth(date.getMonth() + 12);
-  last.setMonth(last.getMonth() - 12);
+export function formatShortMonth(month: string) {
+  return `${shortMonthName(month)} ${month.slice(0, 4)}`;
+}
 
-  const options: string[] = [];
-  for (; date >= last; date.setMonth(date.getMonth() - 1)) {
-    options.push(toMonth(date));
-  }
-  return options;
+/** Stays where it is instead of leaving the years that `isMonth` accepts. */
+export function addMonths(month: string, count: number) {
+  const date = parseDay(month);
+  date.setMonth(date.getMonth() + count);
+  const moved = toMonth(date);
+  return isMonth(moved) ? moved : month;
+}
+
+export function monthsOfYear(month: string) {
+  const year = parseDay(month).getFullYear();
+  return Array.from({ length: 12 }, (_, index) => toMonth(new Date(year, index)));
 }
