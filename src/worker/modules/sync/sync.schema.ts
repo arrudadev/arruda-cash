@@ -13,7 +13,7 @@ export const syncRun = sqliteTable("sync_run", {
   runId: text("run_id").notNull(),
   stage: text("stage", { enum: ["banks", "accounts", "failed"] }).notNull(),
   startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
-  /** When the last step ended. A run that stopped is known by it. */
+  /** When a step last started or ended. A run that stopped is known by it. */
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   /** When a run last got to the end, which may have been one before this. */
   completedAt: integer("completed_at", { mode: "timestamp_ms" }),

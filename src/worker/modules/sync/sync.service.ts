@@ -65,7 +65,6 @@ export class SyncService {
 
     await banks.confirmChoice(userId);
     const runId = crypto.randomUUID();
-    // Of two requests at the same time, only one replaces the current run.
     if (await repository.startRun(userId, { runId, startedAt: new Date() }, current?.runId)) {
       try {
         await queue.send({ type: "banks", runId, userId });
