@@ -180,11 +180,15 @@ export class PluggyClient {
 
       listTransactions: async (accountId, { dateFrom, after }) => {
         const query = new URLSearchParams({ accountId, dateFrom, ...(after && { after }) });
+        // The same cursor again would be the same page again, without an end.
+        const pageSchema = transactionsSchema.refine(({ next }) => !next || next !== after, {
+          path: ["next"],
+        });
         const { results, next } = await this.request(
           retries,
           "GET /v2/transactions",
           `/v2/transactions?${query}`,
-          transactionsSchema,
+          pageSchema,
           authenticated,
         );
         return {
