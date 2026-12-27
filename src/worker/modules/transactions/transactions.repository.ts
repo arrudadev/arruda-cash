@@ -52,6 +52,7 @@ export interface Replacement {
   duplicateId: string;
   pluggyTransactionId: string;
   occurredAt: number;
+  lastSeenAt: number;
 }
 
 export class TransactionsRepository {
@@ -94,6 +95,7 @@ export class TransactionsRepository {
         installment_number = excluded.installment_number,
         installment_total = excluded.installment_total,
         last_seen_run_id = excluded.last_seen_run_id,
+        last_seen_at = excluded.last_seen_at,
         missing_since = NULL,
         kept_at = NULL,
         updated_at = excluded.updated_at
@@ -166,38 +168,50 @@ export class TransactionsRepository {
     return result?.total ?? 0;
   }
 
-  // Of equal transactions, one that was already missing is the least likely to have only changed its ID.
+  // Two equal transactions that ever came together are both real. So one only replaces another when it was
+  // first saved in a later run than the last one that found the other, even if that run did not finish. Of those
+  // not found, the one found last goes first, because it is the most likely to have only changed its ID.
   listReplacements(userId: string, accountId: string, { runId, from }: ReadPeriod) {
     return this.database.all<Replacement>(sql`
-      WITH unseen AS (
-        SELECT *, row_number() OVER (
-          PARTITION BY date, amount_cents, description, installment_number, installment_total
-          ORDER BY coalesce(missing_since, kept_at) IS NOT NULL, occurred_at, id
-        ) AS position
-        FROM bank_transaction
-        WHERE user_id = ${userId} AND account_id = ${accountId}
-          AND last_seen_run_id <> ${runId} AND occurred_at >= ${startOf(from)}
-      ),
-      added AS (
-        SELECT *, row_number() OVER (
-          PARTITION BY date, amount_cents, description, installment_number, installment_total
-          ORDER BY occurred_at, id
-        ) AS position
-        FROM bank_transaction
-        WHERE user_id = ${userId} AND account_id = ${accountId} AND first_seen_run_id = ${runId}
+      WITH candidate AS (
+        SELECT
+          unseen.id AS id,
+          seen.id AS duplicate_id,
+          seen.pluggy_transaction_id,
+          seen.occurred_at,
+          seen.last_seen_at,
+          dense_rank() OVER (
+            PARTITION BY seen.date, seen.amount_cents, seen.description, seen.installment_number,
+              seen.installment_total
+            ORDER BY unseen.last_seen_at DESC, unseen.id
+          ) AS unseen_position,
+          dense_rank() OVER (
+            PARTITION BY seen.date, seen.amount_cents, seen.description, seen.installment_number,
+              seen.installment_total
+            ORDER BY seen.created_at DESC, seen.id
+          ) AS seen_position
+        FROM bank_transaction AS unseen
+        JOIN bank_transaction AS seen ON seen.user_id = unseen.user_id
+          AND seen.account_id = unseen.account_id
+          AND seen.date = unseen.date
+          AND seen.amount_cents = unseen.amount_cents
+          AND seen.description = unseen.description
+          AND seen.installment_number IS unseen.installment_number
+          AND seen.installment_total IS unseen.installment_total
+          AND seen.last_seen_run_id = ${runId}
+          AND seen.first_seen_run_id <> unseen.last_seen_run_id
+          AND seen.created_at >= unseen.last_seen_at
+        WHERE unseen.user_id = ${userId} AND unseen.account_id = ${accountId}
+          AND unseen.last_seen_run_id <> ${runId} AND unseen.occurred_at >= ${startOf(from)}
       )
       SELECT
-        unseen.id AS "id",
-        added.id AS "duplicateId",
-        added.pluggy_transaction_id AS "pluggyTransactionId",
-        added.occurred_at AS "occurredAt"
-      FROM unseen
-      JOIN added ON added.date = unseen.date
-        AND added.amount_cents = unseen.amount_cents
-        AND added.description = unseen.description
-        AND added.installment_number IS unseen.installment_number
-        AND added.installment_total IS unseen.installment_total
-        AND added.position = unseen.position
+        id,
+        duplicate_id AS "duplicateId",
+        pluggy_transaction_id AS "pluggyTransactionId",
+        occurred_at AS "occurredAt",
+        last_seen_at AS "lastSeenAt"
+      FROM candidate
+      WHERE unseen_position = seen_position
     `);
   }
 
@@ -230,6 +244,7 @@ export class TransactionsRepository {
           pluggyTransactionId: sql`replacement.pluggy_transaction_id`,
           occurredAt: sql`replacement.occurred_at`,
           lastSeenRunId: runId,
+          lastSeenAt: sql`replacement.last_seen_at`,
           missingSince: null,
           keptAt: null,
         })
@@ -238,7 +253,8 @@ export class TransactionsRepository {
           SELECT DISTINCT
             value ->> 'id' AS id,
             value ->> 'pluggyTransactionId' AS pluggy_transaction_id,
-            value ->> 'occurredAt' AS occurred_at
+            value ->> 'occurredAt' AS occurred_at,
+            value ->> 'lastSeenAt' AS last_seen_at
           FROM json_each(${replaced})
         ) AS replacement`)
         .where(and(inAccount, sql`${bankTransaction.id} = replacement.id`)),

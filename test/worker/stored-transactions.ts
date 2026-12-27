@@ -14,6 +14,7 @@ export interface StoredTransaction {
   installment_total: number | null;
   first_seen_run_id: string;
   last_seen_run_id: string;
+  last_seen_at: number;
   missing_since: number | null;
   kept_at: number | null;
   created_at: number;
