@@ -1,0 +1,488 @@
+import { env } from "cloudflare:workers";
+import { createDatabase } from "@worker/platform/database/database";
+import { describe, expect, it } from "vitest";
+import { createAccount } from "../../../../test/worker/create-account";
+import { createUser } from "../../../../test/worker/create-user";
+import { storedTransactions } from "../../../../test/worker/stored-transactions";
+import { toSearchText } from "./search-text";
+import {
+  type TransactionData,
+  type TransactionQuery,
+  TransactionsRepository,
+} from "./transactions.repository";
+
+const repository = new TransactionsRepository(createDatabase(env.DB));
+
+function received(changes: Partial<TransactionData> = {}): TransactionData {
+  const date = changes.date ?? "2026-03-10";
+  const description = changes.description ?? "Loja Fictícia";
+  return {
+    pluggyTransactionId: crypto.randomUUID(),
+    date,
+    occurredAt: new Date(`${date}T03:00:00Z`),
+    amountCents: -1000,
+    description,
+    searchText: toSearchText(description),
+    installmentNumber: null,
+    installmentTotal: null,
+    ...changes,
+  };
+}
+
+function query(changes: Partial<TransactionQuery> = {}): TransactionQuery {
+  return { view: "all", month: "2026-03", limit: 25, offset: 0, ...changes };
+}
+
+/** Two users with an account each. */
+async function scenario() {
+  const [owner, other] = [await createUser(), await createUser()];
+  const [account, otherAccount] = [await createAccount(owner), await createAccount(other)];
+  return { owner, other, account, otherAccount };
+}
+
+async function onlyStored(userId: string) {
+  const [stored, ...others] = await storedTransactions(userId);
+  if (!stored || others.length) {
+    throw new Error("Expected one transaction");
+  }
+  return stored;
+}
+
+function change(id: string, column: "missing_since" | "kept_at", value: number) {
+  return env.DB.prepare(`UPDATE bank_transaction SET ${column} = ? WHERE id = ?`)
+    .bind(value, id)
+    .run();
+}
+
+/** A user with one transaction in review, and a second user. */
+async function reviewScenario() {
+  const people = await scenario();
+  await repository.savePage(people.owner, people.account.id, "run-1", [received()]);
+  const { id } = await onlyStored(people.owner);
+  await change(id, "missing_since", 1000);
+  return { ...people, id };
+}
+
+const descriptionsOf = ({ items }: { items: { description: string }[] }) =>
+  items.map(({ description }) => description);
+
+describe("savePage", () => {
+  it("saves every field", async () => {
+    const { owner, account } = await scenario();
+    const installment = received({ installmentNumber: 2, installmentTotal: 10 });
+    const refund = received({ amountCents: 550, description: `Aspas " ' e \\ emoji 🙂` });
+
+    await repository.savePage(owner, account.id, "run-1", [installment, refund]);
+
+    const common = {
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      user_id: owner,
+      account_id: account.id,
+      date: "2026-03-10",
+      occurred_at: Date.parse("2026-03-10T03:00:00Z"),
+      first_seen_run_id: "run-1",
+      last_seen_run_id: "run-1",
+      missing_since: null,
+      kept_at: null,
+      created_at: expect.any(Number),
+      updated_at: expect.any(Number),
+    };
+    await expect(storedTransactions(owner)).resolves.toEqual([
+      {
+        ...common,
+        pluggy_transaction_id: installment.pluggyTransactionId,
+        amount_cents: -1000,
+        description: "Loja Fictícia",
+        search_text: "loja ficticia",
+        installment_number: 2,
+        installment_total: 10,
+      },
+      {
+        ...common,
+        pluggy_transaction_id: refund.pluggyTransactionId,
+        amount_cents: 550,
+        description: refund.description,
+        search_text: refund.searchText,
+        installment_number: null,
+        installment_total: null,
+      },
+    ]);
+  });
+
+  it("saves a full page at once", async () => {
+    const { owner, account } = await scenario();
+
+    await repository.savePage(
+      owner,
+      account.id,
+      "run-1",
+      Array.from({ length: 500 }, () => received()),
+    );
+
+    await expect(storedTransactions(owner)).resolves.toHaveLength(500);
+  });
+
+  it("accepts a page with nothing to save", async () => {
+    const { owner, account } = await scenario();
+
+    await repository.savePage(owner, account.id, "run-1", []);
+
+    await expect(storedTransactions(owner)).resolves.toEqual([]);
+  });
+
+  it("updates a transaction that it already has, and clears its marks", async () => {
+    const { owner, account } = await scenario();
+    const first = received();
+    await repository.savePage(owner, account.id, "run-1", [first]);
+    const before = await onlyStored(owner);
+    await change(before.id, "missing_since", 1000);
+    await change(before.id, "kept_at", 1000);
+
+    await repository.savePage(owner, account.id, "run-2", [
+      received({
+        pluggyTransactionId: first.pluggyTransactionId,
+        date: "2026-03-12",
+        amountCents: -2000,
+        description: "Loja Renomeada",
+        installmentNumber: 1,
+        installmentTotal: 2,
+      }),
+    ]);
+
+    await expect(onlyStored(owner)).resolves.toEqual({
+      ...before,
+      date: "2026-03-12",
+      occurred_at: Date.parse("2026-03-12T03:00:00Z"),
+      amount_cents: -2000,
+      description: "Loja Renomeada",
+      search_text: "loja renomeada",
+      installment_number: 1,
+      installment_total: 2,
+      last_seen_run_id: "run-2",
+      updated_at: expect.any(Number),
+    });
+  });
+
+  it("keeps apart the same Pluggy ID of two users", async () => {
+    const { owner, other, account, otherAccount } = await scenario();
+    const transaction = received();
+    await repository.savePage(owner, account.id, "run-1", [transaction]);
+    const before = await storedTransactions(owner);
+
+    await repository.savePage(other, otherAccount.id, "run-2", [
+      { ...transaction, description: "Outra" },
+    ]);
+
+    await expect(storedTransactions(owner)).resolves.toEqual(before);
+    await expect(storedTransactions(other)).resolves.toMatchObject([{ description: "Outra" }]);
+  });
+
+  it("refuses to save in the account of another user", async () => {
+    const { owner, other, account } = await scenario();
+
+    await expect(repository.savePage(other, account.id, "run-1", [received()])).rejects.toThrow();
+
+    await expect(storedTransactions(other)).resolves.toEqual([]);
+    await expect(storedTransactions(owner)).resolves.toEqual([]);
+  });
+
+  it("loses its transactions when the account is deleted", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+
+    await env.DB.prepare("DELETE FROM bank_account WHERE id = ?").bind(account.id).run();
+
+    await expect(storedTransactions(owner)).resolves.toEqual([]);
+  });
+});
+
+describe("search", () => {
+  it("returns the month, from the newest to the oldest", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      received({ date: "2026-03-01", description: "First day" }),
+      received({ date: "2026-02-28", description: "Month before" }),
+      received({ date: "2026-03-31", description: "Last day" }),
+      received({ date: "2026-04-01", description: "Month after" }),
+      received({
+        date: "2026-03-31",
+        occurredAt: new Date("2026-03-31T18:00:00Z"),
+        description: "Later that day",
+      }),
+    ]);
+
+    const result = await repository.search(owner, query());
+
+    expect(descriptionsOf(result)).toEqual(["Later that day", "Last day", "First day"]);
+    expect(result).toMatchObject({ counts: { all: 3, review: 0 }, hasAny: true });
+  });
+
+  it("returns only the fields of the list", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      received({ installmentNumber: 1, installmentTotal: 3 }),
+    ]);
+
+    const { items } = await repository.search(owner, query());
+
+    expect(items).toEqual([
+      {
+        id: expect.any(String),
+        date: "2026-03-10",
+        description: "Loja Fictícia",
+        amountCents: -1000,
+        accountId: account.id,
+        installmentNumber: 1,
+        installmentTotal: 3,
+        missingSince: null,
+      },
+    ]);
+  });
+
+  it("goes through the pages without repeating or skipping", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(
+      owner,
+      account.id,
+      "run-1",
+      Array.from({ length: 5 }, () => received()),
+    );
+
+    const pages = await Promise.all(
+      [0, 2, 4, 6].map((offset) => repository.search(owner, query({ limit: 2, offset }))),
+    );
+
+    expect(pages.map(({ items }) => items.length)).toEqual([2, 2, 1, 0]);
+    expect(new Set(pages.flatMap(({ items }) => items.map(({ id }) => id))).size).toBe(5);
+    expect(pages.every(({ counts }) => counts.all === 5)).toBe(true);
+  });
+
+  it("returns what is in review from every month", async () => {
+    const { owner, account, id } = await reviewScenario();
+    await repository.savePage(owner, account.id, "run-1", [received(), received()]);
+
+    const result = await repository.search(owner, query({ view: "review", month: "2020-01" }));
+
+    expect(result.items).toMatchObject([{ id, missingSince: new Date(1000) }]);
+    expect(result.counts).toEqual({ all: 0, review: 1 });
+  });
+
+  it("filters the items and the counts by account", async () => {
+    const { owner, id } = await reviewScenario();
+    const second = await createAccount(owner);
+    await repository.savePage(owner, second.id, "run-1", [received({ description: "Second" })]);
+
+    const result = await repository.search(owner, query({ accountId: second.id }));
+
+    expect(descriptionsOf(result)).toEqual(["Second"]);
+    expect(result.counts).toEqual({ all: 1, review: 0 });
+    const everything = await repository.search(owner, query());
+    expect(everything.counts).toEqual({ all: 2, review: 1 });
+    expect(everything.items.map((item) => item.id)).toContain(id);
+  });
+
+  it.each([
+    ["ficticia", ["Loja Fictícia"]],
+    ["100%", ["Desconto 100%"]],
+    ["a_b", ["Código a_b"]],
+    ["%", ["Desconto 100%"]],
+    ["_", ["Código a_b"]],
+    ["o", ["Código a_b", "Desconto 100%", "Loja Fictícia"]],
+    ["nada", []],
+  ])("finds %j as text", async (searchText, descriptions) => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      received(),
+      received({ description: "Desconto 100%" }),
+      received({ description: "Código a_b" }),
+    ]);
+
+    const result = await repository.search(owner, query({ searchText }));
+
+    expect(descriptionsOf(result).sort()).toEqual(descriptions);
+    expect(result.counts.all).toBe(descriptions.length);
+    expect(result.hasAny).toBe(true);
+  });
+
+  it("does not return, count or tell about the transactions of another user", async () => {
+    const { other, account } = await reviewScenario();
+    const nothing = { items: [], counts: { all: 0, review: 0 }, hasAny: false };
+
+    await expect(repository.search(other, query())).resolves.toEqual(nothing);
+    await expect(repository.search(other, query({ view: "review" }))).resolves.toEqual(nothing);
+    await expect(repository.search(other, query({ accountId: account.id }))).resolves.toEqual(
+      nothing,
+    );
+  });
+});
+
+describe("keep", () => {
+  it("takes the transaction out of review and remembers the choice", async () => {
+    const { owner, id } = await reviewScenario();
+
+    await expect(repository.keep(owner, id)).resolves.toBe(true);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({
+      missing_since: null,
+      kept_at: expect.any(Number),
+    });
+  });
+
+  it("does not change what is not in review", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+    const before = await onlyStored(owner);
+
+    await expect(repository.keep(owner, before.id)).resolves.toBe(false);
+
+    await expect(onlyStored(owner)).resolves.toEqual(before);
+  });
+
+  it("does not change the transaction of another user", async () => {
+    const { owner, other, id } = await reviewScenario();
+    const before = await onlyStored(owner);
+
+    await expect(repository.keep(other, id)).resolves.toBe(false);
+
+    await expect(onlyStored(owner)).resolves.toEqual(before);
+  });
+});
+
+describe("remove", () => {
+  it("deletes only that transaction", async () => {
+    const { owner, account, id } = await reviewScenario();
+    await repository.savePage(owner, account.id, "run-1", [received({ description: "Fica" })]);
+
+    await expect(repository.remove(owner, id)).resolves.toBe(true);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({ description: "Fica" });
+  });
+
+  it("does not delete what is not in review", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+    const { id } = await onlyStored(owner);
+
+    await expect(repository.remove(owner, id)).resolves.toBe(false);
+
+    await expect(storedTransactions(owner)).resolves.toHaveLength(1);
+  });
+
+  it("does not delete the transaction of another user", async () => {
+    const { owner, other, id } = await reviewScenario();
+
+    await expect(repository.remove(other, id)).resolves.toBe(false);
+
+    await expect(storedTransactions(owner)).resolves.toHaveLength(1);
+  });
+});
+
+describe("countFirstSeen", () => {
+  it("counts what a run added, and not what it saw again", async () => {
+    const { owner, account } = await scenario();
+    const known = received();
+    await repository.savePage(owner, account.id, "run-1", [known]);
+    await repository.savePage(owner, account.id, "run-2", [known, received(), received()]);
+
+    await expect(repository.countFirstSeen(owner, "run-1")).resolves.toBe(1);
+    await expect(repository.countFirstSeen(owner, "run-2")).resolves.toBe(2);
+    await expect(repository.countFirstSeen(owner, "run-3")).resolves.toBe(0);
+  });
+
+  it("does not count the transactions of another user", async () => {
+    const { owner, other, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+
+    await expect(repository.countFirstSeen(other, "run-1")).resolves.toBe(0);
+  });
+});
+
+describe("listReplacements and closeRun", () => {
+  const period = { runId: "run-2", from: "2026-03-01" };
+
+  /** The transaction of the first run came back in the second one with another ID. */
+  async function replacedScenario() {
+    const people = await scenario();
+    const old = received();
+    const renewed = received();
+    await repository.savePage(people.owner, people.account.id, "run-1", [old]);
+    await repository.savePage(people.owner, people.account.id, "run-2", [renewed]);
+    const [kept, duplicate] = await storedTransactions(people.owner);
+    if (!kept || !duplicate) {
+      throw new Error("Expected two transactions");
+    }
+    return { ...people, kept, duplicate, renewed };
+  }
+
+  it("pairs an equal transaction and keeps the record that already existed", async () => {
+    const { owner, account, kept, duplicate, renewed } = await replacedScenario();
+
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    await repository.closeRun(owner, account.id, period, replacements);
+
+    expect(replacements).toEqual([
+      {
+        id: kept.id,
+        duplicateId: duplicate.id,
+        pluggyTransactionId: renewed.pluggyTransactionId,
+        occurredAt: renewed.occurredAt.getTime(),
+      },
+    ]);
+    await expect(onlyStored(owner)).resolves.toEqual({
+      ...kept,
+      pluggy_transaction_id: renewed.pluggyTransactionId,
+      last_seen_run_id: "run-2",
+      updated_at: expect.any(Number),
+    });
+  });
+
+  it.each<[string, Partial<TransactionData>]>([
+    ["date", { date: "2026-03-11" }],
+    ["amount", { amountCents: -1001 }],
+    ["description", { description: "Outra loja" }],
+    ["installment", { installmentNumber: 1, installmentTotal: 2 }],
+  ])("does not pair transactions with another %s", async (_, difference) => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+    await repository.savePage(owner, account.id, "run-2", [received(difference)]);
+
+    await expect(repository.listReplacements(owner, account.id, period)).resolves.toEqual([]);
+  });
+
+  it("does not pair transactions of two accounts of the user", async () => {
+    const { owner, account } = await scenario();
+    const second = await createAccount(owner);
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+    await repository.savePage(owner, second.id, "run-2", [received()]);
+
+    await expect(repository.listReplacements(owner, second.id, period)).resolves.toEqual([]);
+  });
+
+  it("prefers the pair that was not missing yet", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-0", [received(), received()]);
+    const [missing, current] = await storedTransactions(owner);
+    await change(missing?.id ?? "", "missing_since", 1000);
+    await repository.savePage(owner, account.id, "run-2", [received()]);
+
+    await expect(repository.listReplacements(owner, account.id, period)).resolves.toMatchObject([
+      { id: current?.id },
+    ]);
+  });
+
+  it("does not find or change anything of another user", async () => {
+    const { owner, other, account, otherAccount } = await replacedScenario();
+    await repository.savePage(other, otherAccount.id, "run-2", [received()]);
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    const before = await storedTransactions(owner);
+
+    await expect(repository.listReplacements(other, account.id, period)).resolves.toEqual([]);
+    await expect(repository.listReplacements(other, otherAccount.id, period)).resolves.toEqual([]);
+    for (const accountId of [account.id, otherAccount.id]) {
+      await repository.closeRun(other, accountId, period, replacements);
+    }
+
+    await expect(storedTransactions(owner)).resolves.toEqual(before);
+    await expect(storedTransactions(other)).resolves.toHaveLength(1);
+  });
+});
