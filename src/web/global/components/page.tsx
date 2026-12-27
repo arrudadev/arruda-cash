@@ -15,7 +15,7 @@ interface PageProps {
 export function Page({ title, backTo, actions, children }: PageProps) {
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 md:gap-6 md:p-8">
-      <header className="flex min-h-11 items-center gap-1 md:min-h-9">
+      <header className="flex min-h-11 flex-wrap items-center gap-x-1 gap-y-3 md:min-h-9">
         {backTo && (
           <Link
             to={backTo}
