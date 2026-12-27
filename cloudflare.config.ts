@@ -1,6 +1,8 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 export const databaseId = "d558ed67-4fc9-42f9-a2e1-2c22199cb6de";
+
+const syncQueue = "arruda-cash-sync";
 
 // A declared secret that is missing blocks the deploy, and the Pluggy credentials are optional. Declaring
 // them in development is what makes `pnpm dev` read them from `.dev.vars`.
@@ -24,7 +26,12 @@ export default defineConfig(({ mode }) => ({
       BETTER_AUTH_SECRET: bindings.secret(),
       BETTER_AUTH_URL: bindings.secret(),
       DB: bindings.d1({ name: "arruda-cash", id: databaseId }),
+      SYNC_QUEUE: bindings.queue({ name: syncQueue }),
       ...(mode === "development" && pluggySecrets),
     },
+    triggers: [
+      // The consumer has the same `maxRetries`. `pnpm dev` does not start if this file imports it from there.
+      triggers.queue({ name: syncQueue, maxBatchSize: 1, maxBatchTimeout: 0, maxRetries: 2 }),
+    ],
   },
 }));
