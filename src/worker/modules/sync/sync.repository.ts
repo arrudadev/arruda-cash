@@ -1,5 +1,5 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { accountSync, syncRun } from "./sync.schema";
 
 type RunRow = typeof syncRun.$inferSelect;
@@ -74,11 +74,12 @@ export class SyncRepository {
     return started.length > 0;
   }
 
+  /** It does nothing after the stage of the banks, when only an account can fail. */
   async failRun(userId: string, runId: string) {
     await this.database
       .update(syncRun)
       .set({ stage: "failed", updatedAt: new Date() })
-      .where(isRun(userId, runId));
+      .where(and(isRun(userId, runId), eq(syncRun.stage, "banks")));
   }
 
   /** Records that the run goes on. */
@@ -94,18 +95,17 @@ export class SyncRepository {
       .where(eq(accountSync.userId, userId));
   }
 
-  /** Ends the stage of the banks. It does nothing if that stage is already over. */
+  /** It does nothing after the stage of the banks, nor to an account that the run already has. */
   async saveAccounts(userId: string, runId: string, accounts: AccountToRead[]) {
     // One parameter for all of them, because D1 accepts 100 parameters in each statement.
     const rows = JSON.stringify(
       accounts.map((account) => ({ ...account, lastReadAt: account.lastReadAt?.getTime() })),
     );
 
-    await this.database.batch([
-      this.database
-        .insert(accountSync)
-        // In the order of the columns of the table.
-        .select(sql`
+    await this.database
+      .insert(accountSync)
+      // In the order of the columns of the table.
+      .select(sql`
           SELECT
             value ->> 'accountId', ${userId}, ${runId}, 'pending', value ->> 'pluggyAccountId',
             value ->> 'type', value ->> 'readFrom', value ->> 'lastReadAt'
@@ -115,22 +115,25 @@ export class SyncRepository {
             WHERE user_id = ${userId} AND run_id = ${runId} AND stage = 'banks'
           )
         `)
-        .onConflictDoUpdate({
-          target: [accountSync.accountId, accountSync.userId],
-          set: {
-            runId: sql`excluded.run_id`,
-            status: sql`excluded.status`,
-            pluggyAccountId: sql`excluded.pluggy_account_id`,
-            type: sql`excluded.type`,
-            readFrom: sql`excluded.read_from`,
-            lastReadAt: sql`excluded.last_read_at`,
-          },
-        }),
-      this.database
-        .update(syncRun)
-        .set({ stage: "accounts", ...this.progress(userId, runId) })
-        .where(and(isRun(userId, runId), eq(syncRun.stage, "banks"))),
-    ]);
+      .onConflictDoUpdate({
+        target: [accountSync.accountId, accountSync.userId],
+        set: {
+          runId: sql`excluded.run_id`,
+          status: sql`excluded.status`,
+          pluggyAccountId: sql`excluded.pluggy_account_id`,
+          type: sql`excluded.type`,
+          readFrom: sql`excluded.read_from`,
+          lastReadAt: sql`excluded.last_read_at`,
+        },
+        setWhere: ne(accountSync.runId, runId),
+      });
+  }
+
+  async endBanks(userId: string, runId: string) {
+    await this.database
+      .update(syncRun)
+      .set({ stage: "accounts", ...this.progress(userId, runId) })
+      .where(and(isRun(userId, runId), eq(syncRun.stage, "banks")));
   }
 
   /** It does nothing if the account is not pending. */

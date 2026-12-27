@@ -42,6 +42,8 @@ async function bothReading() {
   await start(other, "run-1");
   await repository.saveAccounts(owner, "run-1", [toRead(account)]);
   await repository.saveAccounts(other, "run-1", [toRead(otherAccount)]);
+  await repository.endBanks(owner, "run-1");
+  await repository.endBanks(other, "run-1");
   return repository.findRun(other);
 }
 
@@ -74,7 +76,7 @@ describe("startRun", () => {
 
   it("keeps when a run last got to the end", async () => {
     await start(owner, "run-1");
-    await repository.saveAccounts(owner, "run-1", []);
+    await repository.endBanks(owner, "run-1");
     const { completedAt } = (await repository.findRun(owner)) ?? {};
     expect(completedAt).toBeInstanceOf(Date);
 
@@ -97,7 +99,7 @@ describe("startRun", () => {
 });
 
 describe("saveAccounts", () => {
-  it("saves what to read of each account and ends the stage of the banks", async () => {
+  it("saves what to read of each account", async () => {
     const second = await createAccount(owner, "credit_card");
     await start(owner, "run-1");
 
@@ -107,7 +109,7 @@ describe("saveAccounts", () => {
     ]);
 
     const run = await repository.findRun(owner);
-    expect(run).toMatchObject({ stage: "accounts", completedAt: null });
+    expect(run).toMatchObject({ stage: "banks", completedAt: null });
     expect(run?.accounts).toHaveLength(2);
     expect(run?.accounts).toContainEqual({
       accountId: second.id,
@@ -120,18 +122,6 @@ describe("saveAccounts", () => {
       accountId: second.id,
       pluggyAccountId: second.pluggyAccountId,
       lastReadAt,
-    });
-  });
-
-  it("completes a run with no accounts", async () => {
-    await start(owner, "run-1");
-
-    await repository.saveAccounts(owner, "run-1", []);
-
-    await expect(repository.findRun(owner)).resolves.toMatchObject({
-      stage: "accounts",
-      completedAt: expect.any(Date),
-      accounts: [],
     });
   });
 
@@ -151,11 +141,23 @@ describe("saveAccounts", () => {
   it("changes nothing after the stage of the banks or in an older run", async () => {
     await start(owner, "run-1");
     await repository.saveAccounts(owner, "run-1", [toRead(account)]);
-    await repository.settleAccount(owner, "run-1", account.id, { status: "failed" });
+    await repository.endBanks(owner, "run-1");
+    const before = await repository.findRun(owner);
+    const second = await createAccount(owner);
+
+    await repository.saveAccounts(owner, "run-1", [toRead(second)]);
+    await repository.saveAccounts(owner, "run-0", [toRead(second)]);
+
+    await expect(repository.findRun(owner)).resolves.toEqual(before);
+  });
+
+  it("does not start again an account that the run already has", async () => {
+    await start(owner, "run-1");
+    await repository.saveAccounts(owner, "run-1", [toRead(account)]);
+    await repository.settleAccount(owner, "run-1", account.id, { status: "done", lastReadAt });
     const before = await repository.findRun(owner);
 
-    await repository.saveAccounts(owner, "run-1", [toRead(account)]);
-    await repository.saveAccounts(owner, "run-0", [toRead(account)]);
+    await repository.saveAccounts(owner, "run-1", [toRead(account, { readFrom: "2026-01-01" })]);
 
     await expect(repository.findRun(owner)).resolves.toEqual(before);
   });
@@ -170,6 +172,44 @@ describe("saveAccounts", () => {
 
     await expect(repository.findRun(other)).resolves.toEqual(before);
     await expect(repository.listLastReads(other)).resolves.toEqual([]);
+  });
+});
+
+describe("endBanks", () => {
+  it("completes a run with no accounts", async () => {
+    await start(owner, "run-1");
+
+    await repository.endBanks(owner, "run-1");
+
+    await expect(repository.findRun(owner)).resolves.toMatchObject({
+      stage: "accounts",
+      completedAt: expect.any(Date),
+      accounts: [],
+    });
+  });
+
+  it("does not complete a run with an account to read", async () => {
+    await start(owner, "run-1");
+    await repository.saveAccounts(owner, "run-1", [toRead(account)]);
+
+    await repository.endBanks(owner, "run-1");
+
+    await expect(repository.findRun(owner)).resolves.toMatchObject({
+      stage: "accounts",
+      completedAt: null,
+    });
+  });
+
+  it("changes neither the current run because of an older one nor the run of another user", async () => {
+    await start(owner, "run-1");
+    await start(other, "run-1");
+    const before = await repository.findRun(other);
+
+    await repository.endBanks(owner, "run-0");
+    await expect(repository.findRun(owner)).resolves.toMatchObject({ stage: "banks" });
+    await repository.endBanks(owner, "run-1");
+
+    await expect(repository.findRun(other)).resolves.toEqual(before);
   });
 });
 
@@ -205,7 +245,9 @@ describe("touchRun", () => {
 
 describe("failRun", () => {
   it("fails only the run of the user", async () => {
-    const before = await bothReading();
+    await start(owner, "run-1");
+    await start(other, "run-1");
+    const before = await repository.findRun(other);
 
     await repository.failRun(owner, "run-1");
 
@@ -214,6 +256,14 @@ describe("failRun", () => {
       completedAt: null,
     });
     await expect(repository.findRun(other)).resolves.toEqual(before);
+  });
+
+  it("does not fail a run that is past the banks", async () => {
+    await bothReading();
+
+    await repository.failRun(owner, "run-1");
+
+    await expect(repository.findRun(owner)).resolves.toMatchObject({ stage: "accounts" });
   });
 
   it("does not fail the current run because of an older one", async () => {

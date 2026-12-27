@@ -191,8 +191,10 @@ one step for each message, for the limits of an execution described above:
 - `sync_run` has the current run of each user and `account_sync` how each account of it is going. The state is worked out
   when it is read: a run is finished when it is past the banks and no account is `pending`, and interrupted after five
   minutes without a step.
+- The stage of the banks ends only after the messages of the accounts are sent. Until then `banks` is done again, except
+  for the accounts that the run already has, and after that a repeated one does nothing and cannot fail the run.
 - The queue may deliver a message twice, late or out of order. A step does nothing if its run is not the current one, if
-  the run failed or if its account is not `pending`, and every other step can be repeated.
+  the run failed or if its account is not `pending`, and any step can be repeated.
 - An account is read from 12 months ago the first time, and also when the connection changed its `pluggyAccountId`. After
   that, it is read from 90 days before its last complete read started. The day does not change during a run.
 - An `AppError`, such as Pluggy not answering, is not tried again: it fails the run in `banks`, and only the account in
