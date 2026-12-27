@@ -35,7 +35,6 @@ export function useSearch() {
     ...(searchedText && { text: searchedText }),
   };
 
-  // Any other change goes back to the first page.
   function change(changes: Params, options?: { replace: boolean }) {
     setParams((current) => {
       const next = new URLSearchParams(current);

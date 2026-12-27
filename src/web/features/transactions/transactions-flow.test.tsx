@@ -244,7 +244,6 @@ describe("transactions list", () => {
         page: 1,
         text: "padaria",
       });
-      // One request for the whole text, not one for each letter.
       expect(searches().filter((body) => JSON.stringify(body).includes("text"))).toHaveLength(1);
       expect(address()).toBe("");
       const urls = fetchMock.mock.calls.map(([input]) => String(input));

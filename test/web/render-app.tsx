@@ -9,7 +9,6 @@ export function renderApp(path: string, queryClient = createQueryClient()) {
   return renderRouter(createMemoryRouter(routes, { initialEntries: [path] }), queryClient);
 }
 
-/** For a test that also looks at the address. */
 export function renderRouter(
   router: ReturnType<typeof createMemoryRouter>,
   queryClient = createQueryClient(),
