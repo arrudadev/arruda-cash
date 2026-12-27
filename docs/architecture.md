@@ -194,7 +194,7 @@ one step for each message, for the limits of an execution described above:
 - The stage of the banks ends only after the messages of the accounts are sent. Until then `banks` is done again, except
   for the accounts that the run already has, and after that a repeated one does nothing and cannot fail the run.
 - The queue may deliver a message twice, late or out of order. A step does nothing if its run is not the current one, if
-  the run failed or if its account is not `pending`, and any step can be repeated.
+  the run failed or if its account is not `pending`, and then it does not count as progress. Any step can be repeated.
 - An account is read from 12 months ago the first time, and also when the connection changed its `pluggyAccountId`. After
   that, it is read from 90 days before its last complete read started. The day does not change during a run, nor in the
   runs after a first read that did not end, because what it saved with new IDs would stay duplicated before a later day.

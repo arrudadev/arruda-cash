@@ -248,6 +248,39 @@ describe("beginStep", () => {
 
     await expect(repository.findRun(owner)).resolves.toEqual(failed);
   });
+
+  it("refuses an account of a run that failed", async () => {
+    await start(owner, "run-1");
+    await repository.saveAccounts(owner, "run-1", [toRead(account)]);
+    await expect(repository.beginStep(owner, "run-1", account.id)).resolves.toBe(true);
+    await repository.failRun(owner, "run-1");
+
+    await expect(repository.beginStep(owner, "run-1", account.id)).resolves.toBe(false);
+  });
+
+  it("refuses the banks and an account that already ended, without recording progress", async () => {
+    const second = await createAccount(owner);
+    await start(owner, "run-1");
+    await repository.saveAccounts(owner, "run-1", [toRead(account), toRead(second)]);
+    await repository.endBanks(owner, "run-1");
+    await repository.settleAccount(owner, "run-1", account.id, { status: "failed" });
+    const before = await repository.findRun(owner);
+
+    await expect(repository.beginStep(owner, "run-1")).resolves.toBe(false);
+    await expect(repository.beginStep(owner, "run-1", account.id)).resolves.toBe(false);
+    await expect(repository.findRun(owner)).resolves.toEqual(before);
+
+    await expect(repository.beginStep(owner, "run-1", second.id)).resolves.toBe(true);
+  });
+
+  it("refuses the account of another user", async () => {
+    await bothReading();
+    const before = await repository.findRun(owner);
+
+    await expect(repository.beginStep(owner, "run-1", otherAccount.id)).resolves.toBe(false);
+
+    await expect(repository.findRun(owner)).resolves.toEqual(before);
+  });
 });
 
 describe("failRun", () => {

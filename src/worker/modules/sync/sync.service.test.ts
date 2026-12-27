@@ -436,10 +436,7 @@ describe("a repeated message", () => {
     expect(delivered.map(({ type }) => type)).toEqual(["banks", "page", "finish"]);
     expect(queue.waiting).toEqual([]);
     expect(pluggy.fetch).not.toHaveBeenCalled();
-    await expect(repository.findRun(owner)).resolves.toEqual({
-      ...run,
-      updatedAt: expect.any(Date),
-    });
+    await expect(repository.findRun(owner)).resolves.toEqual(run);
   });
 
   it("sends again only the messages of the accounts that did not end", async () => {
@@ -517,6 +514,24 @@ describe("a run that stops", () => {
     await deliver(consume, await take());
 
     await expect(service.getStatus(owner)).resolves.toMatchObject({ state: "running" });
+  });
+
+  it("stays interrupted when a message that is already done arrives again", async () => {
+    await turnOn("checking", "digital");
+    await service.start(owner);
+    const first = await take();
+    await deliver(consume, first);
+    const page = await take("checking");
+    await deliver(consume, page);
+    const finish = await take("checking");
+    await deliver(consume, finish);
+    queue.waiting.length = 0;
+    await stopFor(10 * 60 * 1000);
+
+    for (const message of [first, page, finish]) {
+      await deliver(consume, message);
+      await expect(service.getStatus(owner)).resolves.toMatchObject({ state: "interrupted" });
+    }
   });
 
   it("is not replaced while one of its steps is still going", async () => {

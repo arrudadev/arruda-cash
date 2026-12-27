@@ -82,7 +82,8 @@ export class SyncService {
   async process(message: SyncMessage) {
     const { userId, runId } = message;
     const { repository, transactions, queue } = this.dependencies;
-    if (!(await repository.beginStep(userId, runId))) {
+    const ofAccount = message.type === "banks" ? undefined : message.accountId;
+    if (!(await repository.beginStep(userId, runId, ofAccount))) {
       return;
     }
     const run = await repository.findRun(userId);
@@ -90,9 +91,7 @@ export class SyncService {
       return;
     }
     if (message.type === "banks") {
-      if (run.stage === "banks") {
-        await this.readBanks(userId, run);
-      }
+      await this.readBanks(userId, run);
       return;
     }
 
