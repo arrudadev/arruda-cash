@@ -23,7 +23,6 @@ export interface Bank {
 export interface AccountsOverview {
   canSync: boolean;
   firstChoice: boolean;
-  lastSyncedAt: string | null;
   banks: Bank[];
 }
 

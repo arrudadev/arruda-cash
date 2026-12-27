@@ -23,7 +23,6 @@ export function createAccountsRoutes({ database, logger, pluggy }: AccountsDepen
 
   return new Hono<AuthenticatedEnv>()
     .get("/", controller.list)
-    .post("/sync", controller.sync)
     .post("/banks", ...controller.addBank)
     .patch("/banks/:id", ...controller.editBank)
     .patch("/:id", ...controller.update);

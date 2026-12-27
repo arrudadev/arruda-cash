@@ -6,7 +6,6 @@ export interface AccountsOverview {
   canSync: boolean;
   /** Nothing was chosen yet, so nothing may be imported. */
   firstChoice: boolean;
-  lastSyncedAt: string | null;
   banks: {
     id: string;
     name: string;
@@ -55,14 +54,10 @@ export class AccountsService {
       this.repository.listAccounts(userId),
     ]);
     const firstChoice = isFirstChoice(accounts);
-    const synced = banks.flatMap(({ active, syncedAt }) =>
-      active && syncedAt ? [syncedAt.getTime()] : [],
-    );
 
     return {
       canSync: this.pluggy.isAvailableTo(userId),
       firstChoice,
-      lastSyncedAt: synced.length ? new Date(Math.max(...synced)).toISOString() : null,
       banks: banks.map(({ id, name, pluggyItemId, active, status }) => ({
         id,
         name,

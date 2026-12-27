@@ -43,7 +43,6 @@ export function overview(changes: Partial<AccountsOverview> = {}): AccountsOverv
   return {
     canSync: true,
     firstChoice: false,
-    lastSyncedAt: new Date().toISOString(),
     banks: [bank()],
     ...changes,
   };

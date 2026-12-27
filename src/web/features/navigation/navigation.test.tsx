@@ -16,7 +16,7 @@ const fetchMock = vi.hoisted(() => {
 const session = { user: { id: "1", name: "Ana", email: "ana@example.com" }, session: { id: "1" } };
 
 const answers: Record<string, unknown> = {
-  "/api/accounts": { canSync: true, firstChoice: false, lastSyncedAt: null, banks: [] },
+  "/api/accounts": { canSync: true, firstChoice: false, banks: [] },
   "/api/sync": { state: "idle", lastCompletedAt: null, added: 0, failedAccountIds: [] },
   "/api/transactions/search": {
     items: [],

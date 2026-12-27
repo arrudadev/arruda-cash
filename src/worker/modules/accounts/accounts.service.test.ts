@@ -32,11 +32,11 @@ function received(originalName: string, changes: Partial<AccountData> = {}): Acc
   };
 }
 
-async function addBank(userId: string, accounts: AccountData[], syncedAt = new Date(1000)) {
+async function addBank(userId: string, accounts: AccountData[]) {
   const id = crypto.randomUUID();
   await repository.createBank(
     userId,
-    { id, name: "Banco Exemplo", pluggyItemId: crypto.randomUUID(), syncedAt },
+    { id, name: "Banco Exemplo", pluggyItemId: crypto.randomUUID(), syncedAt: null },
     { inserted: accounts, found: [], missing: [] },
   );
   return id;
@@ -69,7 +69,6 @@ describe("list", () => {
     expect(overview).toEqual({
       canSync: true,
       firstChoice: true,
-      lastSyncedAt: "1970-01-01T00:00:01.000Z",
       banks: [
         {
           id: bankId,
@@ -100,7 +99,6 @@ describe("list", () => {
     await expect(serviceFor(userId).list(userId)).resolves.toEqual({
       canSync: true,
       firstChoice: false,
-      lastSyncedAt: null,
       banks: [],
     });
   });
@@ -129,17 +127,6 @@ describe("list", () => {
     const names = (await accountsOf(userId)).map((account) => account.originalName);
 
     expect(names).toEqual(["Zeta", "Beta", "Ômega", "Cartão", "Poupança"]);
-  });
-
-  it("takes the last synchronization from the active banks only", async () => {
-    const userId = await createUser();
-    await addBank(userId, [], new Date(1000));
-    const inactive = await addBank(userId, [], new Date(5000));
-    await repository.saveBank(userId, inactive, { active: false });
-
-    const { lastSyncedAt } = await serviceFor().list(userId);
-
-    expect(lastSyncedAt).toBe("1970-01-01T00:00:01.000Z");
   });
 
   it("points out new and missing accounts after the first choice", async () => {

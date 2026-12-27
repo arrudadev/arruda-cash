@@ -90,11 +90,6 @@ export class BankSyncService {
     );
   }
 
-  async sync(userId: string) {
-    await this.confirmChoice(userId);
-    await this.readBanks(userId);
-  }
-
   /** Synchronizing confirms the accounts chosen so far; new ones will wait for a decision. */
   async confirmChoice(userId: string) {
     this.pluggy.assertAvailableTo(userId);
