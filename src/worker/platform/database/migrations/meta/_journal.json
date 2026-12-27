@@ -22,6 +22,13 @@
       "when": 1798409724251,
       "tag": "0002_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798410014492,
+      "tag": "0003_sync",
+      "breakpoints": true
     }
   ]
 }
