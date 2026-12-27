@@ -223,23 +223,29 @@ describe("listLastReads", () => {
   });
 });
 
-describe("touchRun", () => {
+describe("beginStep", () => {
   it("records progress only in the run of the user", async () => {
-    const before = await bothReading();
+    await start(owner, "run-1");
+    await start(other, "run-1");
+    const before = await repository.findRun(other);
 
-    await repository.touchRun(owner, "run-1");
+    await expect(repository.beginStep(owner, "run-1")).resolves.toBe(true);
 
     const run = await repository.findRun(owner);
     expect(run?.updatedAt.getTime()).toBeGreaterThan(startedAt.getTime());
     await expect(repository.findRun(other)).resolves.toEqual(before);
   });
 
-  it("does not record progress for an older run", async () => {
+  it("refuses a step of an older run or of one that failed", async () => {
     await start(owner, "run-1");
-
-    await repository.touchRun(owner, "run-0");
-
+    await expect(repository.beginStep(owner, "run-0")).resolves.toBe(false);
     await expect(repository.findRun(owner)).resolves.toMatchObject({ updatedAt: startedAt });
+    await repository.failRun(owner, "run-1");
+    const failed = await repository.findRun(owner);
+
+    await expect(repository.beginStep(owner, "run-1")).resolves.toBe(false);
+
+    await expect(repository.findRun(owner)).resolves.toEqual(failed);
   });
 });
 

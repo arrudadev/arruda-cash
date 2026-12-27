@@ -407,7 +407,10 @@ describe("a repeated message", () => {
     expect(delivered.map(({ type }) => type)).toEqual(["banks", "page", "finish"]);
     expect(queue.waiting).toEqual([]);
     expect(pluggy.fetch).not.toHaveBeenCalled();
-    await expect(repository.findRun(owner)).resolves.toEqual(run);
+    await expect(repository.findRun(owner)).resolves.toEqual({
+      ...run,
+      updatedAt: expect.any(Date),
+    });
   });
 
   it("sends again only the messages of the accounts that did not end", async () => {
@@ -485,6 +488,24 @@ describe("a run that stops", () => {
     await deliver(consume, await take());
 
     await expect(service.getStatus(owner)).resolves.toMatchObject({ state: "running" });
+  });
+
+  it("is not replaced while one of its steps is still going", async () => {
+    await turnOn("checking");
+    await service.start(owner);
+    await deliver(consume, await take());
+    const { runId } = (await repository.findRun(owner)) ?? {};
+    await stopFor(10 * 60 * 1000);
+    const importPage = transactions.importPage.bind(transactions);
+    vi.spyOn(transactions, "importPage").mockImplementationOnce(async (...step) => {
+      await service.start(owner);
+      return importPage(...step);
+    });
+
+    await deliver(consume, await take());
+
+    await expect(repository.findRun(owner)).resolves.toMatchObject({ runId });
+    expect(queue.waiting).toEqual([expect.objectContaining({ type: "finish", runId })]);
   });
 });
 

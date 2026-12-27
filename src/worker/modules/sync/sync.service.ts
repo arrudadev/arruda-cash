@@ -8,7 +8,8 @@ import { firstDayToRead } from "./read-period";
 import type { SyncMessage } from "./sync.messages";
 import type { SyncRepository, SyncRun } from "./sync.repository";
 
-// More than the slowest step takes, with every call to Pluggy running out of time.
+// Counted from the start of a step. With 20 banks and every call to Pluggy running out of time, the slowest
+// one takes about two minutes, so it is over before another run may start.
 const interruptedAfterMs = 5 * 60 * 1000;
 
 const messagesPerBatch = 100;
@@ -83,8 +84,12 @@ export class SyncService {
 
   async process(message: SyncMessage) {
     const { userId, runId } = message;
-    const run = await this.dependencies.repository.findRun(userId);
-    if (run?.runId !== runId || run.stage === "failed") {
+    const { repository, transactions, queue } = this.dependencies;
+    if (!(await repository.beginStep(userId, runId))) {
+      return;
+    }
+    const run = await repository.findRun(userId);
+    if (run?.runId !== runId) {
       return;
     }
     if (message.type === "banks") {
@@ -98,7 +103,6 @@ export class SyncService {
     if (account?.status !== "pending") {
       return;
     }
-    const { repository, transactions, queue } = this.dependencies;
     const { accountId, pluggyAccountId, type, readFrom: from } = account;
 
     if (message.type === "finish") {
@@ -115,7 +119,6 @@ export class SyncService {
       { id: accountId, pluggyAccountId, type },
       { runId, from, after: message.after },
     );
-    await repository.touchRun(userId, runId);
     await queue.send(
       next === null
         ? { type: "finish", runId, userId, accountId }
