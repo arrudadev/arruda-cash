@@ -65,7 +65,6 @@ async function save(...changes: Partial<TransactionData>[]) {
   );
 }
 
-/** Saves a transaction of Ana that is in review, and returns its ID. */
 async function saveInReview() {
   await save({ description: "Em revisão" });
   const stored = (await storedTransactions(ana.id)).at(-1);

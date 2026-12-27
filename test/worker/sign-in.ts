@@ -11,7 +11,6 @@ export interface Person {
 
 const password = "correct-horse-battery";
 
-/** A fictional user with an open session. */
 export async function signIn(email: string): Promise<Person> {
   const platform = createPlatform(env);
   const auth = createAuth({ ...platform, config: platform.config.auth });

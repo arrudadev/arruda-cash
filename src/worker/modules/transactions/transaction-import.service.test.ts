@@ -58,7 +58,6 @@ async function run(runId: string, start = from) {
   await service.finish(owner, account, { runId, from: start });
 }
 
-/** The Pluggy IDs of the saved transactions and whether each one is in review. */
 async function review() {
   const stored = await storedTransactions(owner);
   return Object.fromEntries(
