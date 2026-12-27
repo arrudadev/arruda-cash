@@ -15,7 +15,6 @@ const fetchMock = vi.hoisted(() => {
 
 const session = { user: { id: "1", name: "Ana", email: "ana@example.com" }, session: { id: "1" } };
 
-// The answers of the API to someone who has nothing yet.
 const answers: Record<string, unknown> = {
   "/api/accounts": { canSync: true, firstChoice: false, lastSyncedAt: null, banks: [] },
   "/api/sync": { state: "idle", lastCompletedAt: null, added: 0, failedAccountIds: [] },

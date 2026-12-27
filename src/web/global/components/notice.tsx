@@ -5,7 +5,6 @@ interface NoticeProps {
   icon: LucideIcon;
   title: string;
   description?: string;
-  /** What can be done about it. */
   children?: ReactNode;
 }
 

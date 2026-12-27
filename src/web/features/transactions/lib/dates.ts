@@ -13,7 +13,6 @@ function parseDay(day: string) {
   return new Date(year, month - 1, date);
 }
 
-/** "15 de janeiro, sexta", with the year when it is not the current one. */
 export function formatDay(day: string, now = new Date()) {
   const date = parseDay(day);
   const year = date.getFullYear() === now.getFullYear() ? "" : ` de ${date.getFullYear()}`;
@@ -32,13 +31,11 @@ export function isMonth(value: string | null): value is string {
   return value !== null && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
 }
 
-/** "janeiro de 2026" */
 export function formatMonth(month: string) {
   const date = parseDay(month);
   return `${monthName(date)} de ${date.getFullYear()}`;
 }
 
-/** "jan 2026" */
 export function formatShortMonth(month: string) {
   const date = parseDay(month);
   return `${shortMonthName(date).replace(".", "")} ${date.getFullYear()}`;

@@ -25,7 +25,6 @@ export function NeverImported({ syncing }: { syncing: boolean }) {
   );
 }
 
-/** Why the list is empty when there is something in other months, accounts or searches. */
 export function NothingFound({ search }: { search: Search }) {
   const { view, month, accountId, text } = search.search;
   const where = view === "review" ? "Nada na revisão" : `Nada em ${formatMonth(month)}`;

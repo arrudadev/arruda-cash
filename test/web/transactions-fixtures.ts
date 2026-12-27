@@ -24,7 +24,6 @@ export function transactions(count: number, changes: Partial<Transaction> = {}) 
   );
 }
 
-/** Answers a search as the API does. */
 export function search(
   all: Transaction[],
   { view, month, page, accountId, text }: TransactionSearch,

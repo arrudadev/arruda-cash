@@ -5,7 +5,6 @@ import { useStartSync } from "../hooks/use-start-sync";
 import { useSync } from "../hooks/use-sync";
 
 interface SyncButtonProps {
-  /** Without one, the button is only an icon. */
   label?: string | undefined;
   className?: string;
 }

@@ -152,7 +152,6 @@ interface ResultsProps {
   results: TransactionResults;
   overview: AccountsOverview;
   search: Search;
-  /** Still showing the previous search. */
   updating: boolean;
 }
 
