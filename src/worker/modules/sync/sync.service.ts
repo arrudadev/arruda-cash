@@ -2,6 +2,8 @@ import type { AccountsService } from "@worker/modules/accounts/accounts.service"
 import type { BankSyncService } from "@worker/modules/accounts/bank-sync.service";
 import type { PluggyService } from "@worker/modules/pluggy/pluggy.service";
 import type { TransactionImportService } from "@worker/modules/transactions/transaction-import.service";
+import { logFailure } from "@worker/platform/http/log-failure";
+import type { Logger } from "@worker/platform/logger/logger";
 import { firstDayToRead } from "./read-period";
 import type { SyncMessage } from "./sync.messages";
 import type { SyncRepository, SyncRun } from "./sync.repository";
@@ -26,6 +28,7 @@ interface SyncServiceDependencies {
   banks: BankSyncService;
   transactions: TransactionImportService;
   queue: Pick<Queue<SyncMessage>, "send" | "sendBatch">;
+  logger: Logger;
 }
 
 /**
@@ -53,7 +56,7 @@ export class SyncService {
 
   /** Starts a run, unless there is one running. Returns the status of the one that is. */
   async start(userId: string): Promise<SyncStatus> {
-    const { repository, pluggy, banks, queue } = this.dependencies;
+    const { repository, pluggy, banks, queue, logger } = this.dependencies;
     pluggy.assertAvailableTo(userId);
 
     const current = await repository.findRun(userId);
@@ -68,9 +71,8 @@ export class SyncService {
       try {
         await queue.send({ type: "banks", runId, userId });
       } catch (error) {
-        // The failure to send is the one to report, even when this write fails too.
-        await repository.failRun(userId, runId).catch(() => {
-          throw error;
+        await repository.failRun(userId, runId).catch((failure) => {
+          logFailure(logger, failure, { userId });
         });
         throw error;
       }

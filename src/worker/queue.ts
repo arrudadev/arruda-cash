@@ -31,6 +31,7 @@ export function createSyncService(
     banks: new BankSyncService(accountsRepository, pluggy, logger),
     transactions: new TransactionImportService(new TransactionsRepository(database), pluggy),
     queue: syncQueue,
+    logger,
   });
 }
 
