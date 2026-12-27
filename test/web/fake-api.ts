@@ -1,6 +1,8 @@
 import { type Mock, vi } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
+import type { SyncStatus } from "@/features/sync/lib/sync";
 import { overview } from "./accounts-fixtures";
+import { syncStatus } from "./sync-fixtures";
 
 type Respond = () => Response | Promise<Response>;
 
@@ -10,8 +12,9 @@ interface ApiRequest {
   body: unknown;
 }
 
-interface AccountsApi {
+interface FakeApi {
   overview: AccountsOverview;
+  sync: SyncStatus;
   requests: ApiRequest[];
   responses: Map<string, Respond>;
   respond(route: string, response: Respond): void;
@@ -20,12 +23,13 @@ interface AccountsApi {
 }
 
 /**
- * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, and `respond`
- * replaces the answer of one `"METHOD /path"`.
+ * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview` and `/api/sync` with
+ * `sync`, which starts to run on a `POST`. `respond` replaces the answer of one `"METHOD /path"`.
  */
-export function accountsApi(initial: AccountsOverview = overview()) {
-  const api: AccountsApi = {
+export function fakeApi(initial: AccountsOverview = overview()) {
+  const api: FakeApi = {
     overview: initial,
+    sync: syncStatus(),
     requests: [],
     responses: new Map<string, Respond>(),
     respond(route, response) {
@@ -44,6 +48,12 @@ export function accountsApi(initial: AccountsOverview = overview()) {
       const custom = api.responses.get(`${method} ${path}`);
       if (custom) {
         return custom();
+      }
+      if (path === "/api/sync") {
+        if (method === "POST") {
+          api.sync = { ...api.sync, state: "running" };
+        }
+        return Response.json(api.sync, { status: method === "POST" ? 202 : 200 });
       }
       return method === "PATCH" && !path.includes("/banks/")
         ? new Response(null, { status: 204 })

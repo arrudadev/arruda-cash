@@ -1,14 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createQueryClient } from "@/global/lib/query-client";
-import { accountsApi } from "../../../../test/web/accounts-api";
 import { account, bank, overview } from "../../../../test/web/accounts-fixtures";
 import { openAccounts, toggle } from "../../../../test/web/accounts-screen";
+import { fakeApi } from "../../../../test/web/fake-api";
 import { renderApp } from "../../../../test/web/render-app";
 import { stubMobileViewport } from "../../../../test/web/viewport";
-import { type AccountsOverview, accountsQueryKey } from "./lib/accounts";
+import type { AccountsOverview } from "./lib/accounts";
 
-let api: ReturnType<typeof accountsApi>;
+let api: ReturnType<typeof fakeApi>;
 
 // The auth client captures `fetch` on import, so it has to be replaced before that.
 const fetchMock = vi.hoisted(() => {
@@ -18,7 +17,7 @@ const fetchMock = vi.hoisted(() => {
 });
 
 beforeEach(() => {
-  api = accountsApi();
+  api = fakeApi();
   fetchMock.mockImplementation(api.fetch);
 });
 
@@ -33,7 +32,8 @@ const row = (name: string) => {
   }
   return item;
 };
-const syncRequests = () => api.requests.filter(({ path }) => path === "/api/accounts/sync");
+const syncRequests = () =>
+  api.requests.filter(({ method, path }) => method === "POST" && path === "/api/sync");
 
 describe("accounts list flow", () => {
   it("shows gray blocks while loading", async () => {
@@ -260,32 +260,15 @@ describe("accounts list flow", () => {
     expect(toggle("Conta corrente")).toBeChecked();
   });
 
-  it("synchronizes and shows the new list", async () => {
-    let answer: (response: Response) => void = () => {};
-    api.respond(
-      "POST /api/accounts/sync",
-      () => new Promise<Response>((resolve) => (answer = resolve)),
-    );
-    const user = await open();
+  it("starts to synchronize and confirms the choice of accounts", async () => {
+    const user = await open(overview({ firstChoice: true }));
+    api.overview = overview();
 
-    await user.click(main().getByRole("button", { name: "Sincronizar" }));
-    expect(main().getByRole("button", { name: "Sincronizar" })).toBeDisabled();
-    answer(Response.json(overview({ banks: [bank({ name: "Banco Atualizado" })] })));
+    await user.click(main().getByRole("button", { name: "Sincronizar 2 contas" }));
 
-    expect(await screen.findByRole("region", { name: "Banco Atualizado" })).toBeInTheDocument();
-  });
-
-  it("says why it could not synchronize and loads the list again", async () => {
-    const user = await open();
-    api.fail("POST /api/accounts/sync", 502, "PLUGGY_UNAVAILABLE");
-    api.overview = overview({ banks: [bank({ name: "Banco Recarregado" })] });
-
-    await user.click(main().getByRole("button", { name: "Sincronizar" }));
-
-    expect(
-      await screen.findByText("A Pluggy não respondeu. Tente de novo em alguns minutos."),
-    ).toBeInTheDocument();
-    expect(await screen.findByRole("region", { name: "Banco Recarregado" })).toBeInTheDocument();
+    expect(await main().findByRole("button", { name: "Sincronizar" })).toBeDisabled();
+    expect(await main().findByText("2 de 3 sincronizando")).toBeInTheDocument();
+    expect(syncRequests()).toHaveLength(1);
   });
 
   it("has an icon button to synchronize on mobile", async () => {
@@ -296,22 +279,5 @@ describe("accounts list flow", () => {
 
     await waitFor(() => expect(syncRequests()).toHaveLength(1));
     expect(screen.queryByText(/^Sincronizado/)).not.toBeInTheDocument();
-  });
-
-  it("does not bring the data back after the cache is dropped", async () => {
-    let answer: (response: Response) => void = () => {};
-    api.respond(
-      "POST /api/accounts/sync",
-      () => new Promise<Response>((resolve) => (answer = resolve)),
-    );
-    const queryClient = createQueryClient();
-    const user = renderApp("/accounts", queryClient);
-    await user.click(await screen.findByRole("button", { name: "Sincronizar" }));
-
-    queryClient.removeQueries({ queryKey: accountsQueryKey });
-    answer(Response.json(overview()));
-
-    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-    expect(queryClient.getQueryData(accountsQueryKey)).toBeUndefined();
   });
 });

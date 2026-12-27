@@ -2,10 +2,10 @@ import { screen, waitFor } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
-import type { accountsApi } from "./accounts-api";
+import type { fakeApi } from "./fake-api";
 import { renderApp } from "./render-app";
 
-export async function openAccounts(api: ReturnType<typeof accountsApi>, data?: AccountsOverview) {
+export async function openAccounts(api: ReturnType<typeof fakeApi>, data?: AccountsOverview) {
   if (data) {
     api.overview = data;
   }

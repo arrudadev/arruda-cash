@@ -1,5 +1,7 @@
 import { Landmark } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { LastSync } from "@/features/sync/components/last-sync";
+import { SyncButton } from "@/features/sync/components/sync-button";
 import { EmptyPage } from "@/global/components/empty-page";
 import { LoadError } from "@/global/components/load-error";
 import { Page } from "@/global/components/page";
@@ -12,16 +14,8 @@ import { AddBankButton } from "../components/add-bank-button";
 import { BankCard } from "../components/bank-card";
 import { BankPanel } from "../components/bank-panel";
 import { PluggyLink } from "../components/pluggy-link";
-import { SyncButton } from "../components/sync-button";
 import { useAccounts } from "../hooks/use-accounts";
-import { useSyncAccounts } from "../hooks/use-sync-accounts";
-import {
-  type Account,
-  type AccountsOverview,
-  type Bank,
-  formatSyncedAt,
-  syncingAccounts,
-} from "../lib/accounts";
+import { type Account, type AccountsOverview, type Bank, syncingAccounts } from "../lib/accounts";
 
 export function AccountsPage() {
   const accounts = useAccounts();
@@ -124,26 +118,22 @@ interface BanksProps {
 
 function Banks({ overview, onAddBank, onEditBank, onEditAccount }: BanksProps) {
   const isMobile = useIsMobile();
-  const sync = useSyncAccounts();
-  const { canSync, firstChoice, lastSyncedAt, banks } = overview;
+  const { canSync, firstChoice, banks } = overview;
   const chosen = syncingAccounts(banks).length;
   const firstChoiceLabel = chosen
     ? `Sincronizar ${plural(chosen, "conta", "contas")}`
     : "Sincronizar";
-  const syncButton = { onClick: () => sync.mutate(), pending: sync.isPending };
 
   return (
     <Layout
       actions={
         <>
-          {!isMobile && !firstChoice && lastSyncedAt && (
-            <p className="text-sm text-muted-foreground">{formatSyncedAt(lastSyncedAt)}</p>
-          )}
+          {!isMobile && !firstChoice && <LastSync />}
           {canSync && !isMobile && <AddBankButton onClick={onAddBank} />}
           {canSync && !isMobile && (
-            <SyncButton {...syncButton} label={firstChoice ? firstChoiceLabel : "Sincronizar"} />
+            <SyncButton label={firstChoice ? firstChoiceLabel : "Sincronizar"} />
           )}
-          {canSync && isMobile && !firstChoice && <SyncButton {...syncButton} />}
+          {canSync && isMobile && !firstChoice && <SyncButton />}
         </>
       }
     >
@@ -167,7 +157,7 @@ function Banks({ overview, onAddBank, onEditBank, onEditAccount }: BanksProps) {
       {canSync && isMobile && firstChoice && (
         // Stays above the bottom bar, which is 65 px high.
         <div className="sticky bottom-16.25 -mx-4 mt-auto -mb-4 bg-background p-4">
-          <SyncButton {...syncButton} label={firstChoiceLabel} className="w-full" />
+          <SyncButton label={firstChoiceLabel} className="w-full" />
         </div>
       )}
     </Layout>
