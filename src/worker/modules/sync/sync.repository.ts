@@ -81,8 +81,17 @@ export class SyncRepository {
       .where(and(isRun(userId, runId), eq(syncRun.stage, "banks")));
   }
 
-  async touchRun(userId: string, runId: string) {
-    await this.database.update(syncRun).set({ updatedAt: new Date() }).where(isRun(userId, runId));
+  /**
+   * Whether the step may go on. It counts as progress from its start, so that no other run takes the place of
+   * this one while the step is writing.
+   */
+  async beginStep(userId: string, runId: string) {
+    const begun = await this.database
+      .update(syncRun)
+      .set({ updatedAt: new Date() })
+      .where(and(isRun(userId, runId), ne(syncRun.stage, "failed")))
+      .returning({ runId: syncRun.runId });
+    return begun.length > 0;
   }
 
   listLastReads(userId: string): Promise<LastRead[]> {
