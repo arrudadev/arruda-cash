@@ -35,12 +35,19 @@ ALTER TABLE `__new_transaction_correction` RENAME TO `transaction_correction`;--
 CREATE INDEX `transaction_correction_userId_categoryId_idx` ON `transaction_correction` (`user_id`,`category_id`);--> statement-breakpoint
 CREATE INDEX `transaction_correction_userId_ruleId_idx` ON `transaction_correction` (`user_id`,`rule_id`);--> statement-breakpoint
 ALTER TABLE `bank_transaction` ADD `match_text` text DEFAULT '' NOT NULL;--> statement-breakpoint
--- The rows that already exist, from `search_text`, which is already in lower case and without accents. In steps,
--- because one expression with all the marks overflows the parser of SQLite.
-UPDATE `bank_transaction` SET `match_text` = replace(replace(replace(replace(replace(replace(replace(replace(search_text, '!', ' '), '"', ' '), '#', ' '), '$', ' '), '%', ' '), '&', ' '), '''', ' '), '(', ' ');--> statement-breakpoint
-UPDATE `bank_transaction` SET `match_text` = replace(replace(replace(replace(replace(replace(replace(replace(match_text, ')', ' '), '*', ' '), '+', ' '), ',', ' '), '-', ' '), '.', ' '), '/', ' '), ':', ' ');--> statement-breakpoint
-UPDATE `bank_transaction` SET `match_text` = replace(replace(replace(replace(replace(replace(replace(replace(match_text, ';', ' '), '<', ' '), '=', ' '), '>', ' '), '?', ' '), '@', ' '), '[', ' '), '\', ' ');--> statement-breakpoint
-UPDATE `bank_transaction` SET `match_text` = replace(replace(replace(replace(replace(replace(replace(replace(match_text, ']', ' '), '^', ' '), '_', ' '), '`', ' '), '{', ' '), '|', ' '), '}', ' '), '~', ' ');--> statement-breakpoint
-UPDATE `bank_transaction` SET `match_text` = replace(replace(replace(replace(replace(replace(replace(replace(match_text, char(9), ' '), char(10), ' '), char(13), ' '), char(160), ' '), char(183), ' '), char(8211), ' '), char(8212), ' '), char(8216), ' ');--> statement-breakpoint
-UPDATE `bank_transaction` SET `match_text` = replace(replace(replace(replace(match_text, char(8217), ' '), char(8220), ' '), char(8221), ' '), char(8226), ' ');--> statement-breakpoint
+-- The rows that already exist, from `search_text`, which is already in lower case and without accents. SQLite cannot
+-- tell what is a letter, so only the letters and digits of the Latin script are kept, which is all that a Brazilian
+-- bank writes. It walks each text, because a replace for every mark would overflow the parser of SQLite.
+UPDATE `bank_transaction` SET `match_text` = (
+	WITH RECURSIVE `walk`(`at`, `words`) AS (
+		SELECT 1, ''
+		UNION ALL
+		SELECT `at` + 1, `words` || CASE
+			WHEN substr(`search_text`, `at`, 1) GLOB '[0-9a-zª²³µ¹º¼½¾À-ÖØ-öø-ˁ]' THEN substr(`search_text`, `at`, 1)
+			ELSE ' '
+		END
+		FROM `walk` WHERE `at` <= length(`search_text`)
+	)
+	SELECT `words` FROM `walk` ORDER BY `at` DESC LIMIT 1
+);--> statement-breakpoint
 UPDATE `bank_transaction` SET `match_text` = trim(replace(replace(replace(`match_text`, ' ', '<>'), '><', ''), '<>', ' '));

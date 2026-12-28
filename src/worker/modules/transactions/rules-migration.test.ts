@@ -5,7 +5,13 @@ import { toMatchText, toSearchText } from "./search-text";
 
 const database = env.MIGRATION_DB;
 
-// Fictional, with every ASCII mark and the ones outside ASCII that the migration knows.
+// Every character up to the last Latin letter, each between two words, so that each one is told apart.
+const latin = Array.from({ length: 0x2c2 - 1 }, (_, index) => `x${String.fromCodePoint(index + 1)}`)
+  // A few lowercase into a letter of a later block, which no bank writes.
+  .filter((part) => [...toSearchText(part)].every((letter) => letter.charCodeAt(0) < 0x2c2))
+  .join("");
+
+// Fictional.
 const descriptions = [
   "Posto Exemplo PARC 03/10",
   "PADARIA-AÇAÍ *Fictícia*",
@@ -14,7 +20,11 @@ const descriptions = [
   "  Farmácia\tExemplo\nFilial\r\u00a02  ",
   "Bar · do – Zé — ‘Teste’ “Fictício” • SA",
   "IOF 2º PAGAMENTO 1ª VIA",
+  "PAG*D´AVILA N°12 «Matriz» §3 ¿Modelo?",
+  "Loja… ‹Exemplo› ‚Teste„ €10 £5 ™ ® № 7 → ★ 🛒 Fim",
+  "Um\u2009dois\u202ftrês\u2010quatro\u2212cinco！",
   "***",
+  latin,
 ];
 
 const rows = <Row>(sql: string) =>
