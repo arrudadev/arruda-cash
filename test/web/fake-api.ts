@@ -47,12 +47,17 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       api.respond(route, () => Response.json({ error: { code } }, { status }));
     },
     fetch: vi.fn<typeof fetch>(async (input, init) => {
-      const path = new URL(input instanceof Request ? input.url : input, location.origin).pathname;
+      const url = new URL(input instanceof Request ? input.url : input, location.origin);
+      const path = url.pathname;
       const method = init?.method ?? "GET";
       if (path === "/api/auth/get-session") {
         return Response.json({ user: { id: "1", email: "ana@example.com" }, session: { id: "1" } });
       }
-      api.requests.push({ method, path, body: init?.body && JSON.parse(String(init.body)) });
+      api.requests.push({
+        method,
+        path: path + url.search,
+        body: init?.body && JSON.parse(String(init.body)),
+      });
       const custom = api.responses.get(`${method} ${path}`);
       if (custom) {
         return custom();
@@ -68,7 +73,8 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       }
       const [, categoryPath, categoryId] = path.match(/^\/api\/categories(\/([^/]+))?$/) ?? [];
       if (categoryPath !== undefined || path === "/api/categories") {
-        return categories(api, method, categoryId, init?.body);
+        const moveTo = url.searchParams.get("moveTo");
+        return categories(api, method, categoryId, init?.body, moveTo);
       }
       const [, id, action] =
         path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction))?$/) ?? [];
@@ -98,17 +104,26 @@ function transaction(api: FakeApi, id: string, action: string | undefined, body:
   );
 }
 
-function categories(api: FakeApi, method: string, id: string | undefined, body: unknown) {
+function categories(
+  api: FakeApi,
+  method: string,
+  id: string | undefined,
+  body: unknown,
+  moveTo: string | null,
+) {
   if (method === "GET") {
     return Response.json(api.categories);
   }
   if (method === "DELETE") {
     api.categories = api.categories.filter((item) => item.id !== id);
+    api.transactions = api.transactions.map((item) =>
+      item.categoryId === id ? { ...item, categoryId: moveTo === "none" ? null : moveTo } : item,
+    );
     return new Response(null, { status: 204 });
   }
-  const data = JSON.parse(String(body)) as Omit<Category, "id">;
+  const data = JSON.parse(String(body)) as Pick<Category, "name" | "color">;
   if (method === "POST") {
-    const created = { id: crypto.randomUUID(), ...data };
+    const created = { id: crypto.randomUUID(), transactionCount: 0, ...data };
     api.categories = [...api.categories, created];
     return Response.json(created, { status: 201 });
   }

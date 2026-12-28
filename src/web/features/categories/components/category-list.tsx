@@ -27,9 +27,17 @@ export function CategoryList({ categories, onEdit }: CategoryListProps) {
           {categories.map((category) => (
             <li
               key={category.id}
-              className="relative flex min-h-13 items-center gap-3 border-t px-4 first:border-t-0"
+              className="relative flex min-h-16 items-center gap-3 border-t px-4 py-3 first:border-t-0"
             >
-              <OpenButton category={category} onEdit={onEdit} />
+              <ColorDot color={category.color} />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <OpenButton category={category} onEdit={onEdit} />
+                <span className="text-sm text-muted-foreground">
+                  {category.transactionCount
+                    ? plural(category.transactionCount, "lançamento", "lançamentos")
+                    : "Nenhum lançamento"}
+                </span>
+              </div>
               <Chevron />
             </li>
           ))}
@@ -39,6 +47,9 @@ export function CategoryList({ categories, onEdit }: CategoryListProps) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="px-4 text-muted-foreground">Categoria</TableHead>
+              <TableHead className="w-32 px-4 text-right text-muted-foreground">
+                Lançamentos
+              </TableHead>
               <TableHead className="w-12 px-4">
                 <span className="sr-only">Abrir</span>
               </TableHead>
@@ -48,7 +59,13 @@ export function CategoryList({ categories, onEdit }: CategoryListProps) {
             {categories.map((category) => (
               <TableRow key={category.id} className="relative h-13">
                 <TableCell className="px-4">
-                  <OpenButton category={category} onEdit={onEdit} />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ColorDot color={category.color} />
+                    <OpenButton category={category} onEdit={onEdit} />
+                  </div>
+                </TableCell>
+                <TableCell className="px-4 text-right text-muted-foreground tabular-nums">
+                  {category.transactionCount}
                 </TableCell>
                 <TableCell className="px-4">
                   <Chevron />
@@ -73,10 +90,9 @@ function OpenButton({
     <button
       type="button"
       onClick={() => onEdit(category)}
-      className="flex w-full min-w-0 flex-1 items-center gap-3 text-left text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+      className="truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
     >
-      <ColorDot color={category.color} />
-      <span className="truncate">{category.name}</span>
+      {category.name}
     </button>
   );
 }

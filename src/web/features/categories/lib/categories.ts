@@ -15,6 +15,7 @@ export interface Category {
   id: string;
   name: string;
   color: CategoryColor;
+  transactionCount: number;
 }
 
 export const categoriesQueryKey = ["categories"] as const;

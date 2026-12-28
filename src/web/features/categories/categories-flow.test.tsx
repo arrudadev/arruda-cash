@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { waysToDismiss } from "../../../../test/web/accounts-screen";
 import { category } from "../../../../test/web/categories-fixtures";
@@ -89,6 +90,32 @@ describe("categories list", () => {
     expect(await screen.findByRole("button", { name: "Lazer" })).toBeInTheDocument();
   });
 
+  it("shows how many transactions each one has", async () => {
+    await open([category({ transactionCount: 12 }), leisure]);
+
+    const cells = (name: string) =>
+      within(screen.getByRole("button", { name }).closest("tr") as HTMLElement)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(cells("Mercado")[1]).toBe("12");
+    expect(cells("Lazer")[1]).toBe("0");
+  });
+
+  it("tells it under each name on mobile", async () => {
+    stubMobileViewport();
+    await open([
+      category({ transactionCount: 12 }),
+      leisure,
+      category({ id: "category-3", name: "Casa", transactionCount: 1 }),
+    ]);
+
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Mercado12 lançamentos",
+      "LazerNenhum lançamento",
+      "Casa1 lançamento",
+    ]);
+  });
+
   it("shows items on mobile, with a button that has only an icon", async () => {
     stubMobileViewport();
     const user = await openNew();
@@ -98,7 +125,9 @@ describe("categories list", () => {
 
     await closed();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toContain("Casa");
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toContain(
+      "CasaNenhum lançamento",
+    );
     expect(screen.getByRole("button", { name: "Nova categoria" })).toHaveTextContent("");
   });
 });
@@ -287,5 +316,104 @@ describe("delete category", () => {
     await user.keyboard("{Escape}");
 
     expect(screen.getByRole("dialog", { name: "Excluir Lazer?" })).toBeInTheDocument();
+  });
+});
+
+describe("delete category in use", () => {
+  const market = category({ transactionCount: 4 });
+
+  async function openDelete(transactionCount = 17) {
+    const user = await open([market, category({ ...leisure, transactionCount })]);
+    await user.click(screen.getByRole("button", { name: "Lazer" }));
+    await user.click(await screen.findByRole("button", { name: "Excluir" }));
+    return { user, dialog: await screen.findByRole("dialog", { name: "Excluir Lazer?" }) };
+  }
+
+  const confirm = () => screen.getByRole("button", { name: "Excluir e mover" });
+  async function moveTo(user: UserEvent, option: string) {
+    await user.click(screen.getByRole("combobox", { name: "Mover para" }));
+    await user.click(await screen.findByRole("option", { name: option }));
+  }
+
+  it.each([
+    [17, "17 lançamentos usam esta categoria."],
+    [1, "1 lançamento usa esta categoria."],
+  ])("says how many use it: %i", async (count, text) => {
+    const { dialog } = await openDelete(count);
+
+    expect(dialog).toHaveAccessibleDescription(text);
+  });
+
+  it.each([
+    ["Mercado", "category-1"],
+    ["Sem categoria", "none"],
+  ])("moves them to %s", async (option, destination) => {
+    const { user } = await openDelete();
+    expect(confirm()).toBeDisabled();
+
+    await moveTo(user, option);
+    await user.click(confirm());
+
+    await closed();
+    expect(saves()).toEqual([
+      {
+        method: "DELETE",
+        path: `/api/categories/category-2?moveTo=${destination}`,
+        body: undefined,
+      },
+    ]);
+    expect(screen.queryByRole("button", { name: "Lazer" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer to move to itself", async () => {
+    const { user } = await openDelete();
+
+    await user.click(screen.getByRole("combobox", { name: "Mover para" }));
+
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["Sem categoria", "Mercado"]);
+  });
+
+  it("forgets the destination after being closed", async () => {
+    const { user, dialog } = await openDelete();
+    await moveTo(user, "Mercado");
+
+    await user.click(within(dialog).getByRole("button", { name: "Fechar" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Excluir Lazer?" })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+
+    expect(await screen.findByRole("combobox", { name: "Mover para" })).toHaveTextContent(
+      "Escolha uma categoria",
+    );
+    expect(saves()).toEqual([]);
+  });
+
+  it("asks where to move them when the category got transactions meanwhile", async () => {
+    api.respond("DELETE /api/categories/category-2", () => {
+      api.categories = [market, category({ ...leisure, transactionCount: 2 })];
+      return Response.json({ error: { code: "CATEGORY_IN_USE" } }, { status: 409 });
+    });
+    const { user, dialog } = await openDelete(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Esta categoria passou a ter lançamentos. Escolha para onde movê-los.",
+    );
+    expect(await within(dialog).findByRole("combobox", { name: "Mover para" })).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription("2 lançamentos usam esta categoria.");
+  });
+
+  it("asks in a drawer on mobile", async () => {
+    stubMobileViewport();
+    const { user } = await openDelete();
+
+    await moveTo(user, "Mercado");
+    await user.click(confirm());
+
+    await closed();
+    expect(saves()[0]?.path).toBe("/api/categories/category-2?moveTo=category-1");
   });
 });
