@@ -51,7 +51,6 @@ const correctionOfTransaction = and(
   eq(transactionCorrection.userId, bankTransaction.userId),
 );
 
-/** A category, or why the transaction does not count. A `null` category takes back both. */
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
 export interface TransactionQuery {
@@ -59,7 +58,6 @@ export interface TransactionQuery {
   /** As `2026-12`. */
   month: string;
   accountId?: string | undefined;
-  /** An ID, or `none` for what has no category and counts. */
   category?: string | undefined;
   /** In the format of `toSearchText`. */
   searchText?: string | undefined;
@@ -248,7 +246,6 @@ export class TransactionsRepository {
     }
   }
 
-  /** How many transactions each category has. One without any is left out. */
   countByCategory(userId: string) {
     return this.database
       .select({ categoryId: sql<string>`${transactionCorrection.categoryId}`, total: count() })
@@ -259,7 +256,6 @@ export class TransactionsRepository {
       .groupBy(transactionCorrection.categoryId);
   }
 
-  /** With `null`, they are left without category. */
   async moveCategory(userId: string, from: string, to: string | null) {
     const inCategory = and(
       eq(transactionCorrection.userId, userId),

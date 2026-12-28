@@ -49,10 +49,6 @@ export class CategoriesService {
     throw new CategoryNameTakenError();
   }
 
-  /**
-   * Its transactions go to `moveTo`, or are left without category when it is `null`. Without a destination, a
-   * category in use is not deleted.
-   */
   async delete(userId: string, id: string, moveTo?: string | null) {
     await this.assertExists(userId, id);
 

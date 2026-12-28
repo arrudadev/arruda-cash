@@ -4,7 +4,6 @@ import { apiRequest } from "@/global/lib/api-client";
 
 interface Deletion {
   id: string;
-  /** Where the transactions of a category in use go: another one, or `none`. */
   moveTo?: string | undefined;
 }
 

@@ -144,7 +144,6 @@ function savedDraft(transaction: Transaction | undefined): Draft {
   };
 }
 
-/** `undefined` while what does not count has no reason yet. */
 function toCorrection({ counts, categoryId, reason }: Draft): Correction | undefined {
   if (counts) {
     return { categoryId };
