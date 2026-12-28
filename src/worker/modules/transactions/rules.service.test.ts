@@ -5,9 +5,11 @@ import { createDatabase } from "@worker/platform/database/database";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import { describe, expect, it } from "vitest";
 import { createCategory } from "../../../../test/worker/create-category";
+import { createTransaction } from "../../../../test/worker/create-transaction";
 import { createUser } from "../../../../test/worker/create-user";
+import { storedCorrections } from "../../../../test/worker/stored-transactions";
 import { CategoryUsageService } from "./category-usage.service";
-import { RuleTextTakenError } from "./rules.errors";
+import { RuleTextMismatchError, RuleTextTakenError } from "./rules.errors";
 import { RulesRepository } from "./rules.repository";
 import { RulesService } from "./rules.service";
 import { TransactionsRepository } from "./transactions.repository";
@@ -64,6 +66,27 @@ describe("create", () => {
       ).rejects.toThrow(new NotFoundError("Category not found"));
     }
     await expect(service.list(userId)).resolves.toEqual([]);
+  });
+});
+
+describe("create from a transaction", () => {
+  it("tells apart why nothing was saved", async () => {
+    const [userId, other] = [await createUser(), await createUser()];
+    const transactionId = await createTransaction(userId);
+    const theirs = await createTransaction(other);
+    const create = (text: string, id = transactionId) =>
+      service.create(userId, { ...ignore(text), transactionId: id });
+    await service.create(userId, ignore("loja"));
+
+    await expect(create("loja")).rejects.toThrow(RuleTextTakenError);
+    await expect(create("mercado")).rejects.toThrow(RuleTextMismatchError);
+    for (const id of [theirs, crypto.randomUUID()]) {
+      await expect(create("ficticia", id)).rejects.toThrow(
+        new NotFoundError("Transaction not found"),
+      );
+    }
+    await expect(service.list(userId)).resolves.toHaveLength(1);
+    await expect(storedCorrections(other)).resolves.toEqual([]);
   });
 });
 

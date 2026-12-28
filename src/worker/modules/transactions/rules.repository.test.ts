@@ -269,6 +269,133 @@ describe("create", () => {
   });
 });
 
+describe("create from a transaction", () => {
+  const create = (userId: string, data: RuleData, transactionId: string, apply = false) =>
+    repository.create(userId, crypto.randomUUID(), data, apply, transactionId);
+
+  async function twoStores() {
+    const people = await scenario();
+    await people.save(people.owner, received("Loja Exemplo Centro"), received("Loja Exemplo Sul"));
+    const centre = await people.idOf(people.owner, "Loja Exemplo Centro");
+    return { ...people, centre };
+  }
+
+  it("saves the rule and gives its result to that transaction, which it then counts", async () => {
+    const { owner, centre, category } = await twoStores();
+    const id = crypto.randomUUID();
+
+    await expect(
+      repository.create(owner, id, rule("loja", { categoryId: category }), false, centre),
+    ).resolves.toBe(true);
+
+    await expect(resultsOf(owner)).resolves.toEqual([
+      {
+        description: "Loja Exemplo Centro",
+        source: "rule",
+        rule_id: id,
+        category_id: category,
+        ignored_reason: null,
+      },
+    ]);
+    await expect(repository.listByUser(owner)).resolves.toMatchObject([{ transactionCount: 1 }]);
+  });
+
+  it("replaces a correction by hand, and ignores a longer rule that takes it", async () => {
+    const { owner, centre, category } = await twoStores();
+    await transactions.correct(owner, centre, { categoryId: category });
+    await add(owner, rule("loja exemplo centro"));
+    const id = crypto.randomUUID();
+
+    await repository.create(owner, id, rule("loja"), false, centre);
+
+    await expect(resultsOf(owner)).resolves.toEqual([
+      expect.objectContaining({ source: "rule", rule_id: id, category_id: null }),
+    ]);
+  });
+
+  it("lets a later bulk apply reach it", async () => {
+    const { owner, centre, category } = await twoStores();
+    await transactions.correct(owner, centre, { categoryId: null });
+    const id = crypto.randomUUID();
+    await repository.create(owner, id, rule("loja"), false, centre);
+
+    await repository.update(owner, id, rule("loja", { categoryId: category }), true);
+
+    await expect(resultsOf(owner)).resolves.toEqual([
+      expect.objectContaining({ description: "Loja Exemplo Centro", category_id: category }),
+      expect.objectContaining({ description: "Loja Exemplo Sul", category_id: category }),
+    ]);
+  });
+
+  it("applies to the others with the same protections as always", async () => {
+    const { owner, save, idOf, category } = await twoStores();
+    await save(owner, received("Loja Exemplo Norte"), received("Loja Sumida"));
+    await transactions.correct(owner, await idOf(owner, "Loja Exemplo Sul"), { categoryId: null });
+    await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1 WHERE id = ?")
+      .bind(await idOf(owner, "Loja Sumida"))
+      .run();
+    const centre = await idOf(owner, "Loja Exemplo Centro");
+
+    await create(owner, rule("loja", { categoryId: category }), centre, true);
+
+    await expect(resultsOf(owner)).resolves.toMatchObject([
+      { description: "Loja Exemplo Centro", source: "rule", category_id: category },
+      { description: "Loja Exemplo Norte", source: "rule", category_id: category },
+      { description: "Loja Exemplo Sul", source: "user", category_id: null },
+    ]);
+  });
+
+  async function refused(userId: string, transactionId: string, text: string, apply: boolean) {
+    const rules = await repository.listByUser(userId);
+    const results = await resultsOf(userId);
+
+    await expect(create(userId, rule(text), transactionId, apply)).resolves.toBe(false);
+
+    await expect(repository.listByUser(userId)).resolves.toEqual(rules);
+    await expect(resultsOf(userId)).resolves.toEqual(results);
+  }
+
+  it.each([true, false])("saves nothing when it cannot (apply %s)", async (apply) => {
+    const { owner, centre, category } = await twoStores();
+    await transactions.correct(owner, centre, { categoryId: category });
+
+    // Not its words, and words that the transaction only has a part of.
+    await refused(owner, centre, "sul", apply);
+    await refused(owner, centre, "loj", apply);
+    await refused(owner, crypto.randomUUID(), "loja", apply);
+
+    await add(owner, rule("loja"));
+    await refused(owner, centre, "Loja!", apply);
+
+    await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1 WHERE id = ?")
+      .bind(centre)
+      .run();
+    await refused(owner, centre, "exemplo", apply);
+  });
+
+  it("does not take or change the transaction of another user", async () => {
+    const { owner, other, centre, save } = await twoStores();
+    await save(other, received("Loja Exemplo Centro"));
+
+    await refused(other, centre, "loja", true);
+
+    await expect(resultsOf(owner)).resolves.toEqual([]);
+  });
+
+  it("tells whether the words are in a transaction that can be corrected", async () => {
+    const { owner, other, centre } = await twoStores();
+
+    await expect(repository.takesTransaction(owner, centre, "exemplo centro")).resolves.toBe(true);
+    await expect(repository.takesTransaction(owner, centre, "sul")).resolves.toBe(false);
+    await expect(repository.takesTransaction(other, centre, "loja")).resolves.toBeUndefined();
+
+    await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1 WHERE id = ?")
+      .bind(centre)
+      .run();
+    await expect(repository.takesTransaction(owner, centre, "loja")).resolves.toBeUndefined();
+  });
+});
+
 describe("update", () => {
   async function applied() {
     const people = await scenario();

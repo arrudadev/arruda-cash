@@ -18,10 +18,14 @@ const text = z
   .max(100)
   .refine((value) => toMatchText(value).replaceAll(" ", "").length >= 2);
 
-const ruleSchema = z.union([
-  z.strictObject({ text, apply: z.boolean(), categoryId: z.uuid() }),
-  z.strictObject({ text, apply: z.boolean(), ignoredReason: z.enum(ignoredReasons) }),
-]);
+const ruleSchemaWith = <Shape extends z.ZodRawShape>(shape: Shape) =>
+  z.union([
+    z.strictObject({ text, apply: z.boolean(), categoryId: z.uuid(), ...shape }),
+    z.strictObject({ text, apply: z.boolean(), ignoredReason: z.enum(ignoredReasons), ...shape }),
+  ]);
+
+const ruleSchema = ruleSchemaWith({});
+const newRuleSchema = ruleSchemaWith({ transactionId: z.uuid().optional() });
 
 const previewSchema = z.strictObject({ text, ruleId: z.uuid().optional() });
 
@@ -35,7 +39,7 @@ export class RulesController {
     return c.json(await this.service.preview(c.var.user.id, text, ruleId));
   });
 
-  create = factory.createHandlers(validate("json", ruleSchema), async (c) =>
+  create = factory.createHandlers(validate("json", newRuleSchema), async (c) =>
     c.json(await this.service.create(c.var.user.id, c.req.valid("json")), 201),
   );
 
