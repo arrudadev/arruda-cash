@@ -92,11 +92,7 @@ export function RulePanel({ opened, categories, open, onClose }: RulePanelProps)
         }
       }}
       title={rule ? rule.text : "Nova regra"}
-      description={
-        current
-          ? countOf(current.transactionCount)
-          : "Vale para os próximos lançamentos importados."
-      }
+      description={current ? countOf(current) : "Vale para os próximos lançamentos importados."}
       {...(!isMobile && !rule && { initialFocus: textRef })}
       onSubmit={submit}
       overlay={
@@ -224,8 +220,10 @@ function toResult({ kind, categoryId, reason }: Draft): RuleResult | undefined {
   return reason ? { ignoredReason: reason } : undefined;
 }
 
-function countOf(count: number) {
-  return count
-    ? `Categorizou ${plural(count, "lançamento", "lançamentos")}`
-    : "Ainda não categorizou lançamentos";
+function countOf({ ignoredReason, transactionCount }: Rule) {
+  const count = plural(transactionCount, "lançamento", "lançamentos");
+  if (ignoredReason) {
+    return transactionCount ? `Aplicada a ${count}` : "Ainda não aplicada a lançamentos";
+  }
+  return transactionCount ? `Categorizou ${count}` : "Ainda não categorizou lançamentos";
 }
