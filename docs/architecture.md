@@ -212,7 +212,8 @@ A rule gives a category, or a reason not to count, to the transactions whose des
 - A rule acts when a transaction is imported for the first time. One that is read again is not changed, even with no
   category.
 - Creating or editing a rule can also apply it to what was already imported. It changes only the transactions that it
-  is the best rule for, and never what the user corrected. What it had categorized and no longer matches stays.
+  is the best rule for, and never what the user corrected or what waits for review. What it had categorized and no
+  longer matches stays.
 - What a rule decided is stored, so editing or deleting one changes nothing by itself.
 - `POST /api/rules/preview` tells what a rule would find and change before it is saved. The text of a rule only goes in
   request bodies.
