@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { CategoryUsageService } from "@worker/modules/transactions/category-usage.service";
+import { RulesRepository } from "@worker/modules/transactions/rules.repository";
 import { TransactionsRepository } from "@worker/modules/transactions/transactions.repository";
 import { createDatabase } from "@worker/platform/database/database";
 import { NotFoundError, ValidationError } from "@worker/platform/http/app-error";
@@ -16,6 +17,13 @@ import { CategoriesRepository } from "./categories.repository";
 import { CategoriesService } from "./categories.service";
 
 const database = createDatabase(env.DB);
+const rules = new RulesRepository(database);
+
+async function addRule(userId: string, categoryId: string) {
+  const id = crypto.randomUUID();
+  await rules.create(userId, id, { text: "loja", matchText: "loja", categoryId }, false);
+  return id;
+}
 const service = new CategoriesService(
   new CategoriesRepository(database),
   new CategoryUsageService(new TransactionsRepository(database)),
@@ -42,8 +50,8 @@ describe("list", () => {
     await createTransaction(userId);
 
     await expect(service.list(userId)).resolves.toEqual([
-      { ...leisure, transactionCount: 0 },
-      { ...market, transactionCount: 2 },
+      { ...leisure, transactionCount: 0, ruleCount: 0 },
+      { ...market, transactionCount: 2, ruleCount: 0 },
     ]);
   });
 });
@@ -55,7 +63,9 @@ describe("create", () => {
     const created = await service.create(userId, { name: "Mercado", color: "pink" });
 
     expect(created).toEqual({ id: expect.any(String), name: "Mercado", color: "pink" });
-    await expect(service.list(userId)).resolves.toEqual([{ ...created, transactionCount: 0 }]);
+    await expect(service.list(userId)).resolves.toEqual([
+      { ...created, transactionCount: 0, ruleCount: 0 },
+    ]);
   });
 
   it.each([
@@ -79,7 +89,7 @@ describe("update", () => {
     await service.update(userId, id, { name: "Mercado", color: "pink" });
 
     await expect(service.list(userId)).resolves.toEqual([
-      { id, name: "Mercado", color: "pink", transactionCount: 0 },
+      { id, name: "Mercado", color: "pink", transactionCount: 0, ruleCount: 0 },
     ]);
   });
 
@@ -103,7 +113,7 @@ describe("update", () => {
       NotFoundError,
     );
     await expect(service.list(owner)).resolves.toEqual([
-      { id, name: "Mercado", color: "pink", transactionCount: 0 },
+      { id, name: "Mercado", color: "pink", transactionCount: 0, ruleCount: 0 },
     ]);
   });
 });
@@ -199,5 +209,44 @@ describe("delete", () => {
 
     await expect(namesOf(userId)).resolves.toContain("Mercado");
     await expect(storedCorrections(userId)).resolves.toMatchObject([{ category_id: market }]);
+  });
+});
+
+describe("delete a category that rules use", () => {
+  async function scenario() {
+    const userId = await createUser();
+    const market = await service.create(userId, { name: "Mercado", color: "pink" });
+    const leisure = await service.create(userId, { name: "Lazer", color: "purple" });
+    await addRule(userId, market.id);
+    return { userId, market, leisure };
+  }
+
+  it("refuses without a destination, even with no transaction", async () => {
+    const { userId, market } = await scenario();
+
+    await expect(service.delete(userId, market.id)).rejects.toThrow(CategoryInUseError);
+
+    await expect(service.list(userId)).resolves.toHaveLength(2);
+  });
+
+  it("moves the rules to the destination", async () => {
+    const { userId, market, leisure } = await scenario();
+
+    await service.delete(userId, market.id, leisure.id);
+
+    await expect(service.list(userId)).resolves.toEqual([
+      { ...leisure, transactionCount: 0, ruleCount: 1 },
+    ]);
+  });
+
+  it("deletes the rules when the destination is none", async () => {
+    const { userId, market, leisure } = await scenario();
+
+    await service.delete(userId, market.id, null);
+
+    await expect(rules.listByUser(userId)).resolves.toEqual([]);
+    await expect(service.list(userId)).resolves.toEqual([
+      { ...leisure, transactionCount: 0, ruleCount: 0 },
+    ]);
   });
 });

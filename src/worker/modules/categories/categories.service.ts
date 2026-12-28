@@ -9,7 +9,7 @@ import type { CategoriesRepository, Category, CategoryData } from "./categories.
 
 export type CategoryInput = Pick<CategoryData, "name" | "color">;
 
-export type ListedCategory = Category & { transactionCount: number };
+export type ListedCategory = Category & { transactionCount: number; ruleCount: number };
 
 export class CategoriesService {
   constructor(
@@ -23,7 +23,10 @@ export class CategoriesService {
       this.usage.countByCategory(userId),
     ]);
     return categories
-      .map((category) => ({ ...category, transactionCount: counts.get(category.id) ?? 0 }))
+      .map((category) => ({
+        ...category,
+        ...(counts.get(category.id) ?? { transactionCount: 0, ruleCount: 0 }),
+      }))
       .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
   }
 

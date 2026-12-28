@@ -32,7 +32,7 @@ async function categoriesOf(person: Person) {
 
 async function add(person: Person, name = `Categoria ${crypto.randomUUID()}`) {
   const response = await call(person, "POST", "", { name, color: "blue" });
-  return { ...((await response.json()) as Category), transactionCount: 0 };
+  return { ...((await response.json()) as Category), transactionCount: 0, ruleCount: 0 };
 }
 
 beforeAll(async () => {
@@ -73,7 +73,7 @@ describe("POST /api/categories", () => {
     expect(response.status).toBe(201);
     const created = (await response.json()) as Category;
     expect(created).toEqual({ id: expect.any(String), name: "Mercado", color: "pink" });
-    const listed = { ...created, transactionCount: 0 };
+    const listed = { ...created, transactionCount: 0, ruleCount: 0 };
     await expect(categoriesOf(bia)).resolves.toContainEqual(listed);
     await expect(categoriesOf(ana)).resolves.not.toContainEqual(listed);
   });
@@ -112,6 +112,7 @@ describe("PATCH /api/categories/:id", () => {
       name: "Casa",
       color: "orange",
       transactionCount: 0,
+      ruleCount: 0,
     });
   });
 
@@ -175,13 +176,18 @@ describe("DELETE /api/categories/:id", () => {
     const refused = await call(ana, "DELETE", `/${category.id}`);
     expect(refused.status).toBe(409);
     await expect(errorOf(refused)).resolves.toMatchObject({ code: "CATEGORY_IN_USE" });
-    await expect(categoriesOf(ana)).resolves.toContainEqual({ ...category, transactionCount: 1 });
+    await expect(categoriesOf(ana)).resolves.toContainEqual({
+      ...category,
+      transactionCount: 1,
+      ruleCount: 0,
+    });
 
     const moved = await call(ana, "DELETE", `/${category.id}?moveTo=${destination.id}`);
     expect(moved.status).toBe(204);
     await expect(categoriesOf(ana)).resolves.toContainEqual({
       ...destination,
       transactionCount: 1,
+      ruleCount: 0,
     });
   });
 
