@@ -23,7 +23,7 @@ export function ColorField({ defaultValue }: { defaultValue: CategoryColor }) {
             key={color}
             value={color}
             aria-label={colors[color].label}
-            // A swatch in place of the circle with a dot that the component draws.
+            // The component replaces its children with its own dot, so the swatch is a pseudo-element.
             className={cn(
               "size-11 items-center justify-center rounded-lg border-2 border-transparent bg-transparent *:hidden before:size-6 before:rounded-full after:inset-0 dark:bg-transparent data-checked:border-foreground data-checked:bg-transparent dark:data-checked:bg-transparent",
               colors[color].swatch,
