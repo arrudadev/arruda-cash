@@ -168,7 +168,7 @@ step does little, and any of them can be repeated without changing the result.
   purchase and each other one a month after the one before, on the day of the month that the bank sent but never before
   the purchase, so `date` may differ from `occurredAt`, which is the instant the bank sent.
 - The payment of a card bill from a bank account is imported along with the purchases of the card, because Pluggy does
-  not identify it there. That is why the list shows no total.
+  not identify it there. The user leaves it out of the totals, as in [Corrections](#corrections).
 - `finish` looks at the saved transactions that the run did not see, although `occurredAt` is inside the period it
   read. One that is equal to another first saved after the last run that found it only changed its ID, and keeps its
   record. That run may have stopped before its `finish`. A correction made on the other record goes to the one that is
@@ -190,6 +190,21 @@ fails, the category is left empty, and can be deleted again.
 
 Requests may overlap, so a category may be used or deleted after it was checked. The foreign key refuses the write
 then, and the repository answers as if the service had seen it.
+
+### Totals
+
+What was spent is the expenses less the refunds. A transaction left out by a correction, or waiting for review, does not
+count. One with no category does. `POST /api/transactions/search` answers with two totals, in the same batch as the
+list, so they never disagree with it:
+
+- `monthSummary` covers the whole month, whatever the search, the filters, the tab or the page. It also says how many
+  expenses and refunds it is made of, and how many were ignored or are waiting for review. One that is both is counted
+  as ignored. The tab of what is to review is not by month, so it does not show it.
+- `dayTotals` follows the search, the filters and the tab, and has the days of the page, each whole even when the page
+  has only a part of it. A day with nothing that counts has none, so the tabs of the ignored and of the review show
+  none.
+
+Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
 
 ### Synchronizing
 
