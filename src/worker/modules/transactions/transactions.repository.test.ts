@@ -282,6 +282,17 @@ describe("savePage with rules", () => {
     ]);
   });
 
+  it("does not give a rule created meanwhile to what a repeated page had already saved", async () => {
+    const { owner, account } = await scenario();
+    const page = [received()];
+    await repository.savePage(owner, account.id, "run-1", page);
+    await addRule(owner, "loja", { ignoredReason: "other" });
+
+    await repository.savePage(owner, account.id, "run-1", page);
+
+    await expect(correctionsOf(owner)).resolves.toEqual([]);
+  });
+
   it("changes nothing when the same page is saved again, whatever the rules are now", async () => {
     const { owner, account } = await scenario();
     const page = [received({ description: "Loja A" }), received({ description: "Loja B" })];

@@ -151,14 +151,11 @@ export class TransactionsRepository {
             updatedAt: sql`excluded.updated_at`,
           },
         }),
-      // Only to what this run saw first. A repeated page finds their results, and changes nothing.
+      // Only the rows that this call created have its IDs: one that was there kept its own.
       applyRules(
         this.database,
-        sql`t.user_id = ${userId} AND t.first_seen_run_id = ${runId}
-          AND t.pluggy_transaction_id IN (
-            SELECT value ->> 'pluggyTransactionId' FROM json_each(${rows})
-          )`,
-      ).onConflictDoNothing(),
+        sql`t.user_id = ${userId} AND t.id IN (SELECT value ->> 'id' FROM json_each(${rows}))`,
+      ),
     ]);
   }
 
