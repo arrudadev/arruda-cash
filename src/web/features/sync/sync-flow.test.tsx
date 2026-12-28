@@ -120,6 +120,17 @@ describe("sync flow", () => {
     expect(requests("GET")).toHaveLength(4);
   });
 
+  it("loads the categories and the rules again when it ends, for what was categorized", async () => {
+    await open("/categories", { state: "running" });
+    await eventually(() => expect(requests("GET", "/api/rules")).toHaveLength(1));
+    expect(requests("GET", "/api/categories")).toHaveLength(1);
+
+    await finish({ added: 2 });
+
+    await eventually(() => expect(requests("GET", "/api/rules")).toHaveLength(2));
+    expect(requests("GET", "/api/categories")).toHaveLength(2);
+  });
+
   it("starts, blocks the button until the end and loads the accounts again", async () => {
     const user = await open("/accounts", { state: "idle", lastCompletedAt: null });
     await screen.findByRole("region", { name: "Banco Exemplo" });

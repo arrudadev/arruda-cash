@@ -1,9 +1,11 @@
 import { type Mock, vi } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
+import type { Rule, RulePreview, RuleResult } from "@/features/rules/lib/rules";
 import type { SyncStatus } from "@/features/sync/lib/sync";
 import type { Correction, Transaction } from "@/features/transactions/lib/transactions";
 import { overview } from "./accounts-fixtures";
+import { preview } from "./rules-fixtures";
 import { syncStatus } from "./sync-fixtures";
 import { search } from "./transactions-fixtures";
 
@@ -20,6 +22,8 @@ interface FakeApi {
   sync: SyncStatus;
   transactions: Transaction[];
   categories: Category[];
+  rules: Rule[];
+  preview: RulePreview;
   requests: ApiRequest[];
   responses: Map<string, Respond>;
   respond(route: string, response: Respond): void;
@@ -29,8 +33,9 @@ interface FakeApi {
 
 /**
  * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
- * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories`, in the order they
- * were added. `respond` replaces the answer of one `"METHOD /path"`.
+ * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories` and `rules`, in the
+ * order they were added. A rule finds `preview`, whatever its text. `respond` replaces the answer of one
+ * `"METHOD /path"`.
  */
 export function fakeApi(initial: AccountsOverview = overview()) {
   const api: FakeApi = {
@@ -38,6 +43,8 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     sync: syncStatus(),
     transactions: [],
     categories: [],
+    rules: [],
+    preview: preview(),
     requests: [],
     responses: new Map<string, Respond>(),
     respond(route, response) {
@@ -75,6 +82,9 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (categoryPath !== undefined || path === "/api/categories") {
         const moveTo = url.searchParams.get("moveTo");
         return categories(api, method, categoryId, init?.body, moveTo);
+      }
+      if (path.startsWith("/api/rules")) {
+        return rules(api, method, path.slice("/api/rules".length), init?.body);
       }
       const [, id, action] =
         path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction))?$/) ?? [];
@@ -128,5 +138,35 @@ function categories(
     return Response.json(created, { status: 201 });
   }
   api.categories = api.categories.map((item) => (item.id === id ? { ...item, ...data } : item));
+  return new Response(null, { status: 204 });
+}
+
+function rules(api: FakeApi, method: string, path: string, body: unknown) {
+  if (method === "GET") {
+    return Response.json(api.rules);
+  }
+  if (path === "/preview") {
+    return Response.json(api.preview);
+  }
+  const id = path.slice(1);
+  if (method === "DELETE") {
+    api.rules = api.rules.filter((item) => item.id !== id);
+    return new Response(null, { status: 204 });
+  }
+  const { text, apply, ...result } = JSON.parse(String(body)) as {
+    text: string;
+    apply: boolean;
+  } & RuleResult;
+  const data = { text, categoryId: null, ignoredReason: null, ...result };
+  if (method === "POST") {
+    const created = {
+      ...data,
+      id: crypto.randomUUID(),
+      transactionCount: apply ? api.preview.changes : 0,
+    };
+    api.rules = [...api.rules, created];
+    return Response.json({ id: created.id }, { status: 201 });
+  }
+  api.rules = api.rules.map((item) => (item.id === id ? { ...item, ...data } : item));
   return new Response(null, { status: 204 });
 }
