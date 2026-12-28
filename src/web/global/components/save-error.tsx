@@ -1,8 +1,12 @@
 import { CircleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/global/components/ui/alert";
-import { codeMessage } from "../lib/error-message";
 
-export function SaveError({ error }: { error: Error }) {
+interface SaveErrorProps {
+  /** Why it failed, when there is something to say besides trying again. */
+  message: string | undefined;
+}
+
+export function SaveError({ message }: SaveErrorProps) {
   return (
     <Alert
       variant="destructive"
@@ -11,7 +15,7 @@ export function SaveError({ error }: { error: Error }) {
       <CircleAlert aria-hidden />
       <AlertTitle>Não foi possível salvar</AlertTitle>
       <AlertDescription>
-        {codeMessage(error) ?? "O que você digitou continua aqui. Tente de novo."}
+        {message ?? "O que você digitou continua aqui. Tente de novo."}
       </AlertDescription>
     </Alert>
   );
