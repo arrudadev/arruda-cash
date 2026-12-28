@@ -22,6 +22,8 @@ interface SidePanelProps {
   children: ReactNode;
   /** One of the buttons should submit. */
   footer: ReactNode;
+  /** A panel that opens over this one. Outside of the form, or submitting it would submit this one too. */
+  overlay?: ReactNode;
 }
 
 export function SidePanel({
@@ -33,6 +35,7 @@ export function SidePanel({
   initialFocus,
   children,
   footer,
+  overlay,
 }: SidePanelProps) {
   const isMobile = useIsMobile();
 
@@ -75,6 +78,7 @@ export function SidePanel({
             {footer}
           </DrawerFooter>
         </form>
+        {overlay}
       </DrawerContent>
     </Drawer>
   );

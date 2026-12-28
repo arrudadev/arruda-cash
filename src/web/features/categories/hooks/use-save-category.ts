@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/global/lib/api-client";
-import { type CategoryColor, categoriesQueryKey } from "../lib/categories";
+import { type Category, type CategoryColor, categoriesQueryKey } from "../lib/categories";
 
 interface CategoryForm {
   id?: string;
@@ -12,11 +12,12 @@ export function useSaveCategory() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    // Only creating answers with something.
     mutationFn: ({ id, ...body }: CategoryForm) =>
-      apiRequest(id ? `/api/categories/${id}` : "/api/categories", {
-        method: id ? "PATCH" : "POST",
-        body,
-      }),
+      apiRequest<Pick<Category, "id"> | undefined>(
+        id ? `/api/categories/${id}` : "/api/categories",
+        { method: id ? "PATCH" : "POST", body },
+      ),
     // A refusal may mean that the list is out of date, so it is loaded again too.
     onSettled: () => queryClient.invalidateQueries({ queryKey: categoriesQueryKey }),
   });
