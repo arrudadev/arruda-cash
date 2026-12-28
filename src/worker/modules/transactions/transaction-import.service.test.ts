@@ -7,10 +7,12 @@ import { createAccount } from "../../../../test/worker/create-account";
 import { createUser } from "../../../../test/worker/create-user";
 import { type FakeTransaction, fakePluggy } from "../../../../test/worker/fake-pluggy";
 import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
+import { RulesRepository } from "./rules.repository";
 import { type ImportAccount, TransactionImportService } from "./transaction-import.service";
 import { TransactionsRepository } from "./transactions.repository";
 
 const repository = new TransactionsRepository(createDatabase(env.DB));
+const rules = new RulesRepository(createDatabase(env.DB));
 const from = "2026-01-01";
 
 let owner: string;
@@ -156,6 +158,45 @@ describe("importPage", () => {
       service.importPage(other, otherAccount, { runId: "run-1", from, after: null }),
     ).rejects.toMatchObject({ code: "PLUGGY_NOT_CONFIGURED" });
     expect(pluggy.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("rules", () => {
+  const rule = () =>
+    rules.create(
+      owner,
+      crypto.randomUUID(),
+      { text: "loja", matchText: "loja", ignoredReason: "other" },
+      false,
+    );
+
+  it("categorizes what a synchronization sees for the first time, and only that", async () => {
+    bankSends(on("2026-03-01", "old", { description: "Loja Exemplo" }));
+    await run("run-1");
+    await rule();
+    bankSends(
+      on("2026-03-01", "old", { description: "Loja Exemplo" }),
+      on("2026-03-02", "new", { description: "Loja Exemplo" }),
+    );
+
+    await run("run-2");
+
+    const [, added] = await storedTransactions(owner);
+    await expect(storedCorrections(owner)).resolves.toEqual([
+      { transaction_id: added?.id, category_id: null, ignored_reason: "other" },
+    ]);
+  });
+
+  it("does not give old transactions a result when a new connection changes their IDs", async () => {
+    bankSends(on("2026-03-01", "old", { description: "Loja Exemplo" }));
+    await run("run-1");
+    await rule();
+    bankSends(on("2026-03-01", "new", { description: "Loja Exemplo" }));
+
+    await run("run-2");
+
+    await expect(storedTransactions(owner)).resolves.toHaveLength(1);
+    await expect(storedCorrections(owner)).resolves.toEqual([]);
   });
 });
 

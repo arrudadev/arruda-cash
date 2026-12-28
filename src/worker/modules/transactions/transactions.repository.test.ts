@@ -7,6 +7,7 @@ import { createCategory } from "../../../../test/worker/create-category";
 import { createUser } from "../../../../test/worker/create-user";
 import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
 import { DestinationNotFoundError } from "../categories/categories.errors";
+import { type RuleResult, RulesRepository } from "./rules.repository";
 import { toMatchText, toSearchText } from "./search-text";
 import {
   type TransactionData,
@@ -15,6 +16,13 @@ import {
 } from "./transactions.repository";
 
 const repository = new TransactionsRepository(createDatabase(env.DB));
+const rules = new RulesRepository(createDatabase(env.DB));
+
+async function addRule(userId: string, text: string, result: RuleResult, apply = false) {
+  const id = crypto.randomUUID();
+  await rules.create(userId, id, { text, matchText: toMatchText(text), ...result }, apply);
+  return id;
+}
 
 function received(changes: Partial<TransactionData> = {}): TransactionData {
   const date = changes.date ?? "2026-03-10";
@@ -218,6 +226,88 @@ describe("savePage", () => {
     await env.DB.prepare("DELETE FROM bank_account WHERE id = ?").bind(account.id).run();
 
     await expect(storedTransactions(owner)).resolves.toEqual([]);
+  });
+});
+
+describe("savePage with rules", () => {
+  const byRule = (categoryId: string | null, ignoredReason: string | null, ruleId: string) => ({
+    source: "rule",
+    rule_id: ruleId,
+    category_id: categoryId,
+    ignored_reason: ignoredReason,
+  });
+
+  async function correctionsOf(userId: string) {
+    const { results } = await env.DB.prepare(
+      `SELECT t.description, c.source, c.rule_id, c.category_id, c.ignored_reason
+       FROM transaction_correction AS c JOIN bank_transaction AS t ON t.id = c.transaction_id
+       WHERE c.user_id = ? ORDER BY t.description`,
+    )
+      .bind(userId)
+      .all();
+    return results;
+  }
+
+  it("gives what is new the result of the best rule, in the same batch", async () => {
+    const { owner, account } = await scenario();
+    const category = await createCategory(owner);
+    const store = await addRule(owner, "loja", { categoryId: category });
+    const bill = await addRule(owner, "pagamento fatura", { ignoredReason: "card_bill" });
+
+    await repository.savePage(owner, account.id, "run-1", [
+      received({ description: "Loja Exemplo" }),
+      received({ description: "PAGAMENTO-FATURA" }),
+      received({ description: "Outra" }),
+    ]);
+
+    await expect(correctionsOf(owner)).resolves.toEqual([
+      { description: "Loja Exemplo", ...byRule(category, null, store) },
+      { description: "PAGAMENTO-FATURA", ...byRule(null, "card_bill", bill) },
+    ]);
+  });
+
+  it("does not change what an earlier run saw first, even with no category", async () => {
+    const { owner, account } = await scenario();
+    const old = received();
+    await repository.savePage(owner, account.id, "run-1", [old]);
+    const id = await addRule(owner, "loja", { ignoredReason: "other" });
+
+    await repository.savePage(owner, account.id, "run-2", [
+      old,
+      received({ description: "Loja Nova" }),
+    ]);
+
+    await expect(correctionsOf(owner)).resolves.toEqual([
+      { description: "Loja Nova", ...byRule(null, "other", id) },
+    ]);
+  });
+
+  it("changes nothing when the same page is saved again, whatever the rules are now", async () => {
+    const { owner, account } = await scenario();
+    const page = [received({ description: "Loja A" }), received({ description: "Loja B" })];
+    const first = await addRule(owner, "loja", { ignoredReason: "other" });
+    await repository.savePage(owner, account.id, "run-1", page);
+    const [a] = await storedTransactions(owner);
+    await repository.correct(owner, a?.id ?? "", { categoryId: null });
+    await addRule(owner, "loja b", { ignoredReason: "returned" });
+    const before = await correctionsOf(owner);
+
+    await repository.savePage(owner, account.id, "run-1", page);
+
+    await expect(correctionsOf(owner)).resolves.toEqual(before);
+    expect(before).toEqual([
+      expect.objectContaining({ description: "Loja A", source: "user" }),
+      { description: "Loja B", ...byRule(null, "other", first) },
+    ]);
+  });
+
+  it("does not use the rules of another user", async () => {
+    const { owner, other, otherAccount } = await scenario();
+    await addRule(owner, "loja", { ignoredReason: "other" });
+
+    await repository.savePage(other, otherAccount.id, "run-1", [received()]);
+
+    await expect(correctionsOf(other)).resolves.toEqual([]);
   });
 });
 
@@ -1041,6 +1131,65 @@ describe("listReplacements and closeRun", () => {
     await expect(storedCorrections(owner)).resolves.toEqual([
       { transaction_id: kept.id, category_id: null, ignored_reason: reason },
     ]);
+  });
+
+  /** A record saved in `run-1` and its duplicate in `run-2`, each with what `kept` and `duplicate` say. */
+  async function mixedScenario(
+    kept: "rule" | "user" | "nothing",
+    duplicate: "rule" | "user" | "nothing",
+  ) {
+    const people = await scenario();
+    const { owner, account } = people;
+    await repository.savePage(owner, account.id, "run-1", [received()]);
+    let rule = "";
+    if (kept === "rule") {
+      rule = await addRule(owner, "loja", { ignoredReason: "other" }, true);
+      await rules.delete(owner, rule);
+    }
+    if (duplicate === "rule") {
+      rule = await addRule(owner, "loja ficticia", { ignoredReason: "returned" });
+    }
+    await repository.savePage(owner, account.id, "run-2", [received()]);
+    const [first, second] = await storedTransactions(owner);
+    if (kept === "user") {
+      await repository.correct(owner, first?.id ?? "", { ignoredReason: "passed_on" });
+    }
+    if (duplicate === "user") {
+      await repository.correct(owner, second?.id ?? "", { ignoredReason: "own_transfer" });
+    }
+    return { ...people, keptId: first?.id ?? "" };
+  }
+
+  it.each([
+    ["rule", "nothing", "other"],
+    ["rule", "rule", "other"],
+    ["rule", "user", "own_transfer"],
+    ["user", "rule", "passed_on"],
+    ["user", "user", "passed_on"],
+    ["nothing", "user", "own_transfer"],
+    ["nothing", "rule", null],
+  ] as const)(
+    "with %s on the record that stays and %s on the duplicate, ends as %s",
+    async (kept, duplicate, reason) => {
+      const { owner, account, keptId } = await mixedScenario(kept, duplicate);
+
+      const replacements = await repository.listReplacements(owner, account.id, period);
+      await repository.closeRun(owner, account.id, period, replacements);
+
+      await expect(storedCorrections(owner)).resolves.toEqual(
+        reason ? [{ transaction_id: keptId, category_id: null, ignored_reason: reason }] : [],
+      );
+    },
+  );
+
+  it("does not let another user drop what a rule said", async () => {
+    const { owner, other, account } = await mixedScenario("rule", "user");
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    const before = await storedCorrections(owner);
+
+    await repository.closeRun(other, account.id, period, replacements);
+
+    await expect(storedCorrections(owner)).resolves.toEqual(before);
   });
 
   it("leaves nothing behind when the record that would stay is gone", async () => {

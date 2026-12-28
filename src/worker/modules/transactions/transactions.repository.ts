@@ -16,10 +16,12 @@ import {
   lt,
   ne,
   notExists,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
+import { applyRules } from "./rules.repository";
 import { bankTransaction, transactionCorrection } from "./transactions.schema";
 
 type Row = typeof bankTransaction.$inferSelect;
@@ -114,36 +116,50 @@ export class TransactionsRepository {
         occurredAt: transaction.occurredAt.getTime(),
       })),
     );
+    const now = sql`cast(unixepoch('subsecond') * 1000 as integer)`;
 
-    await this.database.run(sql`
-      INSERT INTO bank_transaction (
-        id, user_id, account_id, pluggy_transaction_id, date, occurred_at, amount_cents, description,
-        search_text, match_text, installment_number, installment_total, first_seen_run_id,
-        last_seen_run_id
-      )
-      SELECT
-        value ->> 'id', ${userId}, ${accountId}, value ->> 'pluggyTransactionId', value ->> 'date',
-        value ->> 'occurredAt', value ->> 'amountCents', value ->> 'description',
-        value ->> 'searchText', value ->> 'matchText', value ->> 'installmentNumber',
-        value ->> 'installmentTotal', ${runId}, ${runId}
-      FROM json_each(${rows})
-      WHERE true
-      ON CONFLICT (user_id, pluggy_transaction_id) DO UPDATE SET
-        account_id = excluded.account_id,
-        date = excluded.date,
-        occurred_at = excluded.occurred_at,
-        amount_cents = excluded.amount_cents,
-        description = excluded.description,
-        search_text = excluded.search_text,
-        match_text = excluded.match_text,
-        installment_number = excluded.installment_number,
-        installment_total = excluded.installment_total,
-        last_seen_run_id = excluded.last_seen_run_id,
-        last_seen_at = excluded.last_seen_at,
-        missing_since = NULL,
-        kept_at = NULL,
-        updated_at = excluded.updated_at
-    `);
+    await this.database.batch([
+      this.database
+        .insert(bankTransaction)
+        // In the order of the columns of the table.
+        .select(sql`
+          SELECT
+            value ->> 'id', ${userId}, ${accountId}, value ->> 'pluggyTransactionId',
+            value ->> 'date', value ->> 'occurredAt', value ->> 'amountCents',
+            value ->> 'description', value ->> 'searchText', value ->> 'matchText',
+            value ->> 'installmentNumber', value ->> 'installmentTotal', ${runId}, ${runId}, ${now},
+            NULL, NULL, ${now}, ${now}
+          FROM json_each(${rows})
+          WHERE true
+        `)
+        .onConflictDoUpdate({
+          target: [bankTransaction.userId, bankTransaction.pluggyTransactionId],
+          set: {
+            accountId: sql`excluded.account_id`,
+            date: sql`excluded.date`,
+            occurredAt: sql`excluded.occurred_at`,
+            amountCents: sql`excluded.amount_cents`,
+            description: sql`excluded.description`,
+            searchText: sql`excluded.search_text`,
+            matchText: sql`excluded.match_text`,
+            installmentNumber: sql`excluded.installment_number`,
+            installmentTotal: sql`excluded.installment_total`,
+            lastSeenRunId: sql`excluded.last_seen_run_id`,
+            lastSeenAt: sql`excluded.last_seen_at`,
+            missingSince: null,
+            keptAt: null,
+            updatedAt: sql`excluded.updated_at`,
+          },
+        }),
+      // Only to what this run saw first. A repeated page finds their results, and changes nothing.
+      applyRules(
+        this.database,
+        sql`t.user_id = ${userId} AND t.first_seen_run_id = ${runId}
+          AND t.pluggy_transaction_id IN (
+            SELECT value ->> 'pluggyTransactionId' FROM json_each(${rows})
+          )`,
+      ).onConflictDoNothing(),
+    ]);
   }
 
   async search(
@@ -392,10 +408,32 @@ export class TransactionsRepository {
       eq(bankTransaction.userId, userId),
       eq(bankTransaction.accountId, accountId),
     );
+    const isInAccount = (transactionId: SQL) =>
+      exists(
+        this.database
+          .select({ id: bankTransaction.id })
+          .from(bankTransaction)
+          .where(and(inAccount, sql`${bankTransaction.id} = ${transactionId}`)),
+      );
 
     await this.database.batch([
+      // What a rule said on the record that stays gives way to what the user said on the duplicate.
+      this.database.delete(transactionCorrection).where(
+        and(
+          eq(transactionCorrection.userId, userId),
+          eq(transactionCorrection.source, "rule"),
+          isInAccount(sql`${transactionCorrection.transactionId}`),
+          sql`${transactionCorrection.transactionId} IN (
+              SELECT replacement.value ->> 'id' FROM json_each(${replaced}) AS replacement
+              JOIN transaction_correction AS by_user
+                ON by_user.transaction_id = replacement.value ->> 'duplicateId'
+              WHERE by_user.user_id = ${userId} AND by_user.source = 'user'
+            )`,
+        ),
+      ),
       // Before the delete, which would take the correction of the duplicate with it. When the record that stays
-      // already has one, it wins.
+      // already has one, it wins. The one of a rule goes with the duplicate, so that a new connection does not
+      // give old transactions what the rules say today.
       this.database
         .update(transactionCorrection)
         .set({ transactionId: sql`replacement.id` })
@@ -406,13 +444,9 @@ export class TransactionsRepository {
         .where(
           and(
             eq(transactionCorrection.userId, userId),
+            eq(transactionCorrection.source, "user"),
             sql`${transactionCorrection.transactionId} = replacement.duplicate_id`,
-            exists(
-              this.database
-                .select({ id: bankTransaction.id })
-                .from(bankTransaction)
-                .where(and(inAccount, sql`${bankTransaction.id} = replacement.id`)),
-            ),
+            isInAccount(sql`replacement.id`),
             notExists(
               this.database
                 .select({ id: own.transactionId })
