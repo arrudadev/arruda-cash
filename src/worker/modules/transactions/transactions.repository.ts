@@ -375,7 +375,7 @@ export class TransactionsRepository {
               this.database
                 .select({ id: own.transactionId })
                 .from(own)
-                .where(sql`${own.transactionId} = replacement.id`),
+                .where(and(eq(own.userId, userId), sql`${own.transactionId} = replacement.id`)),
             ),
           ),
         ),
