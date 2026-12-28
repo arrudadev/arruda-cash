@@ -199,7 +199,6 @@ describe("POST /api/transactions/search", () => {
       total: 0,
       counts: { all: 0, review: 0, ignored: 0 },
       hasAny: true,
-      // The total of the month does not follow the filters.
       monthSummary: { ...noSummary, spentCents: 1000, expenses: 1 },
       dayTotals: [],
     });

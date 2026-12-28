@@ -45,7 +45,6 @@ export interface MonthSummary {
   expenses: number;
   refundCents: number;
   refunds: number;
-  /** Left out of the totals, apart from each other. */
   ignored: number;
   review: number;
 }
@@ -61,7 +60,6 @@ export interface TransactionResults {
   counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
   monthSummary: MonthSummary;
-  /** Of the whole day, for the days of the page that have something that counts. */
   dayTotals: DayTotal[];
 }
 
@@ -82,7 +80,6 @@ export function formatAmount(cents: number) {
   return `${sign}${money.format(Math.abs(cents) / 100)}`;
 }
 
-/** Spending has no sign, and a total where more came back has the one of the refunds. */
 export function formatSpent(cents: number) {
   return cents < 0 ? formatAmount(-cents) : money.format(cents / 100);
 }
