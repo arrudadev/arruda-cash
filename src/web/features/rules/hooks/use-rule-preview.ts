@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "@/global/lib/api-client";
 import { hasEnoughText, type RulePreview, rulePreviewQueryKey } from "../lib/rules";
 
-/** What a rule with `text` would find, asked a moment after the typing stops. */
 export function useRulePreview(text: string, ruleId?: string) {
   const typed = text.trim();
   const [searched, setSearched] = useState(typed);

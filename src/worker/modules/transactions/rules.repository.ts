@@ -8,13 +8,12 @@ import { transactionCorrection, transactionRule } from "./transactions.schema";
 
 export type RuleResult = { categoryId: string } | { ignoredReason: IgnoredReason };
 
-/** `matchText` is the `text` in the format of `toMatchText`, and cannot be empty. */
+/** `matchText` cannot be empty. */
 export type RuleData = { text: string; matchText: string } & RuleResult;
 
 export interface Preview {
-  /** Transactions that have the words. */
   found: number;
-  /** The ones that the rule would give its result to, if applied. */
+  /** What applying would reach, even if it already has the result of the rule. */
   changes: number;
   latest: { id: string; date: string; amountCents: number }[];
 }
