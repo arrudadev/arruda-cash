@@ -1,4 +1,5 @@
 import {
+  type MonthSummary,
   pageSize,
   type Transaction,
   type TransactionResults,
@@ -46,11 +47,33 @@ export function search(
   const toReview = categorized.filter((item) => item.needsReview);
   const ignored = matching.filter((item) => item.date.startsWith(month) && item.ignoredReason);
   const shown = { all: ofMonth, review: toReview, ignored }[view];
+  const wholeMonth = all.filter((item) => item.date.startsWith(month));
 
   return {
     items: shown.slice((page - 1) * pageSize, page * pageSize),
     total: shown.length,
     counts: { all: ofMonth.length, review: toReview.length, ignored: ignored.length },
     hasAny: all.length > 0,
+    monthSummary: summarize(month, wholeMonth),
+  };
+}
+
+const counts = ({ needsReview, ignoredReason }: Transaction) => !needsReview && !ignoredReason;
+
+function spentIn(items: Transaction[]) {
+  return items.filter(counts).reduce((total, { amountCents }) => total - amountCents, 0);
+}
+
+function summarize(month: string, items: Transaction[]): MonthSummary {
+  const expenses = items.filter((item) => counts(item) && item.amountCents < 0);
+  const refunds = items.filter((item) => counts(item) && item.amountCents > 0);
+  return {
+    month,
+    spentCents: spentIn(items),
+    expenses: expenses.length,
+    refundCents: refunds.reduce((total, { amountCents }) => total + amountCents, 0),
+    refunds: refunds.length,
+    ignored: items.filter(({ ignoredReason }) => ignoredReason).length,
+    review: items.filter(({ needsReview, ignoredReason }) => needsReview && !ignoredReason).length,
   };
 }

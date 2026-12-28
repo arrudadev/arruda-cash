@@ -19,6 +19,7 @@ import { plural } from "@/global/lib/plural";
 import { Filters } from "../components/filters";
 import { FiltersDrawer } from "../components/filters-drawer";
 import { MonthPicker } from "../components/month-picker";
+import { MonthTotal } from "../components/month-total";
 import { NeverImported, NothingFound } from "../components/no-transactions";
 import { Pagination } from "../components/pagination";
 import { ReviewPanel } from "../components/review-panel";
@@ -135,6 +136,9 @@ export function TransactionsPage() {
                 Revisar
               </Button>
             </Notice>
+          )}
+          {view !== "review" && (results || !transactions.isError) && (
+            <MonthTotal month={month} summary={results?.monthSummary} />
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <TabsList className="max-md:w-full">
