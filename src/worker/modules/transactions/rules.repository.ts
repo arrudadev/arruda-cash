@@ -30,6 +30,18 @@ const bestRule = (rules: SQL) => sql`(
 
 const now = sql`cast(unixepoch('subsecond') * 1000 as integer)`;
 
+const fromRule = {
+  categoryId: sql`excluded.category_id`,
+  ignoredReason: sql`excluded.ignored_reason`,
+  source: sql`excluded.source`,
+  ruleId: sql`excluded.rule_id`,
+  updatedAt: sql`excluded.updated_at`,
+};
+
+// What waits for review is not corrected.
+const correctable = (userId: string, transactionId: string) =>
+  sql`t.id = ${transactionId} AND t.user_id = ${userId} AND t.missing_since IS NULL`;
+
 /** The caller says what happens to a transaction `t` that already has a result from `winner` or another. */
 export function applyRules(database: Database, condition: SQL) {
   return (
@@ -80,24 +92,46 @@ export class RulesRepository {
     return found.length > 0;
   }
 
-  /** `false` when the user already has a rule with these words. */
-  async create(userId: string, id: string, data: RuleData, apply: boolean) {
+  /**
+   * With `transactionId`, the rule also gives its result to that transaction, whatever it had. `false`, and nothing
+   * saved, when the user already has a rule with these words, or that transaction cannot take this one.
+   */
+  async create(userId: string, id: string, data: RuleData, apply: boolean, transactionId?: string) {
+    const { text, matchText, categoryId, ignoredReason } = columnsOf(data);
+    // In the batch, so that a sync cannot change the transaction between the check and the writes.
+    const takes = transactionId
+      ? sql`EXISTS (
+          SELECT 1 FROM bank_transaction AS t
+          WHERE ${correctable(userId, transactionId)} AND ${matches(sql`${matchText}`)}
+        )`
+      : sql`true`;
     const insert = this.database
       .insert(transactionRule)
-      .values({ ...columnsOf(data), id, userId })
+      .select(sql`
+        SELECT ${id}, ${userId}, ${text}, ${matchText}, ${categoryId}, ${ignoredReason}, ${now}, ${now}
+        WHERE ${takes}
+      `)
       .onConflictDoNothing({ target: [transactionRule.userId, transactionRule.matchText] })
       .returning({ id: transactionRule.id });
 
     return this.save(async () => {
-      if (!apply) {
-        return (await insert).length > 0;
-      }
       const [created] = await this.database.batch([
         insert,
-        this.applyRule(userId, id, data.matchText),
+        ...(transactionId ? [this.giveResult(userId, id, transactionId)] : []),
+        ...(apply ? [this.applyRule(userId, id, matchText)] : []),
       ]);
       return created.length > 0;
     });
+  }
+
+  /** `undefined` when the user has no such transaction, or still has to review it. */
+  async takesTransaction(userId: string, transactionId: string, matchText: string) {
+    const [transaction] = await this.database.all<{ takes: number }>(sql`
+      SELECT ${matches(sql`${matchText}`)} AS takes
+      FROM bank_transaction AS t
+      WHERE ${correctable(userId, transactionId)}
+    `);
+    return transaction && transaction.takes === 1;
   }
 
   /** `false` when the user has no such rule, or has another one with these words. */
@@ -188,15 +222,22 @@ export class RulesRepository {
         AND winner.match_text = ${matchText} AND ${matches(sql`winner.match_text`)}`,
     ).onConflictDoUpdate({
       target: transactionCorrection.transactionId,
-      set: {
-        categoryId: sql`excluded.category_id`,
-        ignoredReason: sql`excluded.ignored_reason`,
-        source: sql`excluded.source`,
-        ruleId: sql`excluded.rule_id`,
-        updatedAt: sql`excluded.updated_at`,
-      },
+      set: fromRule,
       setWhere: eq(transactionCorrection.source, "rule"),
     });
+  }
+
+  // The user is choosing it now, so it replaces a correction by hand and ignores which rule is the best.
+  private giveResult(userId: string, ruleId: string, transactionId: string) {
+    return this.database
+      .insert(transactionCorrection)
+      .select(sql`
+        SELECT t.id, t.user_id, r.category_id, r.ignored_reason, 'rule', r.id, ${now}, ${now}
+        FROM bank_transaction AS t
+        JOIN transaction_rule AS r ON r.user_id = t.user_id AND r.id = ${ruleId}
+        WHERE t.id = ${transactionId} AND t.user_id = ${userId}
+      `)
+      .onConflictDoUpdate({ target: transactionCorrection.transactionId, set: fromRule });
   }
 
   private async save(write: () => Promise<boolean>) {

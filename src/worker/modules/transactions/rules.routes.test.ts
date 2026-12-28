@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAccount } from "../../../../test/worker/create-account";
 import { createCategory } from "../../../../test/worker/create-category";
 import { type Person, signIn } from "../../../../test/worker/sign-in";
-import { storedCorrections } from "../../../../test/worker/stored-transactions";
+import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
 import type { Preview } from "./rules.repository";
 import { toMatchText, toSearchText } from "./search-text";
 import { TransactionsRepository } from "./transactions.repository";
@@ -64,6 +64,8 @@ function save(description: string) {
   ]);
 }
 
+const idOfSaved = async () => (await storedTransactions(ana.id))[0]?.id ?? "";
+
 // Every answer carries the ID of its own request, so it is left out to compare two of them.
 async function errorOf(response: Response) {
   const { error } = (await response.json()) as { error: { requestId?: string } };
@@ -109,6 +111,44 @@ describe("rules routes", () => {
       latest: [{ id: expect.any(String), date: "2026-03-10", amountCents: -1234 }],
     } satisfies Preview);
     await expect(list(ana)).resolves.toEqual([]);
+    await expect(storedCorrections(ana.id)).resolves.toEqual([]);
+  });
+
+  it("creates a rule from a transaction, which gets its result", async () => {
+    await save("Loja Exemplo");
+    const transactionId = await idOfSaved();
+
+    const id = await create(ana, { transactionId });
+
+    await expect(list(ana)).resolves.toMatchObject([{ id, transactionCount: 1 }]);
+    await expect(storedCorrections(ana.id)).resolves.toEqual([
+      { transaction_id: transactionId, category_id: null, ignored_reason: "card_bill" },
+    ]);
+  });
+
+  it("refuses words that the transaction does not have", async () => {
+    await save("Loja Exemplo");
+    const transactionId = await idOfSaved();
+
+    const response = await call(ana, "POST", "", { ...rule, text: "mercado", transactionId });
+
+    expect(response.status).toBe(400);
+    await expect(errorOf(response)).resolves.toMatchObject({ code: "RULE_TEXT_MISMATCH" });
+    await expect(list(ana)).resolves.toEqual([]);
+    await expect(storedCorrections(ana.id)).resolves.toEqual([]);
+  });
+
+  it("does not make a rule from the transaction of another user", async () => {
+    await save("Loja Exemplo");
+    const transactionId = await idOfSaved();
+    const request = (id: string) => call(bia, "POST", "", { ...rule, transactionId: id });
+
+    const response = await request(transactionId);
+    const missing = await request(crypto.randomUUID());
+
+    expect(response.status).toBe(404);
+    await expect(errorOf(response)).resolves.toEqual(await errorOf(missing));
+    await expect(list(bia)).resolves.toEqual([]);
     await expect(storedCorrections(ana.id)).resolves.toEqual([]);
   });
 
@@ -163,6 +203,7 @@ describe("rules routes", () => {
     ["an unknown reason", { ...rule, ignoredReason: "commitment" }],
     ["no apply", { text: "loja", ignoredReason: "other" }],
     ["a user", { ...rule, userId: "someone" }],
+    ["a transaction that is no ID", { ...rule, transactionId: "1" }],
   ])("refuses %s", async (_, body) => {
     const response = await call(ana, "POST", "", body);
 
@@ -174,6 +215,7 @@ describe("rules routes", () => {
     ["POST", "/preview", { text: "a" }],
     ["POST", "/preview", { text: "loja", ruleId: "rule" }],
     ["PUT", "/1", rule],
+    ["PUT", `/${crypto.randomUUID()}`, { ...rule, transactionId: crypto.randomUUID() }],
     ["DELETE", "/1", undefined],
   ])("refuses an invalid %s %s", async (method, path, body) => {
     expect((await call(ana, method, path, body)).status).toBe(400);

@@ -1,10 +1,12 @@
 import type { CategoriesService } from "@worker/modules/categories/categories.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
-import { RuleTextTakenError } from "./rules.errors";
+import { RuleTextMismatchError, RuleTextTakenError } from "./rules.errors";
 import type { RuleResult, RulesRepository } from "./rules.repository";
 import { toMatchText } from "./search-text";
 
 export type RuleInput = { text: string; apply: boolean } & RuleResult;
+
+export type NewRule = RuleInput & { transactionId?: string | undefined };
 
 export class RulesService {
   constructor(
@@ -24,11 +26,15 @@ export class RulesService {
     return this.repository.preview(userId, toMatchText(text), ruleId);
   }
 
-  async create(userId: string, { apply, ...rule }: RuleInput) {
+  async create(userId: string, { apply, transactionId, ...rule }: NewRule) {
     await this.assertCategory(userId, rule);
     const id = crypto.randomUUID();
     const data = { ...rule, matchText: toMatchText(rule.text) };
-    if (!(await this.repository.create(userId, id, data, apply))) {
+    if (!(await this.repository.create(userId, id, data, apply, transactionId))) {
+      // Nothing was saved, either because of the transaction or because of the words.
+      if (transactionId && !(await this.takes(userId, transactionId, data.matchText))) {
+        throw new RuleTextMismatchError();
+      }
       throw new RuleTextTakenError();
     }
     return { id };
@@ -50,6 +56,14 @@ export class RulesService {
     if (!(await this.repository.delete(userId, id))) {
       throw new NotFoundError("Rule not found");
     }
+  }
+
+  private async takes(userId: string, transactionId: string, matchText: string) {
+    const takes = await this.repository.takesTransaction(userId, transactionId, matchText);
+    if (takes === undefined) {
+      throw new NotFoundError("Transaction not found");
+    }
+    return takes;
   }
 
   private async assertCategory(userId: string, result: RuleResult) {
