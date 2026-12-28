@@ -2,8 +2,9 @@ import { env } from "cloudflare:workers";
 import { createDatabase } from "@worker/platform/database/database";
 import { describe, expect, it } from "vitest";
 import { createAccount } from "../../../../test/worker/create-account";
+import { createCategory } from "../../../../test/worker/create-category";
 import { createUser } from "../../../../test/worker/create-user";
-import { storedTransactions } from "../../../../test/worker/stored-transactions";
+import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
 import { toSearchText } from "./search-text";
 import {
   type TransactionData,
@@ -374,6 +375,136 @@ describe("remove", () => {
     await expect(repository.remove(other, id)).resolves.toBe(false);
 
     await expect(storedTransactions(owner)).resolves.toHaveLength(1);
+  });
+});
+
+describe("correct", () => {
+  async function correctable() {
+    const people = await scenario();
+    await repository.savePage(people.owner, people.account.id, "run-1", [received()]);
+    const { id } = await onlyStored(people.owner);
+    return { ...people, id, category: await createCategory(people.owner) };
+  }
+
+  const categorized = (id: string, categoryId: string) => ({
+    transaction_id: id,
+    category_id: categoryId,
+    ignored_reason: null,
+  });
+
+  it("gives a category, and replaces it with the reason not to count", async () => {
+    const { owner, id, category } = await correctable();
+
+    await expect(repository.correct(owner, id, { categoryId: category })).resolves.toBe(true);
+    await expect(storedCorrections(owner)).resolves.toEqual([categorized(id, category)]);
+
+    await expect(repository.correct(owner, id, { ignoredReason: "returned" })).resolves.toBe(true);
+    await expect(storedCorrections(owner)).resolves.toEqual([
+      { transaction_id: id, category_id: null, ignored_reason: "returned" },
+    ]);
+  });
+
+  it("takes both back with no category", async () => {
+    const { owner, id, category } = await correctable();
+    await repository.correct(owner, id, { categoryId: category });
+
+    await expect(repository.correct(owner, id, { categoryId: null })).resolves.toBe(true);
+    await expect(repository.correct(owner, id, { categoryId: null })).resolves.toBe(true);
+
+    await expect(storedCorrections(owner)).resolves.toEqual([]);
+  });
+
+  it("does not change what was imported, and stays when it is imported again", async () => {
+    const { owner, account, id, category } = await correctable();
+    const before = await onlyStored(owner);
+
+    await repository.correct(owner, id, { categoryId: category });
+    await expect(onlyStored(owner)).resolves.toEqual(before);
+
+    await repository.savePage(owner, account.id, "run-2", [
+      received({ pluggyTransactionId: before.pluggy_transaction_id, description: "Renomeada" }),
+    ]);
+    await expect(storedCorrections(owner)).resolves.toEqual([categorized(id, category)]);
+  });
+
+  it("does not correct what is in review, or take back its correction", async () => {
+    const { owner, id, category } = await correctable();
+    await repository.correct(owner, id, { categoryId: category });
+    await change(id, "missing_since", 1000);
+
+    for (const correction of [{ ignoredReason: "other" as const }, { categoryId: null }]) {
+      await expect(repository.correct(owner, id, correction)).resolves.toBe(false);
+    }
+    await expect(storedCorrections(owner)).resolves.toEqual([categorized(id, category)]);
+  });
+
+  it("does not correct the transaction of another user, or take back its correction", async () => {
+    const { owner, other, id, category } = await correctable();
+    await repository.correct(owner, id, { categoryId: category });
+    const theirs = await createCategory(other);
+
+    for (const correction of [
+      { categoryId: theirs },
+      { ignoredReason: "other" as const },
+      { categoryId: null },
+    ]) {
+      await expect(repository.correct(other, id, correction)).resolves.toBe(false);
+    }
+
+    await expect(storedCorrections(owner)).resolves.toEqual([categorized(id, category)]);
+    await expect(storedCorrections(other)).resolves.toEqual([]);
+  });
+
+  it("cannot use the category of another user", async () => {
+    const { owner, other, id } = await correctable();
+    const theirs = await createCategory(other);
+
+    await expect(repository.correct(owner, id, { categoryId: theirs })).rejects.toThrow();
+
+    await expect(storedCorrections(owner)).resolves.toEqual([]);
+  });
+
+  it.each([
+    ["both", "a category and a reason", true, "other"],
+    ["neither", "nothing", false, null],
+  ])("is refused by the database with %s", async (_, __, withCategory, reason) => {
+    const { owner, id, category } = await correctable();
+
+    await expect(
+      env.DB.prepare(
+        "INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason) VALUES (?, ?, ?, ?)",
+      )
+        .bind(id, owner, withCategory ? category : null, reason)
+        .run(),
+    ).rejects.toThrow("CHECK");
+  });
+
+  it("goes away with its transaction", async () => {
+    const { owner, id, category } = await correctable();
+    await repository.correct(owner, id, { categoryId: category });
+    await change(id, "missing_since", 1000);
+
+    await repository.remove(owner, id);
+
+    await expect(storedCorrections(owner)).resolves.toEqual([]);
+  });
+
+  it("does not let its category be deleted", async () => {
+    const { owner, id, category } = await correctable();
+    await repository.correct(owner, id, { categoryId: category });
+
+    await expect(
+      env.DB.prepare("DELETE FROM category WHERE id = ?").bind(category).run(),
+    ).rejects.toThrow("FOREIGN KEY");
+  });
+
+  it("goes away with everything else of a deleted user", async () => {
+    const { owner, id, category } = await correctable();
+    await repository.correct(owner, id, { categoryId: category });
+
+    await env.DB.prepare("DELETE FROM user WHERE id = ?").bind(owner).run();
+
+    await expect(storedCorrections(owner)).resolves.toEqual([]);
   });
 });
 

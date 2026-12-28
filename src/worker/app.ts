@@ -2,7 +2,9 @@ import { createAccountsRoutes } from "./modules/accounts/accounts.routes";
 import { createAuth } from "./modules/auth/auth";
 import { createRequireSession } from "./modules/auth/auth.middleware";
 import { createAuthRoutes } from "./modules/auth/auth.routes";
+import { CategoriesRepository } from "./modules/categories/categories.repository";
 import { createCategoriesRoutes } from "./modules/categories/categories.routes";
+import { CategoriesService } from "./modules/categories/categories.service";
 import { createSyncRoutes } from "./modules/sync/sync.routes";
 import { createTransactionsRoutes } from "./modules/transactions/transactions.routes";
 import { createRouter } from "./platform/http/router";
@@ -14,6 +16,7 @@ export function createApp(platform: Platform) {
   const auth = createAuth({ config: config.auth, database, logger });
 
   const pluggy = createPluggyService(config.pluggy);
+  const categories = new CategoriesService(new CategoriesRepository(database));
 
   const app = createRouter({ logger });
   app.route("/api/auth", createAuthRoutes(auth));
@@ -21,9 +24,9 @@ export function createApp(platform: Platform) {
   // Everything mounted after this line needs a session.
   app.use("/api/*", createRequireSession(auth));
   app.route("/api/accounts", createAccountsRoutes({ database, logger, pluggy }));
-  app.route("/api/categories", createCategoriesRoutes({ database }));
+  app.route("/api/categories", createCategoriesRoutes(categories));
   app.route("/api/sync", createSyncRoutes(createSyncService(platform, pluggy)));
-  app.route("/api/transactions", createTransactionsRoutes({ database }));
+  app.route("/api/transactions", createTransactionsRoutes({ database, categories }));
 
   return app;
 }

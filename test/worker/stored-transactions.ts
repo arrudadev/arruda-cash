@@ -29,3 +29,12 @@ export async function storedTransactions(userId: string) {
     .all<StoredTransaction>();
   return results;
 }
+
+export async function storedCorrections(userId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT transaction_id, category_id, ignored_reason FROM transaction_correction WHERE user_id = ?",
+  )
+    .bind(userId)
+    .all<{ transaction_id: string; category_id: string | null; ignored_reason: string | null }>();
+  return results;
+}

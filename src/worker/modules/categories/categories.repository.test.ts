@@ -36,6 +36,16 @@ describe("listByUser", () => {
   });
 });
 
+describe("exists", () => {
+  it("finds the category of the user only", async () => {
+    const { owner, other, category } = await scenario();
+
+    await expect(repository.exists(owner, category.id)).resolves.toBe(true);
+    await expect(repository.exists(other, category.id)).resolves.toBe(false);
+    await expect(repository.exists(owner, crypto.randomUUID())).resolves.toBe(false);
+  });
+});
+
 describe("create", () => {
   it("refuses a name that the user already has, keeping the first category", async () => {
     const { owner, category } = await scenario();

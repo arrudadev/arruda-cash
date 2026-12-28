@@ -1,6 +1,11 @@
+import type { CategoriesService } from "@worker/modules/categories/categories.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import { toSearchText } from "./search-text";
-import type { TransactionQuery, TransactionsRepository } from "./transactions.repository";
+import type {
+  Correction,
+  TransactionQuery,
+  TransactionsRepository,
+} from "./transactions.repository";
 
 const pageSize = 25;
 
@@ -25,7 +30,10 @@ export interface TransactionList {
 }
 
 export class TransactionsService {
-  constructor(private readonly repository: TransactionsRepository) {}
+  constructor(
+    private readonly repository: TransactionsRepository,
+    private readonly categories: CategoriesService,
+  ) {}
 
   async search(
     userId: string,
@@ -53,6 +61,15 @@ export class TransactionsService {
       counts,
       hasAny,
     };
+  }
+
+  async correct(userId: string, id: string, correction: Correction) {
+    if ("categoryId" in correction && correction.categoryId !== null) {
+      await this.categories.assertExists(userId, correction.categoryId);
+    }
+    if (!(await this.repository.correct(userId, id, correction))) {
+      throw new NotFoundError("Transaction not found");
+    }
   }
 
   async keep(userId: string, id: string) {

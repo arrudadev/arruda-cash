@@ -12,6 +12,12 @@ export class CategoriesService {
     return categories.sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
   }
 
+  async assertExists(userId: string, id: string) {
+    if (!(await this.repository.exists(userId, id))) {
+      throw new NotFoundError("Category not found");
+    }
+  }
+
   async create(userId: string, { name, color }: CategoryInput): Promise<Category> {
     const id = crypto.randomUUID();
     if (!(await this.repository.create(userId, id, { name, color, nameKey: toNameKey(name) }))) {
@@ -24,11 +30,8 @@ export class CategoriesService {
     if (await this.repository.update(userId, id, { name, color, nameKey: toNameKey(name) })) {
       return;
     }
-    const categories = await this.repository.listByUser(userId);
-    if (categories.some((category) => category.id === id)) {
-      throw new CategoryNameTakenError();
-    }
-    throw new NotFoundError("Category not found");
+    await this.assertExists(userId, id);
+    throw new CategoryNameTakenError();
   }
 
   async delete(userId: string, id: string) {
