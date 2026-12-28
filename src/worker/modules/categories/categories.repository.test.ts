@@ -1,7 +1,9 @@
 import { env } from "cloudflare:workers";
 import { createDatabase } from "@worker/platform/database/database";
 import { describe, expect, it } from "vitest";
+import { createTransaction } from "../../../../test/worker/create-transaction";
 import { createUser } from "../../../../test/worker/create-user";
+import { CategoryInUseError } from "./categories.errors";
 import { CategoriesRepository, type CategoryData } from "./categories.repository";
 
 const repository = new CategoriesRepository(createDatabase(env.DB));
@@ -136,5 +138,21 @@ describe("delete", () => {
 
     await expect(repository.delete(other, category.id)).resolves.toBe(false);
     await expect(repository.listByUser(owner)).resolves.toEqual([category]);
+  });
+
+  it("says that the category is in use when a transaction got it meanwhile", async () => {
+    const { owner, category } = await scenario();
+    await createTransaction(owner, category.id);
+
+    await expect(repository.delete(owner, category.id)).rejects.toThrow(CategoryInUseError);
+
+    await expect(repository.listByUser(owner)).resolves.toEqual([category]);
+  });
+
+  it("does not tell another user that the category is in use", async () => {
+    const { owner, other, category } = await scenario();
+    await createTransaction(owner, category.id);
+
+    await expect(repository.delete(other, category.id)).resolves.toBe(false);
   });
 });

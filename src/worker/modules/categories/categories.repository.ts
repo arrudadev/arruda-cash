@@ -1,6 +1,8 @@
 import type { Database } from "@worker/platform/database/database";
+import { isForeignKeyViolation } from "@worker/platform/database/foreign-key";
 import { and, eq, ne, notExists } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import { CategoryInUseError } from "./categories.errors";
 import { category } from "./categories.schema";
 
 const categoryColumns = {
@@ -55,10 +57,18 @@ export class CategoriesRepository {
   }
 
   async delete(userId: string, id: string) {
-    const deleted = await this.database
-      .delete(category)
-      .where(and(eq(category.id, id), eq(category.userId, userId)))
-      .returning({ id: category.id });
-    return deleted.length > 0;
+    try {
+      const deleted = await this.database
+        .delete(category)
+        .where(and(eq(category.id, id), eq(category.userId, userId)))
+        .returning({ id: category.id });
+      return deleted.length > 0;
+    } catch (error) {
+      // A transaction may get the category after the service saw that none had it.
+      if (isForeignKeyViolation(error)) {
+        throw new CategoryInUseError();
+      }
+      throw error;
+    }
   }
 }
