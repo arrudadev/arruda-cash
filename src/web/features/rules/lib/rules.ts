@@ -12,9 +12,11 @@ export interface Rule {
 
 export interface RulePreview {
   found: number;
-  /** What applying would reach, even if it already has the result of the rule. */
+  /** What applying would reach, even if it already has the result of the rule. Not the one asked about. */
   changes: number;
   latest: { id: string; date: string; amountCents: number }[];
+  /** Whether the words are in the transaction asked about, when one is. */
+  matches?: boolean;
 }
 
 export const rulesQueryKey = ["rules"] as const;

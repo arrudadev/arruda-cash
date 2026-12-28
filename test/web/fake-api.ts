@@ -34,7 +34,8 @@ interface FakeApi {
 /**
  * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
  * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories` and `rules`, in the
- * order they were added. A rule finds `preview`, whatever its text. `respond` replaces the answer of one
+ * order they were added. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
+ * made from. `respond` replaces the answer of one
  * `"METHOD /path"`.
  */
 export function fakeApi(initial: AccountsOverview = overview()) {
@@ -153,9 +154,10 @@ function rules(api: FakeApi, method: string, path: string, body: unknown) {
     api.rules = api.rules.filter((item) => item.id !== id);
     return new Response(null, { status: 204 });
   }
-  const { text, apply, ...result } = JSON.parse(String(body)) as {
+  const { text, apply, transactionId, ...result } = JSON.parse(String(body)) as {
     text: string;
     apply: boolean;
+    transactionId?: string;
   } & RuleResult;
   const data = { text, categoryId: null, ignoredReason: null, ...result };
   if (method === "POST") {
@@ -165,6 +167,9 @@ function rules(api: FakeApi, method: string, path: string, body: unknown) {
       transactionCount: apply ? api.preview.changes : 0,
     };
     api.rules = [...api.rules, created];
+    if (transactionId) {
+      transaction(api, transactionId, "correction", JSON.stringify(result));
+    }
     return Response.json({ id: created.id }, { status: 201 });
   }
   api.rules = api.rules.map((item) => (item.id === id ? { ...item, ...data } : item));

@@ -3,7 +3,13 @@ import { refreshTransactionsCategoriesAndRules } from "@/features/transactions/l
 import { apiRequest } from "@/global/lib/api-client";
 import type { RuleResult } from "../lib/rules";
 
-type RuleForm = { id?: string | undefined; text: string; apply: boolean } & RuleResult;
+type RuleForm = {
+  id?: string | undefined;
+  text: string;
+  apply: boolean;
+  /** Only for a new rule made from a transaction, which gets its result. */
+  transactionId?: string;
+} & RuleResult;
 
 export function useSaveRule() {
   const queryClient = useQueryClient();
