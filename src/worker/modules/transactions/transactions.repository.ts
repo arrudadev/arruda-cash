@@ -121,7 +121,7 @@ export class TransactionsRepository {
     await this.database.batch([
       this.database
         .insert(bankTransaction)
-        // In the order of the columns of the table.
+        // In the order the schema declares the columns, which is not the one of the table.
         .select(sql`
           SELECT
             value ->> 'id', ${userId}, ${accountId}, value ->> 'pluggyTransactionId',
@@ -328,7 +328,6 @@ export class TransactionsRepository {
     ]);
   }
 
-  /** Moves the transactions and the rules of a category. Without a destination, the rules are deleted. */
   async moveCategory(userId: string, from: string, to: string | null) {
     const inCategory = and(
       eq(transactionCorrection.userId, userId),

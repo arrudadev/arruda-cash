@@ -3,7 +3,6 @@ import type { TransactionsRepository } from "./transactions.repository";
 export class CategoryUsageService {
   constructor(private readonly repository: TransactionsRepository) {}
 
-  /** Only the categories that a transaction or a rule uses. */
   async countByCategory(userId: string) {
     const [transactions, rules] = await this.repository.countByCategory(userId);
     const counts = new Map<string, { transactionCount: number; ruleCount: number }>();

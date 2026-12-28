@@ -22,7 +22,6 @@ export interface Preview {
 // The spaces around both sides keep "posto" from matching "imposto".
 const matches = (words: SQL) => sql`instr(' ' || t.match_text || ' ', ' ' || ${words} || ' ') > 0`;
 
-/** The rule of `rules` that decides for the transaction `t`: the longest text, or the oldest on a tie. */
 const bestRule = (rules: SQL) => sql`(
   SELECT candidate.id FROM ${rules} AS candidate
   WHERE candidate.user_id = t.user_id AND ${matches(sql`candidate.match_text`)}
@@ -32,15 +31,12 @@ const bestRule = (rules: SQL) => sql`(
 
 const now = sql`cast(unixepoch('subsecond') * 1000 as integer)`;
 
-/**
- * Gives each transaction `t` that passes `condition` the result of the best rule of its user, `winner`. The
- * caller says what happens to the one that already has a result.
- */
+/** The caller says what happens to a transaction `t` that already has a result from `winner` or another. */
 export function applyRules(database: Database, condition: SQL) {
   return (
     database
       .insert(transactionCorrection)
-      // In the order of the columns of the table.
+      // In the order the schema declares the columns, which may not be the one of the table.
       .select(sql`
         SELECT t.id, t.user_id, winner.category_id, winner.ignored_reason, 'rule', winner.id,
           ${now}, ${now}
@@ -183,7 +179,6 @@ export class RulesRepository {
     return { found: totals?.found ?? 0, changes: totals?.changes ?? 0, latest };
   }
 
-  // Only what the rule is the best for, and not what the user corrected.
   private applyRule(userId: string, id: string, matchText: string) {
     // The words are checked so that nothing is applied when the rule could not take them.
     return applyRules(
