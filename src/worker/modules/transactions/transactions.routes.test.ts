@@ -100,10 +100,12 @@ describe("POST /api/transactions/search", () => {
           accountId,
           installment: { number: 3, total: 10 },
           needsReview: false,
+          categoryId: null,
+          ignoredReason: null,
         },
       ],
       total: 1,
-      counts: { all: 1, review: 0 },
+      counts: { all: 1, review: 0, ignored: 0 },
       hasAny: true,
     });
   });
@@ -131,8 +133,27 @@ describe("POST /api/transactions/search", () => {
     expect(result).toMatchObject({
       items: [{ id, installment: null, needsReview: true }],
       total: 1,
-      counts: { all: 0, review: 1 },
+      counts: { all: 0, review: 1, ignored: 0 },
     });
+  });
+
+  it("lists the ignored ones and filters by category", async () => {
+    const [categorized, ignored] = [await saveOne(), await saveOne()];
+    await saveOne();
+    const category = await createCategory(ana.id);
+    await call(ana, "PUT", `/${categorized}/correction`, { categoryId: category });
+    await call(ana, "PUT", `/${ignored}/correction`, { ignoredReason: "other" });
+
+    await expect(search(ana, { view: "ignored" })).resolves.toMatchObject({
+      items: [{ id: ignored, ignoredReason: "other" }],
+      total: 1,
+      counts: { all: 3, review: 0, ignored: 1 },
+    });
+    await expect(search(ana, { category })).resolves.toMatchObject({
+      items: [{ id: categorized, categoryId: category }],
+      total: 1,
+    });
+    await expect(search(ana, { category: "none" })).resolves.toMatchObject({ total: 1 });
   });
 
   it.each(["acai", "AÇAÍ", "  Açaí "])("finds %j whatever the accents", async (text) => {
@@ -156,14 +177,19 @@ describe("POST /api/transactions/search", () => {
     await expect(search(ana, { accountId: crypto.randomUUID() })).resolves.toEqual({
       items: [],
       total: 0,
-      counts: { all: 0, review: 0 },
+      counts: { all: 0, review: 0, ignored: 0 },
       hasAny: true,
     });
   });
 
   it("returns nothing of another user", async () => {
     await saveInReview();
-    const nothing = { items: [], total: 0, counts: { all: 0, review: 0 }, hasAny: false };
+    const nothing = {
+      items: [],
+      total: 0,
+      counts: { all: 0, review: 0, ignored: 0 },
+      hasAny: false,
+    };
 
     await expect(search(bia)).resolves.toEqual(nothing);
     await expect(search(bia, { view: "review", accountId })).resolves.toEqual(nothing);
@@ -171,12 +197,13 @@ describe("POST /api/transactions/search", () => {
   });
 
   it.each([
-    ["view", { view: "ignored" }],
+    ["view", { view: "hidden" }],
     ["month", { month: "2026-13" }],
     ["month", { month: "2026-3" }],
     ["page", { page: 0 }],
     ["page", { page: 1.5 }],
     ["accountId", { accountId: "account" }],
+    ["category", { category: "mercado" }],
     ["text", { text: "a".repeat(101) }],
   ])("refuses an invalid %s", async (path, body) => {
     const response = await call(ana, "POST", "/search", { ...firstPage, ...body });
@@ -270,7 +297,7 @@ describe("POST /api/transactions/:id/keep", () => {
     expect(response.status).toBe(204);
     await expect(search(ana)).resolves.toMatchObject({
       items: [{ id, needsReview: false }],
-      counts: { all: 1, review: 0 },
+      counts: { all: 1, review: 0, ignored: 0 },
     });
   });
 });
