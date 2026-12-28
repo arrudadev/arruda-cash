@@ -158,6 +158,9 @@ D1 has no interactive transactions. Use `database.batch()` for writes that must 
 A statement accepts 100 parameters. To write many rows at once, send them as one JSON parameter and read it with
 `json_each`, as `TransactionsRepository` does.
 
+With this driver, a raw statement with parameters cannot go in a batch. One written in SQL that has to is built as
+`insert().select(sql)`, with every column in the order of the table, as `applyRules` does.
+
 ### Importing transactions
 
 `TransactionImportService` reads one account in a run, identified by a `runId`: `importPage` for each page of
@@ -169,27 +172,49 @@ step does little, and any of them can be repeated without changing the result.
   the purchase, so `date` may differ from `occurredAt`, which is the instant the bank sent.
 - The payment of a card bill from a bank account is imported along with the purchases of the card, because Pluggy does
   not identify it there. The user leaves it out of the totals, as in [Corrections](#corrections).
+- A page is saved in one batch with what the [rules](#rules) say about the transactions seen for the first time.
 - `finish` looks at the saved transactions that the run did not see, although `occurredAt` is inside the period it
   read. One that is equal to another first saved after the last run that found it only changed its ID, and keeps its
-  record. That run may have stopped before its `finish`. A correction made on the other record goes to the one that is
-  kept, unless that one already has its own. The others are marked with `missingSince`, which puts them in review: the
-  user removes or keeps them, and the mark clears itself if they come back.
+  record. That run may have stopped before its `finish`. A correction by hand on the other record goes to the one that
+  is kept, over what a rule said there, unless that one already has its own by hand. What a rule said on the other
+  record goes with it. The others are marked with `missingSince`, which puts them in review: the user removes or keeps
+  them, and the mark clears itself if they come back.
 - Nothing is marked before the oldest transaction received, nor when none was, because a bank may send less than it
   was asked for.
 
 ### Corrections
 
-What the user says about a transaction is in `transaction_correction`, apart from what the bank sends, so importing
-never overwrites it. A row has either a category or a reason to leave the transaction out of the totals, and is
-deleted when it would have neither.
+What was decided about a transaction is in `transaction_correction`, apart from what the bank sends, so importing
+never overwrites it. A row has a category or a reason to leave the transaction out of the totals, and its `source`
+says who decided: the `user`, or a `rule`, named in `ruleId` until it is deleted. A row of the user may have neither,
+when they chose no category, so that no rule changes it. The web app saves nothing when a transaction is left as it
+was, or looking at it would count as a correction by hand.
 
 `transactions` asks `CategoriesService` whether a category is of the user. `categories` asks `CategoryUsageService`,
-of `transactions`, how many transactions each one has, and to move them before one is deleted. That service does not
-use `categories`, so neither depends on the other in a circle. Moving and deleting are two writes: if the second
-fails, the category is left empty, and can be deleted again.
+of `transactions`, how many transactions and rules use each one, and to move them before one is deleted. Without a
+destination, the rows and the rules of the category are deleted. That service does not use `categories`, so neither
+depends on the other in a circle. Moving and deleting are two writes: if the second fails, the category is left empty,
+and can be deleted again.
 
 Requests may overlap, so a category may be used or deleted after it was checked. The foreign key refuses the write
 then, and the repository answers as if the service had seen it.
+
+### Rules
+
+A rule gives a category, or a reason not to count, to the transactions whose description has its words. Rules are in
+`transaction_rule`, of `transactions`, and served at `/api/rules`.
+
+- `toMatchText` keeps only the words of a text, in lowercase, without accents or punctuation. Rules and transactions
+  have it in `match_text`. A rule matches whole words in sequence, so `posto` does not match `imposto`. The longest
+  one wins, and the oldest on a tie. A user has one rule for each `match_text`.
+- The matching is SQL in D1, because an execution has not enough CPU to do it in the Worker.
+- A rule acts when a transaction is imported for the first time. One that is read again is not changed, even with no
+  category.
+- Creating or editing a rule can also apply it to what was already imported. It changes only the transactions that it
+  is the best rule for, and never what the user corrected. What it had categorized and no longer matches stays.
+- What a rule decided is stored, so editing or deleting one changes nothing by itself.
+- `POST /api/rules/preview` tells what a rule would find and change before it is saved. The text of a rule only goes in
+  request bodies.
 
 ### Totals
 
@@ -277,7 +302,8 @@ features/<feature>/
   back to the login page.
 - The server owns the synchronization, and the browser only starts it and asks how it is going. `useSyncWatcher`, in
   `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
-  it ends, it loads the accounts and the transactions again and tells the result with a toast, on any page.
+  it ends, it loads the accounts, the transactions, the categories and the rules again and tells the result with a
+  toast, on any page.
 - `useSearch`, in `transactions`, keeps the month, the page, the tab, the category and the account in the address,
   and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body.
 - `ErrorPage` replaces any page that throws while rendering.
@@ -307,6 +333,9 @@ Repository tests use a local D1 database, not a mock. The Cloudflare plugin runs
 runtime and the setup file applies the real migrations, so queries, constraints and the Drizzle driver
 behave as in production without Docker. Plain SQLite would use a different driver, and Testcontainers has
 no D1 image to run.
+
+A migration that rewrites data has a test that applies the earlier ones to a second database, `MIGRATION_DB`, fills
+it and applies the rest, as `rules-migration.test.ts` does.
 
 Storage is isolated per test file. Tests in the same file share data.
 
