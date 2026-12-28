@@ -97,7 +97,7 @@ function categories(api: FakeApi, method: string, id: string | undefined, body: 
   }
   const data = JSON.parse(String(body)) as Omit<Category, "id">;
   if (method === "POST") {
-    const created = { id: `category-${api.categories.length + 1}`, ...data };
+    const created = { id: crypto.randomUUID(), ...data };
     api.categories = [...api.categories, created];
     return Response.json(created, { status: 201 });
   }
