@@ -107,14 +107,17 @@ describe("total of the month", () => {
     expect(monthTotal()).toHaveTextContent(/^Gastos em janeiro$/);
   });
 
-  it("is not shown when the transactions do not load", async () => {
-    api.fail("POST /api/transactions/search", 400);
-    const router = createMemoryRouter(routes, { initialEntries: ["/transactions"] });
-    renderRouter(router);
+  it.each(["POST /api/transactions/search", "GET /api/accounts", "GET /api/categories"])(
+    "is not shown when the page does not load because %s failed",
+    async (route) => {
+      api.fail(route, 400);
+      const router = createMemoryRouter(routes, { initialEntries: ["/transactions"] });
+      renderRouter(router);
 
-    expect(await screen.findByText("Não foi possível carregar")).toBeInTheDocument();
-    expect(main().queryByRole("region", { name: /^Gastos em / })).not.toBeInTheDocument();
-  });
+      expect(await screen.findByText("Não foi possível carregar")).toBeInTheDocument();
+      expect(main().queryByRole("region", { name: /^Gastos em / })).not.toBeInTheDocument();
+    },
+  );
 
   it("does not show the amount of the previous month while the chosen one loads", async () => {
     const user = await open();
