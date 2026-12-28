@@ -1,3 +1,5 @@
+import { plural } from "@/global/lib/plural";
+
 export type View = "all" | "review" | "ignored";
 
 export const ignoredReasons = {
@@ -36,11 +38,25 @@ export interface TransactionSearch {
   text?: string;
 }
 
+/** The whole month, whatever the filters. */
+export interface MonthSummary {
+  month: string;
+  /** Expenses less refunds, so it is negative when more came back than was spent. */
+  spentCents: number;
+  expenses: number;
+  refundCents: number;
+  refunds: number;
+  /** Left out of the totals, apart from each other. */
+  ignored: number;
+  review: number;
+}
+
 export interface TransactionResults {
   items: Transaction[];
   total: number;
   counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
+  monthSummary: MonthSummary;
 }
 
 export const transactionsQueryKey = ["transactions"] as const;
@@ -58,6 +74,30 @@ const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL
 export function formatAmount(cents: number) {
   const sign = cents < 0 ? "−" : cents > 0 ? "+" : "";
   return `${sign}${money.format(Math.abs(cents) / 100)}`;
+}
+
+/** Spending has no sign, and a total where more came back has the one of the refunds. */
+export function formatSpent(cents: number) {
+  return cents < 0 ? formatAmount(-cents) : money.format(cents / 100);
+}
+
+/** What the total of the month is made of, and what was left out of it. */
+export function describeMonth({ expenses, refunds, refundCents, ignored, review }: MonthSummary) {
+  const spent = expenses ? plural(expenses, "gasto", "gastos") : "Nenhum gasto";
+  let counted = expenses ? `${spent}.` : "Nenhum lançamento conta ainda.";
+  if (refunds) {
+    const back = `${money.format(refundCents / 100)} de ${plural(refunds, "estorno", "estornos")}`;
+    counted = `${spent}, ${expenses ? "menos" : "só"} ${back}.`;
+  }
+
+  const left = [
+    ignored && plural(ignored, "ignorado", "ignorados"),
+    review && `${review} a revisar`,
+  ].filter(Boolean);
+  if (!left.length) {
+    return counted;
+  }
+  return `${counted} ${ignored + review === 1 ? "Fica" : "Ficam"} fora ${left.join(" e ")}.`;
 }
 
 export function groupByDay(transactions: Transaction[]) {
