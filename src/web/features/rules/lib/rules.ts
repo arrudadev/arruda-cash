@@ -7,14 +7,13 @@ export interface Rule {
   text: string;
   categoryId: string | null;
   ignoredReason: IgnoredReason | null;
-  /** How many transactions it categorized. */
   transactionCount: number;
 }
 
 export interface RulePreview {
   /** Imported transactions that have the words. */
   found: number;
-  /** The ones that applying the rule would change. */
+  /** The ones that applying the rule would reach, even if they already have its result. */
   changes: number;
   latest: { id: string; date: string; amountCents: number }[];
 }
