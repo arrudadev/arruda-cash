@@ -771,11 +771,49 @@ describe("listReplacements and closeRun", () => {
     ]);
   });
 
+  it.each([
+    ["moves the one of the duplicate to the record that stays", ["duplicate"], "returned"],
+    ["keeps the one of the record that stays", ["kept"], "other"],
+    ["prefers the one of the record that stays", ["kept", "duplicate"], "other"],
+  ] as const)("%s", async (_, corrected, reason) => {
+    const { owner, account, kept, duplicate } = await replacedScenario();
+    const corrections = {
+      kept: [kept.id, "other"],
+      duplicate: [duplicate.id, "returned"],
+    } as const;
+    for (const record of corrected) {
+      const [id, ignoredReason] = corrections[record];
+      await repository.correct(owner, id, { ignoredReason });
+    }
+
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    await repository.closeRun(owner, account.id, period, replacements);
+
+    await expect(storedCorrections(owner)).resolves.toEqual([
+      { transaction_id: kept.id, category_id: null, ignored_reason: reason },
+    ]);
+  });
+
+  it("leaves nothing behind when the record that would stay is gone", async () => {
+    const { owner, account, kept, duplicate } = await replacedScenario();
+    await repository.correct(owner, duplicate.id, { ignoredReason: "other" });
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    await change(kept.id, "missing_since", 1000);
+    await repository.remove(owner, kept.id);
+
+    await repository.closeRun(owner, account.id, period, replacements);
+
+    await expect(storedTransactions(owner)).resolves.toEqual([]);
+    await expect(storedCorrections(owner)).resolves.toEqual([]);
+  });
+
   it("does not find or change anything of another user", async () => {
-    const { owner, other, account, otherAccount } = await replacedScenario();
+    const { owner, other, account, otherAccount, duplicate } = await replacedScenario();
     await repository.savePage(other, otherAccount.id, "run-2", [received()]);
+    await repository.correct(owner, duplicate.id, { ignoredReason: "other" });
     const replacements = await repository.listReplacements(owner, account.id, period);
     const before = await storedTransactions(owner);
+    const corrections = await storedCorrections(owner);
 
     await expect(repository.listReplacements(other, account.id, period)).resolves.toEqual([]);
     await expect(repository.listReplacements(other, otherAccount.id, period)).resolves.toEqual([]);
@@ -784,6 +822,7 @@ describe("listReplacements and closeRun", () => {
     }
 
     await expect(storedTransactions(owner)).resolves.toEqual(before);
+    await expect(storedCorrections(owner)).resolves.toEqual(corrections);
     await expect(storedTransactions(other)).resolves.toHaveLength(1);
   });
 });

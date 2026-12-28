@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createAccount } from "../../../../test/worker/create-account";
 import { createUser } from "../../../../test/worker/create-user";
 import { type FakeTransaction, fakePluggy } from "../../../../test/worker/fake-pluggy";
-import { storedTransactions } from "../../../../test/worker/stored-transactions";
+import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
 import { type ImportAccount, TransactionImportService } from "./transaction-import.service";
 import { TransactionsRepository } from "./transactions.repository";
 
@@ -285,6 +285,40 @@ describe("finish", () => {
     );
     expect(before).toHaveLength(280);
     await expect(service.countNew(owner, "run-2")).resolves.toBe(0);
+  });
+
+  it("keeps the correction through another read and a change of ID", async () => {
+    bankSends(on("2026-03-01", "old"));
+    await run("run-1");
+    const [{ id } = { id: "" }] = await storedTransactions(owner);
+    await repository.correct(owner, id, { ignoredReason: "returned" });
+    const corrected = [{ transaction_id: id, category_id: null, ignored_reason: "returned" }];
+
+    await run("run-2");
+    await expect(storedCorrections(owner)).resolves.toEqual(corrected);
+
+    bankSends(on("2026-03-01", "new"));
+    await run("run-3");
+
+    await expect(review()).resolves.toEqual({ new: false });
+    await expect(storedCorrections(owner)).resolves.toEqual(corrected);
+  });
+
+  it("keeps the correction made on what came with a new ID before the run ended", async () => {
+    bankSends(on("2026-03-01", "old"));
+    await run("run-1");
+    const [{ id } = { id: "" }] = await storedTransactions(owner);
+    bankSends(on("2026-03-01", "new"));
+    await readPages("run-2");
+    const duplicate = (await storedTransactions(owner)).find((stored) => stored.id !== id);
+    await repository.correct(owner, duplicate?.id ?? "", { ignoredReason: "returned" });
+
+    await service.finish(owner, account, { runId: "run-2", from });
+
+    await expect(review()).resolves.toEqual({ new: false });
+    await expect(storedCorrections(owner)).resolves.toEqual([
+      { transaction_id: id, category_id: null, ignored_reason: "returned" },
+    ]);
   });
 
   it("pairs one to one equal transactions of the same day", async () => {
