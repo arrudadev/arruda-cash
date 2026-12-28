@@ -1,5 +1,6 @@
 import { type Mock, vi } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
+import type { Category } from "@/features/categories/lib/categories";
 import type { SyncStatus } from "@/features/sync/lib/sync";
 import type { Transaction } from "@/features/transactions/lib/transactions";
 import { overview } from "./accounts-fixtures";
@@ -18,6 +19,7 @@ interface FakeApi {
   overview: AccountsOverview;
   sync: SyncStatus;
   transactions: Transaction[];
+  categories: Category[];
   requests: ApiRequest[];
   responses: Map<string, Respond>;
   respond(route: string, response: Respond): void;
@@ -27,13 +29,15 @@ interface FakeApi {
 
 /**
  * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
- * `sync`, which starts to run on a `POST`, and searches in `transactions`. `respond` replaces the answer of one `"METHOD /path"`.
+ * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories`, in the order they
+ * were added. `respond` replaces the answer of one `"METHOD /path"`.
  */
 export function fakeApi(initial: AccountsOverview = overview()) {
   const api: FakeApi = {
     overview: initial,
     sync: syncStatus(),
     transactions: [],
+    categories: [],
     requests: [],
     responses: new Map<string, Respond>(),
     respond(route, response) {
@@ -62,6 +66,10 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (path === "/api/transactions/search") {
         return Response.json(search(api.transactions, JSON.parse(String(init?.body))));
       }
+      const [, categoryPath, categoryId] = path.match(/^\/api\/categories(\/([^/]+))?$/) ?? [];
+      if (categoryPath !== undefined || path === "/api/categories") {
+        return categories(api, method, categoryId, init?.body);
+      }
       const [, id, keep] = path.match(/^\/api\/transactions\/([^/]+)(\/keep)?$/) ?? [];
       if (id) {
         api.transactions = keep
@@ -77,4 +85,22 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     }),
   };
   return api;
+}
+
+function categories(api: FakeApi, method: string, id: string | undefined, body: unknown) {
+  if (method === "GET") {
+    return Response.json(api.categories);
+  }
+  if (method === "DELETE") {
+    api.categories = api.categories.filter((item) => item.id !== id);
+    return new Response(null, { status: 204 });
+  }
+  const data = JSON.parse(String(body)) as Omit<Category, "id">;
+  if (method === "POST") {
+    const created = { id: `category-${api.categories.length + 1}`, ...data };
+    api.categories = [...api.categories, created];
+    return Response.json(created, { status: 201 });
+  }
+  api.categories = api.categories.map((item) => (item.id === id ? { ...item, ...data } : item));
+  return new Response(null, { status: 204 });
 }
