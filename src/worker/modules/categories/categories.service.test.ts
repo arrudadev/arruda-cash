@@ -7,7 +7,11 @@ import { describe, expect, it } from "vitest";
 import { createTransaction } from "../../../../test/worker/create-transaction";
 import { createUser } from "../../../../test/worker/create-user";
 import { storedCorrections } from "../../../../test/worker/stored-transactions";
-import { CategoryInUseError, CategoryNameTakenError } from "./categories.errors";
+import {
+  CategoryInUseError,
+  CategoryNameTakenError,
+  DestinationNotFoundError,
+} from "./categories.errors";
 import { CategoriesRepository } from "./categories.repository";
 import { CategoriesService } from "./categories.service";
 
@@ -176,7 +180,9 @@ describe("delete", () => {
     const { userId, market } = await inUse();
     const theirs = await service.create(await createUser(), { name: "Casa", color: "blue" });
 
-    await expect(service.delete(userId, market, theirs.id)).rejects.toThrow(NotFoundError);
+    await expect(service.delete(userId, market, theirs.id)).rejects.toThrow(
+      DestinationNotFoundError,
+    );
 
     await expect(namesOf(userId)).resolves.toContain("Mercado");
     await expect(storedCorrections(userId)).resolves.toMatchObject([{ category_id: market }]);

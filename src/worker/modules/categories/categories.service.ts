@@ -1,6 +1,10 @@
 import type { CategoryUsageService } from "@worker/modules/transactions/category-usage.service";
 import { NotFoundError, ValidationError } from "@worker/platform/http/app-error";
-import { CategoryInUseError, CategoryNameTakenError } from "./categories.errors";
+import {
+  CategoryInUseError,
+  CategoryNameTakenError,
+  DestinationNotFoundError,
+} from "./categories.errors";
 import type { CategoriesRepository, Category, CategoryData } from "./categories.repository";
 
 export type CategoryInput = Pick<CategoryData, "name" | "color">;
@@ -61,8 +65,8 @@ export class CategoriesService {
       if (moveTo === id) {
         throw new ValidationError([{ path: "moveTo", message: "Must be another category" }]);
       }
-      if (moveTo !== null) {
-        await this.assertExists(userId, moveTo);
+      if (moveTo !== null && !(await this.repository.exists(userId, moveTo))) {
+        throw new DestinationNotFoundError();
       }
       // Before deleting, so that stopping halfway only needs doing it again.
       await this.usage.move(userId, id, moveTo);

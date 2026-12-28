@@ -11,3 +11,9 @@ export class CategoryInUseError extends AppError {
     super(409, "CATEGORY_IN_USE", "The category is in use");
   }
 }
+
+export class DestinationNotFoundError extends AppError {
+  constructor() {
+    super(404, "DESTINATION_NOT_FOUND", "Destination category not found");
+  }
+}

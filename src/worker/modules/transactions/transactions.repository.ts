@@ -1,3 +1,4 @@
+import { DestinationNotFoundError } from "@worker/modules/categories/categories.errors";
 import type { Database } from "@worker/platform/database/database";
 import { isForeignKeyViolation } from "@worker/platform/database/foreign-key";
 import { NotFoundError } from "@worker/platform/http/app-error";
@@ -268,8 +269,16 @@ export class TransactionsRepository {
     // A correction cannot be left with neither a category nor a reason.
     if (to === null) {
       await this.database.delete(transactionCorrection).where(inCategory);
-    } else {
+      return;
+    }
+    try {
       await this.database.update(transactionCorrection).set({ categoryId: to }).where(inCategory);
+    } catch (error) {
+      // The destination may be deleted after the service saw it.
+      if (isForeignKeyViolation(error)) {
+        throw new DestinationNotFoundError();
+      }
+      throw error;
     }
   }
 

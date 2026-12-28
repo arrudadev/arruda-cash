@@ -6,6 +6,7 @@ import { createAccount } from "../../../../test/worker/create-account";
 import { createCategory } from "../../../../test/worker/create-category";
 import { createUser } from "../../../../test/worker/create-user";
 import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
+import { DestinationNotFoundError } from "../categories/categories.errors";
 import { toSearchText } from "./search-text";
 import {
   type TransactionData,
@@ -670,7 +671,20 @@ describe("countByCategory and moveCategory", () => {
     const theirs = await createCategory(other);
     const before = await storedCorrections(owner);
 
-    await expect(repository.moveCategory(owner, market, theirs)).rejects.toThrow();
+    await expect(repository.moveCategory(owner, market, theirs)).rejects.toThrow(
+      DestinationNotFoundError,
+    );
+
+    await expect(storedCorrections(owner)).resolves.toEqual(before);
+  });
+
+  it("says that the destination is gone when it was deleted meanwhile", async () => {
+    const { owner, market } = await usedScenario();
+    const before = await storedCorrections(owner);
+
+    await expect(repository.moveCategory(owner, market, crypto.randomUUID())).rejects.toThrow(
+      DestinationNotFoundError,
+    );
 
     await expect(storedCorrections(owner)).resolves.toEqual(before);
   });
