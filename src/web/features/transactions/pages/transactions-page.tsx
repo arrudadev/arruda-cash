@@ -77,20 +77,41 @@ export function TransactionsPage() {
     );
   }
 
+  const monthPicker = (className?: string) =>
+    view !== "review" &&
+    !neverImported && (
+      <MonthPicker month={month} onChange={search.setMonth} {...(className && { className })} />
+    );
+  const filters = { search, banks: overview?.banks ?? [], categories: categories.data ?? [] };
+
   return (
     <Page
       title="Lançamentos"
       actions={
         <>
-          {!isMobile && <LastSync />}
-          {view === "all" && !neverImported && (
-            <MonthPicker month={month} onChange={search.setMonth} />
+          {isMobile ? (
+            !neverImported && (
+              <FiltersDrawer
+                {...filters}
+                total={transactions.isPlaceholderData ? undefined : results?.total}
+              />
+            )
+          ) : (
+            <>
+              <LastSync />
+              {monthPicker()}
+            </>
           )}
           {canStart && <SyncButton label={isMobile ? undefined : "Sincronizar"} />}
         </>
       }
     >
-      {isMobile && <LastSync />}
+      {isMobile && (
+        <>
+          {monthPicker("w-full")}
+          <LastSync />
+        </>
+      )}
       {overview && <SyncNotices banks={overview.banks} />}
       {overview && neverImported ? (
         <NeverImported syncing={sync.data?.state === "running"} />
@@ -116,19 +137,12 @@ export function TransactionsPage() {
             </Notice>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList>
+            <TabsList className="max-md:w-full">
               <ViewTab view="all" label="Todos" count={results?.counts.all} />
               <ViewTab view="review" label="A revisar" count={results?.counts.review} />
+              <ViewTab view="ignored" label="Ignorados" count={results?.counts.ignored} />
             </TabsList>
-            {isMobile ? (
-              <FiltersDrawer
-                search={search}
-                banks={overview?.banks ?? []}
-                total={transactions.isPlaceholderData ? undefined : results?.total}
-              />
-            ) : (
-              <Filters search={search} banks={overview?.banks ?? []} />
-            )}
+            {!isMobile && <Filters {...filters} />}
           </div>
           <TabsContent value={view} className="flex flex-col gap-4 md:gap-6">
             {body()}

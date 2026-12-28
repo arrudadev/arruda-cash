@@ -1,4 +1,4 @@
-export type View = "all" | "review";
+export type View = "all" | "review" | "ignored";
 
 export const ignoredReasons = {
   own_transfer: "Entre minhas contas",
@@ -31,13 +31,15 @@ export interface TransactionSearch {
   month: string;
   page: number;
   accountId?: string;
+  /** An ID, or `none` for what has no category and counts. */
+  category?: string;
   text?: string;
 }
 
 export interface TransactionResults {
   items: Transaction[];
   total: number;
-  counts: { all: number; review: number };
+  counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
 }
 

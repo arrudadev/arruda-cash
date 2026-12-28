@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CircleCheck, SearchX } from "lucide-react";
+import { ArrowLeftRight, CircleCheck, EyeOff, SearchX } from "lucide-react";
 import { Link } from "react-router";
 import { EmptyPage } from "@/global/components/empty-page";
 import { Button, buttonVariants } from "@/global/components/ui/button";
@@ -26,8 +26,12 @@ export function NeverImported({ syncing }: { syncing: boolean }) {
 }
 
 export function NothingFound({ search }: { search: Search }) {
-  const { view, month, accountId, text } = search.search;
-  const where = view === "review" ? "Nada na revisão" : `Nada em ${formatMonth(month)}`;
+  const { view, month, accountId, category, text } = search.search;
+  const where = {
+    all: `Nada em ${formatMonth(month)}`,
+    review: "Nada na revisão",
+    ignored: `Nada ignorado em ${formatMonth(month)}`,
+  }[view];
 
   if (text) {
     return (
@@ -42,17 +46,28 @@ export function NothingFound({ search }: { search: Search }) {
       </EmptyPage>
     );
   }
-  if (accountId) {
+  if (accountId || category) {
     return (
       <EmptyPage
         icon={SearchX}
-        title="Nenhum lançamento nesta conta"
-        description={view === "review" ? "Ela não tem nada para revisar." : `${where}.`}
+        title={filteredTitle(accountId, category)}
+        description={
+          view === "review" && !category ? "Ela não tem nada para revisar." : `${where}.`
+        }
       >
         <Button variant="outline" onClick={search.clearFilters}>
           Limpar filtros
         </Button>
       </EmptyPage>
+    );
+  }
+  if (view === "ignored") {
+    return (
+      <EmptyPage
+        icon={EyeOff}
+        title={where}
+        description="O que você marcar para não contar nos totais aparece aqui."
+      />
     );
   }
   return view === "review" ? (
@@ -68,4 +83,16 @@ export function NothingFound({ search }: { search: Search }) {
       description="Escolha outro mês para ver os lançamentos dele."
     />
   );
+}
+
+function filteredTitle(accountId: string | undefined, category: string | undefined) {
+  if (accountId && category) {
+    return "Nenhum lançamento com esses filtros";
+  }
+  if (category) {
+    return category === "none"
+      ? "Nenhum lançamento sem categoria"
+      : "Nenhum lançamento nesta categoria";
+  }
+  return "Nenhum lançamento nesta conta";
 }

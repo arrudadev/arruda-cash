@@ -49,10 +49,6 @@ export function shortMonthName(month: string) {
   return monthAbbreviation(parseDay(month)).replace(".", "");
 }
 
-export function formatShortMonth(month: string) {
-  return `${shortMonthName(month)} ${month.slice(0, 4)}`;
-}
-
 export function addMonths(month: string, count: number) {
   const date = parseDay(month);
   date.setMonth(date.getMonth() + count);
