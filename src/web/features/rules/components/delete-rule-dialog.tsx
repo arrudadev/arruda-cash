@@ -43,7 +43,7 @@ export function DeleteRuleDialog({ rule, open, onOpenChange, onDeleted }: Delete
 
   const title = `Excluir a regra ${rule.text}?`;
   const titleClassName = "text-xl leading-7 font-semibold tracking-tight wrap-anywhere";
-  const description = `${whatStays(rule.transactionCount)} Os próximos ficam sem categoria.`;
+  const description = whatChanges(rule);
   const error = remove.error && (
     <Alert variant="destructive" className="px-4 py-2.5 has-[>svg]:gap-x-3">
       <CircleAlert aria-hidden />
@@ -97,11 +97,16 @@ export function DeleteRuleDialog({ rule, open, onOpenChange, onDeleted }: Delete
   );
 }
 
-function whatStays(count: number) {
-  if (!count) {
-    return "Ela ainda não categorizou nenhum lançamento.";
-  }
-  return count === 1
-    ? "O lançamento que ela já categorizou não muda."
-    : `Os ${count} lançamentos que ela já categorizou não mudam.`;
+function whatChanges({ ignoredReason, transactionCount }: Rule) {
+  const next = ignoredReason ? "voltam a contar" : "ficam sem categoria";
+  // An ignore rule may have categorized before it was edited, so it is not said what it did.
+  const did = ignoredReason ? "em que ela já foi aplicada" : "que ela já categorizou";
+  const none = ignoredReason
+    ? "Ela ainda não foi aplicada a nenhum lançamento."
+    : "Ela ainda não categorizou nenhum lançamento.";
+  const stays =
+    transactionCount === 1
+      ? `O lançamento ${did} não muda.`
+      : `Os ${transactionCount} lançamentos ${did} não mudam.`;
+  return `${transactionCount ? stays : none} Os próximos ${next}, se nenhuma outra regra servir.`;
 }

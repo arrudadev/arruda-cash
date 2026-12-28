@@ -389,7 +389,7 @@ describe("delete a rule", () => {
 
     expect(
       screen.getByText(
-        "Os 31 lançamentos que ela já categorizou não mudam. Os próximos ficam sem categoria.",
+        "Os 31 lançamentos que ela já categorizou não mudam. Os próximos ficam sem categoria, se nenhuma outra regra servir.",
       ),
     ).toBeInTheDocument();
     await user.click(button("Excluir regra"));
@@ -407,8 +407,28 @@ describe("delete a rule", () => {
   ])("counts %s", async (transactionCount, message) => {
     await ask({ transactionCount });
 
-    expect(screen.getByText(`${message} Os próximos ficam sem categoria.`)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `${message} Os próximos ficam sem categoria, se nenhuma outra regra servir.`,
+      ),
+    ).toBeInTheDocument();
   });
+
+  it.each([
+    [31, "Aplicada a 31 lançamentos", "Os 31 lançamentos em que ela já foi aplicada não mudam."],
+    [1, "Aplicada a 1 lançamento", "O lançamento em que ela já foi aplicada não muda."],
+    [0, "Ainda não aplicada a lançamentos", "Ela ainda não foi aplicada a nenhum lançamento."],
+  ])(
+    "says that what an ignore rule leaves out counts again: %i",
+    async (transactionCount, subtitle, message) => {
+      await ask({ categoryId: null, ignoredReason: "card_bill", transactionCount });
+
+      expect(screen.getByText(subtitle)).toBeInTheDocument();
+      expect(
+        screen.getByText(`${message} Os próximos voltam a contar, se nenhuma outra regra servir.`),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("asks in a drawer on mobile", async () => {
     stubMobileViewport();
