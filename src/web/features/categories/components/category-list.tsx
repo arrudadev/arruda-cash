@@ -65,7 +65,6 @@ export function CategoryList({ categories, onEdit }: CategoryListProps) {
   );
 }
 
-// Its `after` covers the row.
 function OpenButton({
   category,
   onEdit,
