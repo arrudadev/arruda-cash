@@ -10,6 +10,7 @@ export interface StoredTransaction {
   amount_cents: number;
   description: string;
   search_text: string;
+  match_text: string;
   installment_number: number | null;
   installment_total: number | null;
   first_seen_run_id: string;

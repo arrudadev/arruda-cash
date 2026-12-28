@@ -28,6 +28,8 @@ export default defineConfig({
           cloudflareTest(async () => ({
             config: true,
             miniflare: {
+              // An empty database for the tests that apply the migrations step by step.
+              d1Databases: ["MIGRATION_DB"],
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations(
                   fromRoot("./src/worker/platform/database/migrations"),

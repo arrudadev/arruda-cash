@@ -29,6 +29,7 @@ describe("toTransactionData", () => {
       amountCents: -1000,
       description: "Loja Fictícia",
       searchText: "loja ficticia",
+      matchText: "loja ficticia",
       installmentNumber: 2,
       installmentTotal: 3,
     });

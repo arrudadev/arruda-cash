@@ -7,7 +7,7 @@ import { createCategory } from "../../../../test/worker/create-category";
 import { createUser } from "../../../../test/worker/create-user";
 import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
 import { DestinationNotFoundError } from "../categories/categories.errors";
-import { toSearchText } from "./search-text";
+import { toMatchText, toSearchText } from "./search-text";
 import {
   type TransactionData,
   type TransactionQuery,
@@ -26,6 +26,7 @@ function received(changes: Partial<TransactionData> = {}): TransactionData {
     amountCents: -1000,
     description,
     searchText: toSearchText(description),
+    matchText: toMatchText(description),
     installmentNumber: null,
     installmentTotal: null,
     ...changes,
@@ -105,6 +106,7 @@ describe("savePage", () => {
         amount_cents: -1000,
         description: "Loja Fictícia",
         search_text: "loja ficticia",
+        match_text: "loja ficticia",
         installment_number: 2,
         installment_total: 10,
       },
@@ -114,6 +116,7 @@ describe("savePage", () => {
         amount_cents: 550,
         description: refund.description,
         search_text: refund.searchText,
+        match_text: refund.matchText,
         installment_number: null,
         installment_total: null,
       },
@@ -167,6 +170,7 @@ describe("savePage", () => {
       amount_cents: -2000,
       description: "Loja Renomeada",
       search_text: "loja renomeada",
+      match_text: "loja renomeada",
       installment_number: 1,
       installment_total: 2,
       last_seen_run_id: "run-2",
@@ -740,16 +744,18 @@ describe("correct", () => {
   });
 
   it.each([
-    ["both", "a category and a reason", true, "other"],
-    ["neither", "nothing", false, null],
-  ])("is refused by the database with %s", async (_, __, withCategory, reason) => {
+    ["a category and a reason, by the user", "user", true, "other"],
+    ["a category and a reason, by a rule", "rule", true, "other"],
+    ["neither, by a rule", "rule", false, null],
+  ])("is refused by the database with %s", async (_, source, withCategory, reason) => {
     const { owner, id, category } = await correctable();
 
     await expect(
       env.DB.prepare(
-        "INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason) VALUES (?, ?, ?, ?)",
+        `INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason, source)
+         VALUES (?, ?, ?, ?, ?)`,
       )
-        .bind(id, owner, withCategory ? category : null, reason)
+        .bind(id, owner, withCategory ? category : null, reason, source)
         .run(),
     ).rejects.toThrow("CHECK");
   });
