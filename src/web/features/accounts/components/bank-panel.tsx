@@ -1,4 +1,5 @@
 import { useId, useRef } from "react";
+import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { Button } from "@/global/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/global/components/ui/field";
@@ -8,7 +9,7 @@ import { Spinner } from "@/global/components/ui/spinner";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useSaveBank } from "../hooks/use-save-bank";
 import type { Bank } from "../lib/accounts";
-import { SaveError } from "./save-error";
+import { codeMessage } from "../lib/error-message";
 import { SwitchField } from "./switch-field";
 
 interface BankPanelProps {
@@ -68,7 +69,7 @@ export function BankPanel({ bank, open, onClose }: BankPanelProps) {
         </>
       }
     >
-      {save.error && <SaveError error={save.error} />}
+      {save.error && <SaveError message={codeMessage(save.error)} />}
       <div key={bank?.id} className="flex flex-col gap-6">
         <Field>
           <FieldLabel htmlFor={nameId}>Nome do banco</FieldLabel>
