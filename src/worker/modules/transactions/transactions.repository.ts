@@ -22,7 +22,7 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
 import { applyRules } from "./rules.repository";
-import { bankTransaction, transactionCorrection } from "./transactions.schema";
+import { bankTransaction, transactionCorrection, transactionRule } from "./transactions.schema";
 
 type Row = typeof bankTransaction.$inferSelect;
 
@@ -309,28 +309,64 @@ export class TransactionsRepository {
   }
 
   countByCategory(userId: string) {
-    return this.database
-      .select({ categoryId: sql<string>`${transactionCorrection.categoryId}`, total: count() })
-      .from(transactionCorrection)
-      .where(
-        and(eq(transactionCorrection.userId, userId), isNotNull(transactionCorrection.categoryId)),
-      )
-      .groupBy(transactionCorrection.categoryId);
+    return this.database.batch([
+      this.database
+        .select({ categoryId: sql<string>`${transactionCorrection.categoryId}`, total: count() })
+        .from(transactionCorrection)
+        .where(
+          and(
+            eq(transactionCorrection.userId, userId),
+            isNotNull(transactionCorrection.categoryId),
+          ),
+        )
+        .groupBy(transactionCorrection.categoryId),
+      this.database
+        .select({ categoryId: sql<string>`${transactionRule.categoryId}`, total: count() })
+        .from(transactionRule)
+        .where(and(eq(transactionRule.userId, userId), isNotNull(transactionRule.categoryId)))
+        .groupBy(transactionRule.categoryId),
+    ]);
   }
 
+  /** Moves the transactions and the rules of a category. Without a destination, the rules are deleted. */
   async moveCategory(userId: string, from: string, to: string | null) {
     const inCategory = and(
       eq(transactionCorrection.userId, userId),
       eq(transactionCorrection.categoryId, from),
     );
+    const rulesInCategory = and(
+      eq(transactionRule.userId, userId),
+      eq(transactionRule.categoryId, from),
+    );
 
-    // A correction cannot be left with neither a category nor a reason.
     if (to === null) {
-      await this.database.delete(transactionCorrection).where(inCategory);
+      await this.database.batch([
+        this.database.delete(transactionCorrection).where(inCategory),
+        // A rule that was edited may still be the one of transactions in another category.
+        this.database
+          .update(transactionCorrection)
+          .set({ ruleId: null })
+          .where(
+            and(
+              eq(transactionCorrection.userId, userId),
+              inArray(
+                transactionCorrection.ruleId,
+                this.database
+                  .select({ id: transactionRule.id })
+                  .from(transactionRule)
+                  .where(rulesInCategory),
+              ),
+            ),
+          ),
+        this.database.delete(transactionRule).where(rulesInCategory),
+      ]);
       return;
     }
     try {
-      await this.database.update(transactionCorrection).set({ categoryId: to }).where(inCategory);
+      await this.database.batch([
+        this.database.update(transactionCorrection).set({ categoryId: to }).where(inCategory),
+        this.database.update(transactionRule).set({ categoryId: to }).where(rulesInCategory),
+      ]);
     } catch (error) {
       // The destination may be deleted after the service saw it.
       if (isForeignKeyViolation(error)) {

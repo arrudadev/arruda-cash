@@ -933,13 +933,14 @@ describe("countByCategory and moveCategory", () => {
     return { ...people, market, leisure };
   }
 
-  const countsOf = async (userId: string) =>
-    Object.fromEntries(
-      (await repository.countByCategory(userId)).map(({ categoryId, total }) => [
-        categoryId,
-        total,
-      ]),
-    );
+  const totals = (rows: { categoryId: string; total: number }[]) =>
+    Object.fromEntries(rows.map(({ categoryId, total }) => [categoryId, total]));
+  const countsOf = async (userId: string) => totals((await repository.countByCategory(userId))[0]);
+  const ruleCountsOf = async (userId: string) =>
+    totals((await repository.countByCategory(userId))[1]);
+
+  const rulesOf = async (userId: string) =>
+    (await rules.listByUser(userId)).map(({ text, categoryId }) => [text, categoryId]).sort();
 
   const categoriesOf = async (userId: string) =>
     (await storedCorrections(userId)).map(({ category_id }) => category_id).sort();
@@ -988,6 +989,86 @@ describe("countByCategory and moveCategory", () => {
     );
 
     await expect(storedCorrections(owner)).resolves.toEqual(before);
+  });
+
+  async function withRules() {
+    const people = await usedScenario();
+    const { owner, market, leisure } = people;
+    await addRule(owner, "mercado um", { categoryId: market });
+    await addRule(owner, "mercado dois", { categoryId: market });
+    await addRule(owner, "lazer", { categoryId: leisure });
+    await addRule(owner, "fatura", { ignoredReason: "card_bill" });
+    return people;
+  }
+
+  it("counts the rules of each category", async () => {
+    const { owner, market, leisure } = await withRules();
+
+    await expect(ruleCountsOf(owner)).resolves.toEqual({ [market]: 2, [leisure]: 1 });
+  });
+
+  it("moves the rules with the transactions", async () => {
+    const { owner, market, leisure } = await withRules();
+
+    await repository.moveCategory(owner, market, leisure);
+
+    await expect(rulesOf(owner)).resolves.toEqual([
+      ["fatura", null],
+      ["lazer", leisure],
+      ["mercado dois", leisure],
+      ["mercado um", leisure],
+    ]);
+  });
+
+  it("deletes the rules of the category without a destination, keeping what another says", async () => {
+    const { owner, account, market, leisure } = await withRules();
+    await repository.savePage(owner, account.id, "run-2", [
+      received({ description: "Mercado Um" }),
+      received({ description: "Lazer" }),
+    ]);
+    // The edit leaves its transaction in the old category, still pointing at the rule.
+    const [first] = await rules
+      .listByUser(owner)
+      .then((list) => list.filter((r) => r.text === "lazer"));
+    await rules.update(
+      owner,
+      first?.id ?? "",
+      { text: "lazer", matchText: "lazer", categoryId: market },
+      false,
+    );
+
+    await repository.moveCategory(owner, market, null);
+
+    await expect(rulesOf(owner)).resolves.toEqual([["fatura", null]]);
+    await expect(categoriesOf(owner)).resolves.toEqual([leisure, leisure, null].sort());
+    await expect(sourcesOf(owner)).resolves.toContainEqual({ source: "rule", rule_id: null });
+    await expect(env.DB.prepare("PRAGMA foreign_key_check").all()).resolves.toMatchObject({
+      results: [],
+    });
+  });
+
+  it("does not count, move or delete the rules of another user", async () => {
+    const { owner, other, market } = await withRules();
+    const theirs = await createCategory(other);
+    const before = await rulesOf(owner);
+
+    await expect(ruleCountsOf(other)).resolves.toEqual({});
+    await repository.moveCategory(other, market, theirs);
+    await repository.moveCategory(other, market, null);
+
+    await expect(rulesOf(owner)).resolves.toEqual(before);
+  });
+
+  it("moves nothing when a rule cannot go to the destination", async () => {
+    const { owner, other, market } = await withRules();
+    const theirs = await createCategory(other);
+    const before = await rulesOf(owner);
+
+    await expect(repository.moveCategory(owner, market, theirs)).rejects.toThrow(
+      DestinationNotFoundError,
+    );
+
+    await expect(rulesOf(owner)).resolves.toEqual(before);
   });
 
   it("says that the destination is gone when it was deleted meanwhile", async () => {
