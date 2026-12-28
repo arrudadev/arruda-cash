@@ -96,6 +96,16 @@ describe("the tabs of the page", () => {
 });
 
 describe("rules list", () => {
+  it("says that a rule can also be made from a transaction, while there is none", async () => {
+    await open();
+
+    expect(
+      screen.getByText(
+        "Uma regra categoriza sozinha o que se repete. Você também pode criar uma ao corrigir um lançamento.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   const rules = [
     rule({ transactionCount: 48 }),
     rule({

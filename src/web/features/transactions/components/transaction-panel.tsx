@@ -2,6 +2,11 @@ import { useState } from "react";
 import { type AccountsOverview, findAccount, nameOf } from "@/features/accounts/lib/accounts";
 import { CategoryPanel } from "@/features/categories/components/category-panel";
 import type { Category } from "@/features/categories/lib/categories";
+import { TransactionRuleFields } from "@/features/rules/components/transaction-rule-fields";
+import { useRulePreview } from "@/features/rules/hooks/use-rule-preview";
+import { useSaveRule } from "@/features/rules/hooks/use-save-rule";
+import { ruleErrorMessage } from "@/features/rules/lib/error-message";
+import { hasEnoughText, type RuleResult, suggestRuleText } from "@/features/rules/lib/rules";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { SwitchField } from "@/global/components/switch-field";
@@ -23,6 +28,9 @@ interface Draft {
   counts: boolean;
   categoryId: string | null;
   reason: IgnoredReason | null;
+  createsRule: boolean;
+  ruleText: string;
+  applyToOthers: boolean;
 }
 
 export interface Opened {
@@ -45,13 +53,27 @@ export function TransactionPanel({
   open,
   onClose,
 }: TransactionPanelProps) {
-  const save = useCorrectTransaction();
+  const correct = useCorrectTransaction();
+  const saveRule = useSaveRule();
   const [edited, setEdited] = useState<{ of: Opened; draft: Draft }>();
   const [creating, setCreating] = useState(false);
   const transaction = opened?.transaction;
   const saved = savedDraft(transaction);
   const draft = edited && edited.of === opened ? edited.draft : saved;
   const correction = toCorrection(draft);
+  const ruleResult = toRuleResult(correction);
+  const newRule = draft.createsRule ? ruleResult : undefined;
+  const search = useRulePreview(draft.ruleText, {
+    transactionId: transaction?.id,
+    paused: !open || !newRule,
+  });
+  // Without a preview, the API still refuses words that the transaction does not have.
+  const takesIt =
+    hasEnoughText(draft.ruleText) &&
+    (search.failed || (!search.updating && !!search.preview?.matches));
+  const canSave = !!correction && (!newRule || takesIt);
+  const pending = correct.isPending || saveRule.isPending;
+  const failure = newRule ? saveRule.error : correct.error;
 
   function change(changes: Partial<Draft>) {
     if (opened) {
@@ -60,13 +82,27 @@ export function TransactionPanel({
   }
 
   function close() {
-    save.reset();
+    correct.reset();
+    saveRule.reset();
     setCreating(false);
     onClose();
   }
 
   function submit() {
-    if (!transaction || !correction || save.isPending) {
+    if (!transaction || !correction || !canSave || pending) {
+      return;
+    }
+    // The API gives the transaction the result of the rule, so it is not corrected apart.
+    if (newRule) {
+      saveRule.mutate(
+        {
+          text: draft.ruleText.trim(),
+          apply: draft.applyToOthers && search.preview?.changes !== 0,
+          transactionId: transaction.id,
+          ...newRule,
+        },
+        { onSuccess: close },
+      );
       return;
     }
     // Saving counts as corrected by hand, which no rule changes, so what is left as it was is not saved.
@@ -74,14 +110,14 @@ export function TransactionPanel({
       close();
       return;
     }
-    save.mutate({ id: transaction.id, correction }, { onSuccess: close });
+    correct.mutate({ id: transaction.id, correction }, { onSuccess: close });
   }
 
   return (
     <SidePanel
       open={open}
       onOpenChange={(next) => {
-        if (!next && !save.isPending) {
+        if (!next && !pending) {
           close();
         }
       }}
@@ -98,17 +134,19 @@ export function TransactionPanel({
       }
       footer={
         <>
-          <Button variant="outline" disabled={save.isPending} onClick={close}>
+          <Button variant="outline" disabled={pending} onClick={close}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={save.isPending || !correction}>
-            {save.isPending && <Spinner aria-hidden />}
+          <Button type="submit" disabled={pending || !canSave}>
+            {pending && <Spinner aria-hidden />}
             Salvar
           </Button>
         </>
       }
     >
-      {save.error && <SaveError message={correctionErrorMessage(save.error)} />}
+      {failure && (
+        <SaveError message={correctionErrorMessage(failure) ?? ruleErrorMessage(failure)} />
+      )}
       {transaction && (
         <>
           <SwitchField
@@ -136,6 +174,17 @@ export function TransactionPanel({
           ) : (
             <ReasonField reason={draft.reason} onChange={(reason) => change({ reason })} />
           )}
+          {ruleResult && (
+            <TransactionRuleFields
+              checked={draft.createsRule}
+              onCheckedChange={(createsRule) => change({ createsRule })}
+              text={draft.ruleText}
+              onTextChange={(ruleText) => change({ ruleText })}
+              apply={draft.applyToOthers}
+              onApplyChange={(applyToOthers) => change({ applyToOthers })}
+              search={search}
+            />
+          )}
         </>
       )}
     </SidePanel>
@@ -147,6 +196,9 @@ function savedDraft(transaction: Transaction | undefined): Draft {
     counts: !transaction?.ignoredReason,
     categoryId: transaction?.categoryId ?? null,
     reason: transaction?.ignoredReason ?? null,
+    createsRule: false,
+    ruleText: suggestRuleText(transaction?.description ?? ""),
+    applyToOthers: true,
   };
 }
 
@@ -159,6 +211,14 @@ function toCorrection({ counts, categoryId, reason }: Draft): Correction | undef
     return { categoryId };
   }
   return reason ? { ignoredReason: reason } : undefined;
+}
+
+// A rule cannot give "no category".
+function toRuleResult(correction: Correction | undefined): RuleResult | undefined {
+  if (!correction || "ignoredReason" in correction) {
+    return correction;
+  }
+  return correction.categoryId ? { categoryId: correction.categoryId } : undefined;
 }
 
 function summaryOf(

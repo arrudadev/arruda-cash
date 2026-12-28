@@ -20,7 +20,7 @@ interface RulePreviewProps {
 /** Only for a `text` with enough letters or digits. */
 export function RulePreview({ text, ruleId, apply, onApplyChange }: RulePreviewProps) {
   const isMobile = useIsMobile();
-  const { preview, updating, failed } = useRulePreview(text, ruleId);
+  const { preview, updating, failed } = useRulePreview(text, { ruleId });
   const id = useId();
   const hintId = useId();
 

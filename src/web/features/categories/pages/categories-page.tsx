@@ -81,7 +81,7 @@ export function CategoriesPage() {
         <EmptyPage
           icon={Tags}
           title="Nenhuma regra ainda"
-          description="Uma regra categoriza sozinha o que se repete."
+          description="Uma regra categoriza sozinha o que se repete. Você também pode criar uma ao corrigir um lançamento."
         />
       );
     }
