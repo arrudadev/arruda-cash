@@ -964,7 +964,36 @@ describe("countByCategory and moveCategory", () => {
 
     await repository.moveCategory(owner, market, null);
 
-    await expect(categoriesOf(owner)).resolves.toEqual([leisure, null].sort());
+    await expect(categoriesOf(owner)).resolves.toEqual([leisure, null, null, null].sort());
+  });
+
+  it("keeps what the user put there as their choice of no category", async () => {
+    const { owner, market } = await usedScenario();
+
+    await repository.moveCategory(owner, market, null);
+    await addRule(owner, "loja", { ignoredReason: "returned" }, true);
+
+    const corrections = await storedCorrections(owner);
+    expect(corrections.map(({ ignored_reason }) => ignored_reason).sort()).toEqual(
+      [null, null, null, "other"].sort(),
+    );
+    await expect(sourcesOf(owner)).resolves.toEqual(
+      Array.from({ length: 4 }, () => ({ source: "user", rule_id: null })),
+    );
+  });
+
+  it("leaves what a rule put there for another rule to take", async () => {
+    const { owner, account, market } = await usedScenario();
+    await addRule(owner, "mercado", { categoryId: market });
+    await repository.savePage(owner, account.id, "run-2", [received({ description: "Mercado" })]);
+
+    await repository.moveCategory(owner, market, null);
+    await addRule(owner, "mercado", { ignoredReason: "returned" }, true);
+
+    const corrections = await storedCorrections(owner);
+    expect(corrections.filter(({ ignored_reason }) => ignored_reason === "returned")).toHaveLength(
+      1,
+    );
   });
 
   it("does not count or move what belongs to another user", async () => {
@@ -1040,7 +1069,8 @@ describe("countByCategory and moveCategory", () => {
     await repository.moveCategory(owner, market, null);
 
     await expect(rulesOf(owner)).resolves.toEqual([["fatura", null]]);
-    await expect(categoriesOf(owner)).resolves.toEqual([leisure, leisure, null].sort());
+    // The two that the user had put there stay, with no category.
+    await expect(categoriesOf(owner)).resolves.toEqual([leisure, leisure, null, null, null].sort());
     await expect(sourcesOf(owner)).resolves.toContainEqual({ source: "rule", rule_id: null });
     await expect(env.DB.prepare("PRAGMA foreign_key_check").all()).resolves.toMatchObject({
       results: [],

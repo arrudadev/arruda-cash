@@ -340,7 +340,11 @@ export class TransactionsRepository {
 
     if (to === null) {
       await this.database.batch([
-        this.database.delete(transactionCorrection).where(inCategory),
+        this.database
+          .delete(transactionCorrection)
+          .where(and(inCategory, eq(transactionCorrection.source, "rule"))),
+        // What is left is of the user, who is choosing to have no category, and no rule changes that.
+        this.database.update(transactionCorrection).set({ categoryId: null }).where(inCategory),
         // A rule that was edited may still be the one of transactions in another category.
         this.database
           .update(transactionCorrection)
