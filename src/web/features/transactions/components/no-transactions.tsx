@@ -26,7 +26,8 @@ export function NeverImported({ syncing }: { syncing: boolean }) {
 }
 
 export function NothingFound({ search }: { search: Search }) {
-  const { view, month, accountId, category, text } = search.search;
+  const { view, month, accountId, text } = search.search;
+  const category = view === "ignored" ? undefined : search.search.category;
   const where = {
     all: `Nada em ${formatMonth(month)}`,
     review: "Nada na revisão",

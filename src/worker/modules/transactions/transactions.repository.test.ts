@@ -364,7 +364,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ category }));
 
     expect(descriptionsOf(result)).toEqual(["Categorized"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 0 });
+    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1 });
   });
 
   it("finds without category what has no reason not to count either", async () => {
@@ -373,7 +373,22 @@ describe("search", () => {
     const result = await repository.search(owner, query({ category: "none" }));
 
     expect(descriptionsOf(result)).toEqual(["Untouched"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 0 });
+    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1 });
+  });
+
+  // Nothing ignored has a category, so a filter by one would always leave the tab empty.
+  it.each([
+    ["a category", undefined],
+    ["none", "none"],
+  ])("lists the ignored ones whatever the filter, here %s", async (_, filter) => {
+    const { owner, category } = await correctedScenario();
+
+    const result = await repository.search(
+      owner,
+      query({ view: "ignored", category: filter ?? category }),
+    );
+
+    expect(descriptionsOf(result)).toEqual(["Ignored"]);
   });
 
   it("does not return, count or tell about the transactions of another user", async () => {

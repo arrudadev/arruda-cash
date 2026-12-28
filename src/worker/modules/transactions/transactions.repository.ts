@@ -134,19 +134,23 @@ export class TransactionsRepository {
     const matches = and(
       eq(bankTransaction.userId, userId),
       accountId ? eq(bankTransaction.accountId, accountId) : undefined,
-      category ? inCategory(category) : undefined,
       searchText ? sql`instr(${bankTransaction.searchText}, ${searchText}) > 0` : undefined,
     );
     const inMonth = between(bankTransaction.date, `${month}-01`, `${month}-31`);
-    const inReview = isNotNull(bankTransaction.missingSince);
-    const ignored = sql`${inMonth} AND ${isNotNull(transactionCorrection.ignoredReason)}`;
+    const categorized = category ? inCategory(category) : undefined;
+    const views = {
+      all: and(inMonth, categorized),
+      review: and(isNotNull(bankTransaction.missingSince), categorized),
+      // Nothing ignored has a category, so filtering by one would always leave it empty.
+      ignored: and(inMonth, isNotNull(transactionCorrection.ignoredReason)),
+    };
 
     const [items, [counts], any] = await this.database.batch([
       this.database
         .select(listedColumns)
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(matches, { all: inMonth, review: inReview, ignored }[view]))
+        .where(and(matches, views[view]))
         .orderBy(
           desc(bankTransaction.date),
           desc(bankTransaction.occurredAt),
@@ -156,9 +160,9 @@ export class TransactionsRepository {
         .offset(offset),
       this.database
         .select({
-          all: sql<number>`count(*) FILTER (WHERE ${inMonth})`,
-          review: sql<number>`count(*) FILTER (WHERE ${inReview})`,
-          ignored: sql<number>`count(*) FILTER (WHERE ${ignored})`,
+          all: sql<number>`count(*) FILTER (WHERE ${views.all})`,
+          review: sql<number>`count(*) FILTER (WHERE ${views.review})`,
+          ignored: sql<number>`count(*) FILTER (WHERE ${views.ignored})`,
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)

@@ -26,8 +26,11 @@ export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawe
   const textId = useId();
   const categoryId = useId();
   const accountId = useId();
-  const { category, accountId: filteredAccount } = search.search;
-  const active = [search.text.trim(), category, filteredAccount].filter(Boolean).length;
+  const { view, category, accountId: filteredAccount } = search.search;
+  const byCategory = view !== "ignored";
+  const active = [search.text.trim(), byCategory && category, filteredAccount].filter(
+    Boolean,
+  ).length;
 
   return (
     <>
@@ -72,16 +75,18 @@ export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawe
             autoComplete="off"
           />
         </Field>
-        <Field>
-          <FieldLabel htmlFor={categoryId}>Categoria</FieldLabel>
-          <CategorySelect
-            id={categoryId}
-            categories={categories}
-            category={category}
-            onChange={search.setCategory}
-            className="w-full"
-          />
-        </Field>
+        {byCategory && (
+          <Field>
+            <FieldLabel htmlFor={categoryId}>Categoria</FieldLabel>
+            <CategorySelect
+              id={categoryId}
+              categories={categories}
+              category={category}
+              onChange={search.setCategory}
+              className="w-full"
+            />
+          </Field>
+        )}
         <Field>
           <FieldLabel htmlFor={accountId}>Conta</FieldLabel>
           <AccountSelect
