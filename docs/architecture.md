@@ -171,10 +171,22 @@ step does little, and any of them can be repeated without changing the result.
   not identify it there. That is why the list shows no total.
 - `finish` looks at the saved transactions that the run did not see, although `occurredAt` is inside the period it
   read. One that is equal to another first saved after the last run that found it only changed its ID, and keeps its
-  record. That run may have stopped before its `finish`. The others are marked with `missingSince`, which puts them in
-  review: the user removes or keeps them, and the mark clears itself if they come back.
+  record. That run may have stopped before its `finish`. A correction made on the other record goes to the one that is
+  kept, unless that one already has its own. The others are marked with `missingSince`, which puts them in review: the
+  user removes or keeps them, and the mark clears itself if they come back.
 - Nothing is marked before the oldest transaction received, nor when none was, because a bank may send less than it
   was asked for.
+
+### Corrections
+
+What the user says about a transaction is in `transaction_correction`, apart from what the bank sends, so importing
+never overwrites it. A row has either a category or a reason to leave the transaction out of the totals, and is
+deleted when it would have neither.
+
+`transactions` asks `CategoriesService` whether a category is of the user. `categories` asks `CategoryUsageService`,
+of `transactions`, how many transactions each one has, and to move them before one is deleted. That service does not
+use `categories`, so neither depends on the other in a circle. Moving and deleting are two writes: if the second
+fails, the category is left empty, and can be deleted again.
 
 ### Synchronizing
 
@@ -248,8 +260,8 @@ features/<feature>/
 - The server owns the synchronization, and the browser only starts it and asks how it is going. `useSyncWatcher`, in
   `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
   it ends, it loads the accounts and the transactions again and tells the result with a toast, on any page.
-- `useSearch`, in `transactions`, keeps the month, the page, the tab and the account in the address, and the text of
-  the search only in the state of the page. The search is a `POST`, so the text goes in the body.
+- `useSearch`, in `transactions`, keeps the month, the page, the tab, the category and the account in the address,
+  and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body.
 - `ErrorPage` replaces any page that throws while rendering.
 - A feature may use hooks and components of another feature. `global` never imports from `features`, and
   the web app never imports from the worker. Biome enforces both.
