@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   foreignKey,
   index,
   integer,
@@ -9,6 +10,8 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { bankAccount } from "../accounts/accounts.schema";
 import { user } from "../auth/auth.schema";
+import { category } from "../categories/categories.schema";
+import { ignoredReasons } from "./ignored-reasons";
 
 const now = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
 
@@ -54,5 +57,40 @@ export const bankTransaction = sqliteTable(
       table.pluggyTransactionId,
     ),
     index("bank_transaction_userId_date_idx").on(table.userId, table.date),
+    // What references a transaction references both columns, so that it cannot point at one of another user.
+    uniqueIndex("bank_transaction_id_userId_idx").on(table.id, table.userId),
+  ],
+);
+
+/** What the user changed in a transaction, apart from what Pluggy sent, so that importing never overwrites it. */
+export const transactionCorrection = sqliteTable(
+  "transaction_correction",
+  {
+    transactionId: text("transaction_id").primaryKey(),
+    userId: text("user_id").notNull(),
+    categoryId: text("category_id"),
+    /** Why it does not count in the totals. */
+    ignoredReason: text("ignored_reason", { enum: ignoredReasons }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).default(now).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(now)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.transactionId, table.userId],
+      foreignColumns: [bankTransaction.id, bankTransaction.userId],
+    }).onDelete("cascade"),
+    // Without `onDelete`, so that a category in use cannot take its corrections with it.
+    foreignKey({
+      columns: [table.categoryId, table.userId],
+      foreignColumns: [category.id, category.userId],
+    }),
+    check(
+      "transaction_correction_category_or_reason_check",
+      sql`(${table.categoryId} IS NULL) <> (${table.ignoredReason} IS NULL)`,
+    ),
+    index("transaction_correction_userId_categoryId_idx").on(table.userId, table.categoryId),
   ],
 );
