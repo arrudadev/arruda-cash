@@ -223,6 +223,7 @@ describe("correcting a transaction", () => {
       () => new Promise<Response>(() => {}),
     );
     const { user } = await openPanel();
+    await choose(user, "Categoria", "Lazer");
     await user.click(save());
 
     await dismiss(user);
@@ -245,11 +246,38 @@ describe("correcting a transaction", () => {
     expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Lazer");
   });
 
+  it.each<[string, Partial<Transaction>]>([
+    ["no category", {}],
+    ["a category", { categoryId: "category-1" }],
+    ["a reason not to count", { ignoredReason: "card_bill" }],
+  ])("saves nothing when %s is left as it was", async (_, stored) => {
+    const { user } = await openPanel(stored);
+
+    await user.click(save());
+
+    await closed();
+    expect(saves()).toEqual([]);
+  });
+
+  it("saves nothing when the choice is changed and then changed back", async () => {
+    const { user } = await openPanel({ categoryId: "category-1" });
+    await choose(user, "Categoria", "Lazer");
+    await choose(user, "Categoria", "Mercado");
+    await user.click(counts());
+    await user.click(counts());
+
+    await user.click(save());
+
+    await closed();
+    expect(saves()).toEqual([]);
+  });
+
   it("loads the categories again, for their counts", async () => {
     const { user } = await openPanel();
     const loads = () => api.requests.filter(({ path }) => path === "/api/categories").length;
     const before = loads();
 
+    await choose(user, "Categoria", "Lazer");
     await user.click(save());
 
     await closed();

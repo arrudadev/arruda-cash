@@ -49,7 +49,8 @@ export function TransactionPanel({
   const [edited, setEdited] = useState<{ of: Opened; draft: Draft }>();
   const [creating, setCreating] = useState(false);
   const transaction = opened?.transaction;
-  const draft = edited && edited.of === opened ? edited.draft : savedDraft(transaction);
+  const saved = savedDraft(transaction);
+  const draft = edited && edited.of === opened ? edited.draft : saved;
   const correction = toCorrection(draft);
 
   function change(changes: Partial<Draft>) {
@@ -66,6 +67,11 @@ export function TransactionPanel({
 
   function submit() {
     if (!transaction || !correction || save.isPending) {
+      return;
+    }
+    // Saving counts as corrected by hand, which no rule changes, so what is left as it was is not saved.
+    if (isSame(correction, toCorrection(saved))) {
+      close();
       return;
     }
     save.mutate({ id: transaction.id, correction }, { onSuccess: close });
@@ -142,6 +148,10 @@ function savedDraft(transaction: Transaction | undefined): Draft {
     categoryId: transaction?.categoryId ?? null,
     reason: transaction?.ignoredReason ?? null,
   };
+}
+
+function isSame(first: Correction, second: Correction | undefined) {
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
 function toCorrection({ counts, categoryId, reason }: Draft): Correction | undefined {
