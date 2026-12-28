@@ -1,6 +1,7 @@
 import { useId, useRef } from "react";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
+import { SwitchField } from "@/global/components/switch-field";
 import { Button } from "@/global/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/global/components/ui/field";
 import { Input } from "@/global/components/ui/input";
@@ -10,7 +11,6 @@ import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useSaveAccount } from "../hooks/use-save-account";
 import { type Account, type Bank, nameOf, typeLabels } from "../lib/accounts";
 import { codeMessage } from "../lib/error-message";
-import { SwitchField } from "./switch-field";
 
 interface AccountPanelProps {
   /** Kept while the panel closes, so that it does not empty on the way out. */
