@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { createApp } from "@worker/app";
 import { createPlatform } from "@worker/platform/platform";
 import { beforeAll, describe, expect, it } from "vitest";
+import { createTransaction } from "../../../../test/worker/create-transaction";
 import { type Person, signIn } from "../../../../test/worker/sign-in";
 import type { Category } from "./categories.repository";
 
@@ -31,7 +32,7 @@ async function categoriesOf(person: Person) {
 
 async function add(person: Person, name = `Categoria ${crypto.randomUUID()}`) {
   const response = await call(person, "POST", "", { name, color: "blue" });
-  return (await response.json()) as Category;
+  return { ...((await response.json()) as Category), transactionCount: 0 };
 }
 
 beforeAll(async () => {
@@ -72,8 +73,9 @@ describe("POST /api/categories", () => {
     expect(response.status).toBe(201);
     const created = (await response.json()) as Category;
     expect(created).toEqual({ id: expect.any(String), name: "Mercado", color: "pink" });
-    await expect(categoriesOf(bia)).resolves.toContainEqual(created);
-    await expect(categoriesOf(ana)).resolves.not.toContainEqual(created);
+    const listed = { ...created, transactionCount: 0 };
+    await expect(categoriesOf(bia)).resolves.toContainEqual(listed);
+    await expect(categoriesOf(ana)).resolves.not.toContainEqual(listed);
   });
 
   it("refuses a repeated name", async () => {
@@ -109,6 +111,7 @@ describe("PATCH /api/categories/:id", () => {
       id,
       name: "Casa",
       color: "orange",
+      transactionCount: 0,
     });
   });
 
@@ -165,8 +168,49 @@ describe("DELETE /api/categories/:id", () => {
     await expect(categoriesOf(ana)).resolves.toContainEqual(category);
   });
 
-  it("refuses an ID that is not one", async () => {
-    const response = await call(ana, "DELETE", "/not-an-id");
+  it("asks where to move the transactions of a category in use", async () => {
+    const [category, destination] = [await add(ana), await add(ana)];
+    await createTransaction(ana.id, category.id);
+
+    const refused = await call(ana, "DELETE", `/${category.id}`);
+    expect(refused.status).toBe(409);
+    await expect(errorOf(refused)).resolves.toMatchObject({ code: "CATEGORY_IN_USE" });
+    await expect(categoriesOf(ana)).resolves.toContainEqual({ ...category, transactionCount: 1 });
+
+    const moved = await call(ana, "DELETE", `/${category.id}?moveTo=${destination.id}`);
+    expect(moved.status).toBe(204);
+    await expect(categoriesOf(ana)).resolves.toContainEqual({
+      ...destination,
+      transactionCount: 1,
+    });
+  });
+
+  it("leaves them without category with `none`", async () => {
+    const category = await add(ana);
+    await createTransaction(ana.id, category.id);
+
+    const response = await call(ana, "DELETE", `/${category.id}?moveTo=none`);
+
+    expect(response.status).toBe(204);
+  });
+
+  it("answers for a destination of another user as for one that does not exist", async () => {
+    const category = await add(ana);
+    const theirs = await add(bia);
+
+    const others = await call(ana, "DELETE", `/${category.id}?moveTo=${theirs.id}`);
+    const missing = await call(ana, "DELETE", `/${category.id}?moveTo=${crypto.randomUUID()}`);
+
+    expect(others.status).toBe(404);
+    await expect(errorOf(others)).resolves.toEqual(await errorOf(missing));
+    await expect(categoriesOf(ana)).resolves.toContainEqual(category);
+  });
+
+  it.each([
+    ["an ID that is not one", "/not-an-id"],
+    ["a destination that is not one", `/${crypto.randomUUID()}?moveTo=mercado`],
+  ])("refuses %s", async (_, path) => {
+    const response = await call(ana, "DELETE", path);
 
     expect(response.status).toBe(400);
   });
