@@ -193,9 +193,9 @@ was, or looking at it would count as a correction by hand.
 
 `transactions` asks `CategoriesService` whether a category is of the user. `categories` asks `CategoryUsageService`,
 of `transactions`, how many transactions and rules use each one, and to move them before one is deleted. Without a
-destination, the rows and the rules of the category are deleted. That service does not use `categories`, so neither
-depends on the other in a circle. Moving and deleting are two writes: if the second fails, the category is left empty,
-and can be deleted again.
+destination, the rules of the category are deleted with what they decided there, and what the user put there becomes
+their choice of no category. That service does not use `categories`, so neither depends on the other in a circle.
+Moving and deleting are two writes: if the second fails, the category is left empty, and can be deleted again.
 
 Requests may overlap, so a category may be used or deleted after it was checked. The foreign key refuses the write
 then, and the repository answers as if the service had seen it.

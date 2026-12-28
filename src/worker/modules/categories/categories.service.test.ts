@@ -166,7 +166,9 @@ describe("delete", () => {
     await service.delete(userId, market, null);
 
     await expect(namesOf(userId)).resolves.toEqual(["Lazer"]);
-    await expect(storedCorrections(userId)).resolves.toEqual([]);
+    await expect(storedCorrections(userId)).resolves.toEqual([
+      expect.objectContaining({ category_id: null, ignored_reason: null }),
+    ]);
   });
 
   it("deletes an unused one with or without a destination", async () => {
