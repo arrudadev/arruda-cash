@@ -13,9 +13,11 @@ export type RuleData = { text: string; matchText: string } & RuleResult;
 
 export interface Preview {
   found: number;
-  /** What applying would reach, even if it already has the result of the rule. */
+  /** What applying would reach, even if it already has the result of the rule. Not the one asked about. */
   changes: number;
   latest: { id: string; date: string; amountCents: number }[];
+  /** Whether the words are in the transaction asked about, when one is. */
+  matches?: boolean;
 }
 
 // The spaces around both sides keep "posto" from matching "imposto".
@@ -174,8 +176,16 @@ export class RulesRepository {
     return deleted.length > 0;
   }
 
-  /** What a rule with these words finds. `ruleId` is the one being edited, which keeps its age. */
-  async preview(userId: string, matchText: string, ruleId?: string): Promise<Preview> {
+  /**
+   * What a rule with these words finds. `ruleId` is the one being edited, which keeps its age, and `transactionId`
+   * the one the rule is being made from, which saving changes whatever it has.
+   */
+  async preview(
+    userId: string,
+    matchText: string,
+    ruleId?: string,
+    transactionId?: string,
+  ): Promise<Preview> {
     const id = ruleId ?? "new";
     // The rules as they would be after saving. A new one is the youngest.
     const rules = sql`(
@@ -195,7 +205,7 @@ export class RulesRepository {
           count(*) AS found,
           count(*) FILTER (
             WHERE t.missing_since IS NULL AND (c.source IS NULL OR c.source = 'rule')
-              AND ${id} = ${bestRule(rules)}
+              AND t.id IS NOT ${transactionId ?? null} AND ${id} = ${bestRule(rules)}
           ) AS changes
         FROM bank_transaction AS t
         LEFT JOIN transaction_correction AS c ON c.transaction_id = t.id AND c.user_id = t.user_id
