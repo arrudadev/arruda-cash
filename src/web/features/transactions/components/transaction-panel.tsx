@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type AccountsOverview, findAccount, nameOf } from "@/features/accounts/lib/accounts";
+import { CategoryPanel } from "@/features/categories/components/category-panel";
 import type { Category } from "@/features/categories/lib/categories";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
@@ -46,6 +47,7 @@ export function TransactionPanel({
 }: TransactionPanelProps) {
   const save = useCorrectTransaction();
   const [edited, setEdited] = useState<{ of: Opened; draft: Draft }>();
+  const [creating, setCreating] = useState(false);
   const transaction = opened?.transaction;
   const draft = edited && edited.of === opened ? edited.draft : savedDraft(transaction);
   const correction = toCorrection(draft);
@@ -58,6 +60,7 @@ export function TransactionPanel({
 
   function close() {
     save.reset();
+    setCreating(false);
     onClose();
   }
 
@@ -79,6 +82,14 @@ export function TransactionPanel({
       title={transaction?.description ?? ""}
       {...(transaction && { description: summaryOf(transaction, overview) })}
       onSubmit={submit}
+      overlay={
+        <CategoryPanel
+          category={undefined}
+          open={creating}
+          onClose={() => setCreating(false)}
+          onCreated={(categoryId) => change({ categoryId })}
+        />
+      }
       footer={
         <>
           <Button variant="outline" disabled={save.isPending} onClick={close}>
@@ -109,6 +120,7 @@ export function TransactionPanel({
               categories={categories}
               categoryId={draft.categoryId}
               onChange={(categoryId) => change({ categoryId })}
+              onCreate={() => setCreating(true)}
               hint={
                 transaction.amountCents > 0
                   ? `Diminui o gasto desta categoria em ${formatMonthName(transaction.date)}.`

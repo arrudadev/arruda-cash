@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { useId } from "react";
 import { ColorDot } from "@/features/categories/components/color-dot";
 import type { Category } from "@/features/categories/lib/categories";
@@ -6,21 +7,31 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/global/components/ui/select";
 
 const none = "none";
 const noneLabel = "Sem categoria";
+/** An option that is an action, which no category ID can be mistaken for. */
+const create = "create";
 
 interface CategoryFieldProps {
   categories: Category[];
   categoryId: string | null;
   onChange: (categoryId: string | null) => void;
+  onCreate: () => void;
   hint: string | undefined;
 }
 
-export function CategoryField({ categories, categoryId, onChange, hint }: CategoryFieldProps) {
+export function CategoryField({
+  categories,
+  categoryId,
+  onChange,
+  onCreate,
+  hint,
+}: CategoryFieldProps) {
   const id = useId();
   const hintId = useId();
   const selected = categories.find((category) => category.id === categoryId);
@@ -30,7 +41,13 @@ export function CategoryField({ categories, categoryId, onChange, hint }: Catego
       <FieldLabel htmlFor={id}>Categoria</FieldLabel>
       <Select
         value={categoryId ?? none}
-        onValueChange={(value) => onChange(value === none ? null : value)}
+        onValueChange={(value) => {
+          if (value === create) {
+            onCreate();
+          } else {
+            onChange(value === none ? null : value);
+          }
+        }}
       >
         <SelectTrigger id={id} aria-describedby={hint ? hintId : undefined} className="w-full">
           <SelectValue>
@@ -52,6 +69,11 @@ export function CategoryField({ categories, categoryId, onChange, hint }: Catego
               {category.name}
             </SelectItem>
           ))}
+          <SelectSeparator />
+          <SelectItem value={create}>
+            <Plus aria-hidden />
+            Criar categoria
+          </SelectItem>
         </SelectContent>
       </Select>
       {hint && <FieldDescription id={hintId}>{hint}</FieldDescription>}

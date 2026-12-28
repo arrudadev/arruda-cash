@@ -248,6 +248,83 @@ describe("correcting a transaction", () => {
   });
 });
 
+describe("creating a category from the field", () => {
+  async function openNew() {
+    const { user } = await openPanel();
+    await choose(user, "Categoria", "Criar categoria");
+    const category = within(await screen.findByRole("dialog", { name: "Nova categoria" }));
+    return { user, category };
+  }
+
+  const nameField = () => screen.getByRole("textbox", { name: "Nome" });
+  const panelClosed = () =>
+    waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Nova categoria" })).not.toBeInTheDocument(),
+    );
+  const created = () =>
+    api.requests.filter(({ method, path }) => method === "POST" && path === "/api/categories");
+
+  it.each([
+    [
+      "the button",
+      (user: UserEvent) => user.click(screen.getByRole("button", { name: "Criar categoria" })),
+    ],
+    ["Enter", (user: UserEvent) => user.type(nameField(), "{Enter}")],
+  ])("selects the new one with %s, without saving the transaction", async (_, submit) => {
+    const { user } = await openNew();
+    await user.type(nameField(), "Casa");
+
+    await submit(user);
+
+    await panelClosed();
+    expect(created()).toEqual([
+      { method: "POST", path: "/api/categories", body: { name: "Casa", color: "blue" } },
+    ]);
+    expect(saves()).toEqual([]);
+    expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Casa");
+
+    await user.click(save());
+
+    await closed();
+    expect(saves()[0]?.body).toEqual({ categoryId: api.categories.at(-1)?.id });
+    expect(rowText("Mercado Exemplo")).toContain("Casa");
+  });
+
+  it("keeps what was chosen before when cancelled", async () => {
+    const { user } = await openPanel({ categoryId: "category-2" });
+    await choose(user, "Categoria", "Criar categoria");
+    const category = within(await screen.findByRole("dialog", { name: "Nova categoria" }));
+
+    await user.click(category.getByRole("button", { name: "Cancelar" }));
+
+    await panelClosed();
+    expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Lazer");
+    expect(created()).toEqual([]);
+  });
+
+  it("closes only the category with Escape", async () => {
+    const { user } = await openNew();
+
+    await user.keyboard("{Escape}");
+
+    await panelClosed();
+    expect(screen.getByRole("dialog", { name: "Mercado Exemplo" })).toBeInTheDocument();
+  });
+
+  it("says why the category was not created, and creates nothing on the transaction", async () => {
+    api.fail("POST /api/categories", 409, "CATEGORY_NAME_TAKEN");
+    const { user, category } = await openNew();
+    await user.type(nameField(), "Lazer");
+
+    await user.click(category.getByRole("button", { name: "Criar categoria" }));
+
+    expect(await category.findByRole("alert")).toHaveTextContent(
+      "Já existe uma categoria com esse nome. Use outro.",
+    );
+    expect(saves()).toEqual([]);
+  });
+});
+
 it("offers to try again when the categories do not load", async () => {
   api.fail("GET /api/categories", 400);
   const user = renderApp("/transactions");

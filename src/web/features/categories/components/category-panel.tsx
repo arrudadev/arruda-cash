@@ -18,9 +18,10 @@ interface CategoryPanelProps {
   category: Category | undefined;
   open: boolean;
   onClose: () => void;
+  onCreated?: (id: string) => void;
 }
 
-export function CategoryPanel({ category, open, onClose }: CategoryPanelProps) {
+export function CategoryPanel({ category, open, onClose, onCreated }: CategoryPanelProps) {
   const isMobile = useIsMobile();
   const save = useSaveCategory();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -43,7 +44,14 @@ export function CategoryPanel({ category, open, onClose }: CategoryPanelProps) {
         color: fields.get("color") as CategoryColor,
         ...(category && { id: category.id }),
       },
-      { onSuccess: close },
+      {
+        onSuccess: (created) => {
+          if (created) {
+            onCreated?.(created.id);
+          }
+          close();
+        },
+      },
     );
   }
 
