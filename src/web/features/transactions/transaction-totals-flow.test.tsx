@@ -185,16 +185,17 @@ describe("total of each day", () => {
   const inSection = (day: string) =>
     spaced(main().getByRole("heading", { name: day }).parentElement?.textContent ?? null);
 
+  // On mobile there is no column to tell what the amount is, so it is said to screen readers.
   it.each([
-    ["desktop", () => {}, inTable],
-    ["mobile", stubMobileViewport, inSection],
-  ])("is in its header, on %s", async (_, viewport, header) => {
+    ["desktop", () => {}, inTable, ""],
+    ["mobile", stubMobileViewport, inSection, "Total do dia: "],
+  ])("is in its header, on %s", async (_, viewport, header, label) => {
     viewport();
     await open();
 
     expect(days.map(header)).toEqual([
-      "15 de janeiro, quintaR$ 510,00",
-      "14 de janeiro, quarta+R$ 10,00",
+      `15 de janeiro, quinta${label}R$ 510,00`,
+      `14 de janeiro, quarta${label}+R$ 10,00`,
       "13 de janeiro, terça",
     ]);
   });
