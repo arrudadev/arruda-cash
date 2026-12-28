@@ -1,18 +1,21 @@
 import { Search as SearchIcon } from "lucide-react";
 import type { Bank } from "@/features/accounts/lib/accounts";
+import type { Category } from "@/features/categories/lib/categories";
 import { Input } from "@/global/components/ui/input";
 import type { Search } from "../hooks/use-search";
 import { maxTextLength } from "../lib/transactions";
 import { AccountSelect } from "./account-select";
+import { CategorySelect } from "./category-select";
 
 interface FiltersProps {
   search: Search;
   banks: Bank[];
+  categories: Category[];
 }
 
-export function Filters({ search, banks }: FiltersProps) {
+export function Filters({ search, banks, categories }: FiltersProps) {
   return (
-    <search className="flex items-center gap-3">
+    <search className="flex flex-wrap items-center gap-3">
       <div className="relative">
         <SearchIcon
           aria-hidden
@@ -29,6 +32,13 @@ export function Filters({ search, banks }: FiltersProps) {
           className="w-56 pl-9"
         />
       </div>
+      <CategorySelect
+        categories={categories}
+        category={search.search.category}
+        onChange={search.setCategory}
+        aria-label="Categoria"
+        className="w-48"
+      />
       <AccountSelect
         banks={banks}
         accountId={search.search.accountId}

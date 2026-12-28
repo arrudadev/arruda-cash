@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  addMonths,
-  currentMonth,
-  formatDay,
-  formatMonth,
-  formatShortMonth,
-  isMonth,
-  monthsOfYear,
-} from "./dates";
+import { addMonths, currentMonth, formatDay, formatMonth, isMonth, monthsOfYear } from "./dates";
 
 const now = new Date(2026, 0, 31, 12);
 
@@ -25,7 +17,6 @@ describe("formatDay", () => {
 describe("months", () => {
   it("names a month", () => {
     expect(formatMonth("2026-03")).toBe("março de 2026");
-    expect(formatShortMonth("2026-03")).toBe("mar 2026");
     expect(currentMonth(now)).toBe("2026-01");
   });
 

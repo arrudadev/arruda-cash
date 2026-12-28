@@ -4,15 +4,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } 
 import { flushSync } from "react-dom";
 import { Button } from "@/global/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/global/components/ui/popover";
-import { useIsMobile } from "@/global/hooks/use-is-mobile";
-import {
-  addMonths,
-  currentMonth,
-  formatMonth,
-  formatShortMonth,
-  monthsOfYear,
-  shortMonthName,
-} from "../lib/dates";
+import { addMonths, currentMonth, formatMonth, monthsOfYear, shortMonthName } from "../lib/dates";
 
 const steps: Record<string, number> = {
   ArrowLeft: -1,
@@ -26,13 +18,13 @@ const steps: Record<string, number> = {
 interface MonthPickerProps {
   month: string;
   onChange: (month: string) => void;
+  className?: string;
 }
 
-export function MonthPicker({ month, onChange }: MonthPickerProps) {
-  const isMobile = useIsMobile();
+export function MonthPicker({ month, onChange, className }: MonthPickerProps) {
   const [open, setOpen] = useState(false);
   const focused = useRef<HTMLButtonElement>(null);
-  const label = isMobile ? formatShortMonth(month) : formatMonth(month);
+  const label = formatMonth(month);
 
   function choose(value: string) {
     setOpen(false);
@@ -48,7 +40,7 @@ export function MonthPicker({ month, onChange }: MonthPickerProps) {
           <Button
             variant="outline"
             aria-label={`Mês: ${label}`}
-            className="font-normal max-md:px-3"
+            className={cn("font-normal", className)}
           />
         }
       >

@@ -28,21 +28,26 @@ export function transactions(count: number, changes: Partial<Transaction> = {}) 
 
 export function search(
   all: Transaction[],
-  { view, month, page, accountId, text }: TransactionSearch,
+  { view, month, page, accountId, category, text }: TransactionSearch,
 ): TransactionResults {
   const filtered = all.filter(
     (item) =>
       (!accountId || item.accountId === accountId) &&
+      (!category ||
+        (category === "none"
+          ? !item.categoryId && !item.ignoredReason
+          : item.categoryId === category)) &&
       (!text || item.description.toLowerCase().includes(text.toLowerCase())),
   );
   const ofMonth = filtered.filter((item) => item.date.startsWith(month));
   const toReview = filtered.filter((item) => item.needsReview);
-  const shown = view === "review" ? toReview : ofMonth;
+  const ignored = ofMonth.filter((item) => item.ignoredReason);
+  const shown = { all: ofMonth, review: toReview, ignored }[view];
 
   return {
     items: shown.slice((page - 1) * pageSize, page * pageSize),
     total: shown.length,
-    counts: { all: ofMonth.length, review: toReview.length },
+    counts: { all: ofMonth.length, review: toReview.length, ignored: ignored.length },
     hasAny: all.length > 0,
   };
 }

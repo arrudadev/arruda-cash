@@ -146,8 +146,7 @@ describe("transactions list", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("15 de janeiro, quinta");
     expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploSem categoria−R$ 341,17");
-    expect(monthButton()).toHaveTextContent("jan 2026");
-    expect(monthButton()).toHaveAccessibleName("Mês: jan 2026");
+    expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
   describe("month picker", () => {
@@ -262,17 +261,17 @@ describe("transactions list", () => {
     expect(screen.queryByText(/^Nenhum lançamento/)).not.toBeInTheDocument();
   });
 
-  it.each(["?month=2026-13&page=-1&view=other&account=unknown", "?month=x&page=1.5"])(
-    "ignores what makes no sense in the address: %s",
-    async (wrong) => {
-      await open(wrong);
+  it.each([
+    "?month=2026-13&page=-1&view=other&account=unknown&category=unknown",
+    "?month=x&page=1.5",
+  ])("ignores what makes no sense in the address: %s", async (wrong) => {
+    await open(wrong);
 
-      await waitFor(() =>
-        expect(searches().at(-1)).toEqual({ view: "all", month: "2026-01", page: 1 }),
-      );
-      expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
-    },
-  );
+    await waitFor(() =>
+      expect(searches().at(-1)).toEqual({ view: "all", month: "2026-01", page: 1 }),
+    );
+    expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
+  });
 
   describe("pagination", () => {
     beforeEach(() => {

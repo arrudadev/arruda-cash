@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
+import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "@/routes";
 import { waysToDismiss } from "../../../../test/web/accounts-screen";
 import { category } from "../../../../test/web/categories-fixtures";
 import { fakeApi } from "../../../../test/web/fake-api";
-import { renderApp } from "../../../../test/web/render-app";
+import { renderApp, renderRouter } from "../../../../test/web/render-app";
 import { transaction } from "../../../../test/web/transactions-fixtures";
 import { stubMobileViewport } from "../../../../test/web/viewport";
 import type { Transaction } from "./lib/transactions";
@@ -38,11 +40,18 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBe
 const rowText = (description: string) =>
   main().getByText(description).closest("tr, li")?.textContent;
 
+let router: ReturnType<typeof createMemoryRouter>;
+
+function render(address = "") {
+  router = createMemoryRouter(routes, { initialEntries: [`/transactions${address}`] });
+  return renderRouter(router);
+}
+
 async function open(stored?: Partial<Transaction>) {
   if (stored) {
     api.transactions = [transaction(stored)];
   }
-  const user = renderApp("/transactions");
+  const user = render();
   await screen.findByText("Mercado Exemplo");
   return user;
 }
@@ -322,6 +331,127 @@ describe("creating a category from the field", () => {
       "Já existe uma categoria com esse nome. Use outro.",
     );
     expect(saves()).toEqual([]);
+  });
+});
+
+describe("filtering by category and listing the ignored ones", () => {
+  beforeEach(() => {
+    api.transactions = [
+      transaction({ categoryId: "category-1" }),
+      transaction({ id: "2", description: "Padaria" }),
+      transaction({ id: "3", description: "Pagamento do cartão", ignoredReason: "card_bill" }),
+    ];
+  });
+
+  const searches = () =>
+    api.requests.filter(({ path }) => path === "/api/transactions/search").map(({ body }) => body);
+  const described = () =>
+    main()
+      .queryAllByRole("button", { name: /^(Mercado Exemplo|Padaria|Pagamento do cartão)$/ })
+      .map((button) => button.textContent);
+  const shows = (...descriptions: string[]) =>
+    waitFor(() => expect(described()).toEqual(descriptions));
+
+  async function openList(address = "") {
+    const user = render(address);
+    await screen.findByRole("tab", { name: /^Todos/ });
+    await waitFor(() =>
+      expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument(),
+    );
+    return user;
+  }
+
+  it("filters by a category, by its ID in the address", async () => {
+    const user = await openList();
+
+    await choose(user, "Categoria", "Mercado");
+
+    await shows("Mercado Exemplo");
+    expect(router.state.location.search).toBe("?category=category-1");
+    expect(searches().at(-1)).toMatchObject({ category: "category-1" });
+
+    await choose(user, "Categoria", "Todas as categorias");
+    await shows("Mercado Exemplo", "Padaria", "Pagamento do cartão");
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("finds what has no category", async () => {
+    const user = await openList();
+
+    await choose(user, "Categoria", "Sem categoria");
+
+    await shows("Padaria");
+    expect(router.state.location.search).toBe("?category=none");
+    expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Sem categoria");
+  });
+
+  it("forgets a category in the address that the user does not have", async () => {
+    await openList("?category=deleted");
+
+    await waitFor(() => expect(searches().at(-1)).not.toHaveProperty("category"));
+    await shows("Mercado Exemplo", "Padaria", "Pagamento do cartão");
+    expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent(
+      "Todas as categorias",
+    );
+  });
+
+  it("lists only the ignored ones of the month", async () => {
+    const user = await openList();
+
+    await user.click(main().getByRole("tab", { name: "Ignorados 1" }));
+
+    await shows("Pagamento do cartão");
+    expect(router.state.location.search).toBe("?view=ignored");
+    expect(main().getByRole("button", { name: /^Mês: / })).toBeInTheDocument();
+    expect(searches().at(-1)).toMatchObject({ view: "ignored" });
+
+    await user.click(main().getByRole("tab", { name: /^Todos/ }));
+    await shows("Mercado Exemplo", "Padaria", "Pagamento do cartão");
+    expect(router.state.location.search).toBe("");
+  });
+
+  it.each([
+    ["?category=category-2", "Nenhum lançamento nesta categoria", "Nada em janeiro de 2026."],
+    [
+      "?category=none&month=2025-12",
+      "Nenhum lançamento sem categoria",
+      "Nada em dezembro de 2025.",
+    ],
+    [
+      "?category=category-2&account=account-2&view=ignored",
+      "Nenhum lançamento com esses filtros",
+      "Nada ignorado em janeiro de 2026.",
+    ],
+    ["?category=category-1&view=review", "Nenhum lançamento nesta categoria", "Nada na revisão."],
+  ])("says that there is nothing with %s", async (address, title, description) => {
+    const user = await openList(address);
+
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(main().getByText(description)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+
+    await waitFor(() => expect(router.state.location.search).not.toMatch(/category|account/));
+  });
+
+  it("says when nothing is ignored", async () => {
+    api.transactions = [transaction()];
+    await openList("?view=ignored");
+
+    expect(main().getByText("Nada ignorado em janeiro de 2026")).toBeInTheDocument();
+  });
+
+  it("filters in the drawer on mobile, from a button in the header", async () => {
+    stubMobileViewport();
+    const user = await openList();
+
+    await user.click(main().getByRole("button", { name: "Filtrar" }));
+    const drawer = within(await screen.findByRole("dialog", { name: "Filtrar lançamentos" }));
+    await choose(user, "Categoria", "Sem categoria");
+    await user.click(await drawer.findByRole("button", { name: "Ver 1 lançamento" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(main().getByRole("button", { name: /^Filtrar, 1 ativo$/ })).toBeInTheDocument();
+    await shows("Padaria");
   });
 });
 

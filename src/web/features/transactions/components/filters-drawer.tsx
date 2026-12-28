@@ -1,6 +1,7 @@
-import { SlidersHorizontal } from "lucide-react";
+import { ListFilter } from "lucide-react";
 import { useId, useState } from "react";
 import type { Bank } from "@/features/accounts/lib/accounts";
+import type { Category } from "@/features/categories/lib/categories";
 import { SidePanel } from "@/global/components/side-panel";
 import { Badge } from "@/global/components/ui/badge";
 import { Button } from "@/global/components/ui/button";
@@ -10,33 +11,38 @@ import { plural } from "@/global/lib/plural";
 import type { Search } from "../hooks/use-search";
 import { maxTextLength } from "../lib/transactions";
 import { AccountSelect } from "./account-select";
+import { CategorySelect } from "./category-select";
 
 interface FiltersDrawerProps {
   search: Search;
   banks: Bank[];
+  categories: Category[];
   /** `undefined` while the filters are being applied. */
   total: number | undefined;
 }
 
-export function FiltersDrawer({ search, banks, total }: FiltersDrawerProps) {
+export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawerProps) {
   const [open, setOpen] = useState(false);
   const textId = useId();
+  const categoryId = useId();
   const accountId = useId();
-  const active = [search.text.trim(), search.search.accountId].filter(Boolean).length;
+  const { category, accountId: filteredAccount } = search.search;
+  const active = [search.text.trim(), category, filteredAccount].filter(Boolean).length;
 
   return (
     <>
-      <Button variant="outline" className="max-md:px-3" onClick={() => setOpen(true)}>
-        {/* The number takes the place of the icon because the row has no space for both on a phone. */}
+      <Button variant={active ? "outline" : "ghost"} size="icon" onClick={() => setOpen(true)}>
+        {/* The number takes the place of the icon because the header has no space for both. */}
         {active ? (
           <Badge aria-hidden variant="secondary">
             {active}
           </Badge>
         ) : (
-          <SlidersHorizontal aria-hidden />
+          <ListFilter aria-hidden />
         )}
-        Filtrar
-        {active > 0 && <span className="sr-only">, {plural(active, "ativo", "ativos")}</span>}
+        <span className="sr-only">
+          Filtrar{active > 0 && `, ${plural(active, "ativo", "ativos")}`}
+        </span>
       </Button>
       <SidePanel
         open={open}
@@ -67,11 +73,21 @@ export function FiltersDrawer({ search, banks, total }: FiltersDrawerProps) {
           />
         </Field>
         <Field>
+          <FieldLabel htmlFor={categoryId}>Categoria</FieldLabel>
+          <CategorySelect
+            id={categoryId}
+            categories={categories}
+            category={category}
+            onChange={search.setCategory}
+            className="w-full"
+          />
+        </Field>
+        <Field>
           <FieldLabel htmlFor={accountId}>Conta</FieldLabel>
           <AccountSelect
             id={accountId}
             banks={banks}
-            accountId={search.search.accountId}
+            accountId={filteredAccount}
             onChange={search.setAccountId}
             className="w-full"
           />
