@@ -224,6 +224,32 @@ export class TransactionsRepository {
     return saved.length > 0;
   }
 
+  /** How many transactions each category has. One without any is left out. */
+  countByCategory(userId: string) {
+    return this.database
+      .select({ categoryId: sql<string>`${transactionCorrection.categoryId}`, total: count() })
+      .from(transactionCorrection)
+      .where(
+        and(eq(transactionCorrection.userId, userId), isNotNull(transactionCorrection.categoryId)),
+      )
+      .groupBy(transactionCorrection.categoryId);
+  }
+
+  /** With `null`, they are left without category. */
+  async moveCategory(userId: string, from: string, to: string | null) {
+    const inCategory = and(
+      eq(transactionCorrection.userId, userId),
+      eq(transactionCorrection.categoryId, from),
+    );
+
+    // A correction cannot be left with neither a category nor a reason.
+    if (to === null) {
+      await this.database.delete(transactionCorrection).where(inCategory);
+    } else {
+      await this.database.update(transactionCorrection).set({ categoryId: to }).where(inCategory);
+    }
+  }
+
   async countFirstSeen(userId: string, runId: string) {
     const [result] = await this.database
       .select({ total: count() })

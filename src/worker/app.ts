@@ -6,6 +6,8 @@ import { CategoriesRepository } from "./modules/categories/categories.repository
 import { createCategoriesRoutes } from "./modules/categories/categories.routes";
 import { CategoriesService } from "./modules/categories/categories.service";
 import { createSyncRoutes } from "./modules/sync/sync.routes";
+import { CategoryUsageService } from "./modules/transactions/category-usage.service";
+import { TransactionsRepository } from "./modules/transactions/transactions.repository";
 import { createTransactionsRoutes } from "./modules/transactions/transactions.routes";
 import { createRouter } from "./platform/http/router";
 import type { Platform } from "./platform/platform";
@@ -16,7 +18,10 @@ export function createApp(platform: Platform) {
   const auth = createAuth({ config: config.auth, database, logger });
 
   const pluggy = createPluggyService(config.pluggy);
-  const categories = new CategoriesService(new CategoriesRepository(database));
+  const categories = new CategoriesService(
+    new CategoriesRepository(database),
+    new CategoryUsageService(new TransactionsRepository(database)),
+  );
 
   const app = createRouter({ logger });
   app.route("/api/auth", createAuthRoutes(auth));

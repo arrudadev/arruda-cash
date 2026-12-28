@@ -581,6 +581,88 @@ describe("correct", () => {
   });
 });
 
+describe("countByCategory and moveCategory", () => {
+  /** Two transactions in one category, one in another and one that does not count. */
+  async function usedScenario() {
+    const people = await scenario();
+    await repository.savePage(
+      people.owner,
+      people.account.id,
+      "run-1",
+      Array.from({ length: 4 }, () => received()),
+    );
+    const [a, b, c, d] = (await storedTransactions(people.owner)).map(({ id }) => id);
+    const [market, leisure] = [
+      await createCategory(people.owner),
+      await createCategory(people.owner),
+    ];
+    for (const [id, correction] of [
+      [a, { categoryId: market }],
+      [b, { categoryId: market }],
+      [c, { categoryId: leisure }],
+      [d, { ignoredReason: "other" }],
+    ] as const) {
+      await repository.correct(people.owner, id ?? "", correction);
+    }
+    return { ...people, market, leisure };
+  }
+
+  const countsOf = async (userId: string) =>
+    Object.fromEntries(
+      (await repository.countByCategory(userId)).map(({ categoryId, total }) => [
+        categoryId,
+        total,
+      ]),
+    );
+
+  const categoriesOf = async (userId: string) =>
+    (await storedCorrections(userId)).map(({ category_id }) => category_id).sort();
+
+  it("counts the transactions of each category", async () => {
+    const { owner, market, leisure } = await usedScenario();
+
+    await expect(countsOf(owner)).resolves.toEqual({ [market]: 2, [leisure]: 1 });
+  });
+
+  it("moves them to another category", async () => {
+    const { owner, market, leisure } = await usedScenario();
+
+    await repository.moveCategory(owner, market, leisure);
+
+    await expect(countsOf(owner)).resolves.toEqual({ [leisure]: 3 });
+  });
+
+  it("leaves them without category, keeping the rest", async () => {
+    const { owner, market, leisure } = await usedScenario();
+
+    await repository.moveCategory(owner, market, null);
+
+    await expect(categoriesOf(owner)).resolves.toEqual([leisure, null].sort());
+  });
+
+  it("does not count or move what belongs to another user", async () => {
+    const { owner, other, market } = await usedScenario();
+    const theirs = await createCategory(other);
+    const before = await storedCorrections(owner);
+
+    await expect(countsOf(other)).resolves.toEqual({});
+    await repository.moveCategory(other, market, theirs);
+    await repository.moveCategory(other, market, null);
+
+    await expect(storedCorrections(owner)).resolves.toEqual(before);
+  });
+
+  it("cannot move to the category of another user", async () => {
+    const { owner, other, market } = await usedScenario();
+    const theirs = await createCategory(other);
+    const before = await storedCorrections(owner);
+
+    await expect(repository.moveCategory(owner, market, theirs)).rejects.toThrow();
+
+    await expect(storedCorrections(owner)).resolves.toEqual(before);
+  });
+});
+
 describe("countFirstSeen", () => {
   it("counts what a run added, and not what it saw again", async () => {
     const { owner, account } = await scenario();

@@ -1,13 +1,21 @@
 import { env } from "cloudflare:workers";
+import { CategoryUsageService } from "@worker/modules/transactions/category-usage.service";
+import { TransactionsRepository } from "@worker/modules/transactions/transactions.repository";
 import { createDatabase } from "@worker/platform/database/database";
-import { NotFoundError } from "@worker/platform/http/app-error";
+import { NotFoundError, ValidationError } from "@worker/platform/http/app-error";
 import { describe, expect, it } from "vitest";
+import { createTransaction } from "../../../../test/worker/create-transaction";
 import { createUser } from "../../../../test/worker/create-user";
-import { CategoryNameTakenError } from "./categories.errors";
+import { storedCorrections } from "../../../../test/worker/stored-transactions";
+import { CategoryInUseError, CategoryNameTakenError } from "./categories.errors";
 import { CategoriesRepository } from "./categories.repository";
 import { CategoriesService } from "./categories.service";
 
-const service = new CategoriesService(new CategoriesRepository(createDatabase(env.DB)));
+const database = createDatabase(env.DB);
+const service = new CategoriesService(
+  new CategoriesRepository(database),
+  new CategoryUsageService(new TransactionsRepository(database)),
+);
 
 describe("list", () => {
   it("sorts by name as in Portuguese", async () => {
@@ -20,6 +28,20 @@ describe("list", () => {
 
     expect(names).toEqual(["água", "Casa", "Éden", "Saúde"]);
   });
+
+  it("counts the transactions of each category", async () => {
+    const userId = await createUser();
+    const market = await service.create(userId, { name: "Mercado", color: "pink" });
+    const leisure = await service.create(userId, { name: "Lazer", color: "purple" });
+    await createTransaction(userId, market.id);
+    await createTransaction(userId, market.id);
+    await createTransaction(userId);
+
+    await expect(service.list(userId)).resolves.toEqual([
+      { ...leisure, transactionCount: 0 },
+      { ...market, transactionCount: 2 },
+    ]);
+  });
 });
 
 describe("create", () => {
@@ -29,7 +51,7 @@ describe("create", () => {
     const created = await service.create(userId, { name: "Mercado", color: "pink" });
 
     expect(created).toEqual({ id: expect.any(String), name: "Mercado", color: "pink" });
-    await expect(service.list(userId)).resolves.toEqual([created]);
+    await expect(service.list(userId)).resolves.toEqual([{ ...created, transactionCount: 0 }]);
   });
 
   it.each([
@@ -52,7 +74,9 @@ describe("update", () => {
 
     await service.update(userId, id, { name: "Mercado", color: "pink" });
 
-    await expect(service.list(userId)).resolves.toEqual([{ id, name: "Mercado", color: "pink" }]);
+    await expect(service.list(userId)).resolves.toEqual([
+      { id, name: "Mercado", color: "pink", transactionCount: 0 },
+    ]);
   });
 
   it("refuses the name of another category", async () => {
@@ -74,7 +98,9 @@ describe("update", () => {
     await expect(service.update(other, id, { name: "Lazer", color: "blue" })).rejects.toThrow(
       NotFoundError,
     );
-    await expect(service.list(owner)).resolves.toEqual([{ id, name: "Mercado", color: "pink" }]);
+    await expect(service.list(owner)).resolves.toEqual([
+      { id, name: "Mercado", color: "pink", transactionCount: 0 },
+    ]);
   });
 });
 
@@ -89,11 +115,83 @@ describe("assertExists", () => {
 });
 
 describe("delete", () => {
-  it("fails for the category of another user", async () => {
-    const [owner, other] = [await createUser(), await createUser()];
-    const { id } = await service.create(owner, { name: "Mercado", color: "pink" });
+  async function inUse() {
+    const userId = await createUser();
+    const market = await service.create(userId, { name: "Mercado", color: "pink" });
+    const leisure = await service.create(userId, { name: "Lazer", color: "purple" });
+    const transaction = await createTransaction(userId, market.id);
+    return { userId, market: market.id, leisure: leisure.id, transaction };
+  }
 
-    await expect(service.delete(other, id)).rejects.toThrow(NotFoundError);
-    await expect(service.list(owner)).resolves.toHaveLength(1);
+  const namesOf = async (userId: string) => (await service.list(userId)).map(({ name }) => name);
+
+  it("refuses a category in use without a destination", async () => {
+    const { userId, market, transaction } = await inUse();
+
+    await expect(service.delete(userId, market)).rejects.toThrow(CategoryInUseError);
+
+    await expect(namesOf(userId)).resolves.toContain("Mercado");
+    await expect(storedCorrections(userId)).resolves.toMatchObject([
+      { transaction_id: transaction, category_id: market },
+    ]);
+  });
+
+  it("moves its transactions to another category", async () => {
+    const { userId, market, leisure } = await inUse();
+
+    await service.delete(userId, market, leisure);
+
+    await expect(service.list(userId)).resolves.toMatchObject([
+      { id: leisure, transactionCount: 1 },
+    ]);
+  });
+
+  it("leaves its transactions without category", async () => {
+    const { userId, market } = await inUse();
+
+    await service.delete(userId, market, null);
+
+    await expect(namesOf(userId)).resolves.toEqual(["Lazer"]);
+    await expect(storedCorrections(userId)).resolves.toEqual([]);
+  });
+
+  it("deletes an unused one with or without a destination", async () => {
+    const { userId, market, leisure } = await inUse();
+    const other = await service.create(userId, { name: "Casa", color: "blue" });
+
+    await service.delete(userId, leisure);
+    await service.delete(userId, other.id, market);
+
+    await expect(namesOf(userId)).resolves.toEqual(["Mercado"]);
+  });
+
+  it("does not move to itself", async () => {
+    const { userId, market } = await inUse();
+
+    await expect(service.delete(userId, market, market)).rejects.toThrow(ValidationError);
+    await expect(namesOf(userId)).resolves.toContain("Mercado");
+  });
+
+  it("does not move to the category of another user", async () => {
+    const { userId, market } = await inUse();
+    const theirs = await service.create(await createUser(), { name: "Casa", color: "blue" });
+
+    await expect(service.delete(userId, market, theirs.id)).rejects.toThrow(NotFoundError);
+
+    await expect(namesOf(userId)).resolves.toContain("Mercado");
+    await expect(storedCorrections(userId)).resolves.toMatchObject([{ category_id: market }]);
+  });
+
+  it("fails for the category of another user, without telling whether it is in use", async () => {
+    const { userId, market } = await inUse();
+    const other = await createUser();
+    const theirs = await service.create(other, { name: "Casa", color: "blue" });
+
+    for (const moveTo of [undefined, null, theirs.id]) {
+      await expect(service.delete(other, market, moveTo)).rejects.toThrow(NotFoundError);
+    }
+
+    await expect(namesOf(userId)).resolves.toContain("Mercado");
+    await expect(storedCorrections(userId)).resolves.toMatchObject([{ category_id: market }]);
   });
 });

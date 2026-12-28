@@ -15,6 +15,10 @@ const categorySchema = z.object({
   color: z.enum(categoryColors),
 });
 
+const deleteQuery = z.object({
+  moveTo: z.union([z.uuid(), z.literal("none")]).optional(),
+});
+
 export class CategoriesController {
   constructor(private readonly service: CategoriesService) {}
 
@@ -33,8 +37,17 @@ export class CategoriesController {
     },
   );
 
-  delete = factory.createHandlers(validate("param", idParam), async (c) => {
-    await this.service.delete(c.var.user.id, c.req.valid("param").id);
-    return c.body(null, 204);
-  });
+  delete = factory.createHandlers(
+    validate("param", idParam),
+    validate("query", deleteQuery),
+    async (c) => {
+      const { moveTo } = c.req.valid("query");
+      await this.service.delete(
+        c.var.user.id,
+        c.req.valid("param").id,
+        moveTo === "none" ? null : moveTo,
+      );
+      return c.body(null, 204);
+    },
+  );
 }
