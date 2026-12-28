@@ -188,6 +188,9 @@ of `transactions`, how many transactions each one has, and to move them before o
 use `categories`, so neither depends on the other in a circle. Moving and deleting are two writes: if the second
 fails, the category is left empty, and can be deleted again.
 
+Requests may overlap, so a category may be used or deleted after it was checked. The foreign key refuses the write
+then, and the repository answers as if the service had seen it.
+
 ### Synchronizing
 
 A synchronization is a run on the server, which goes on if the browser closes. `POST /api/sync` starts one, or answers

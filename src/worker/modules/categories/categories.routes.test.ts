@@ -202,7 +202,9 @@ describe("DELETE /api/categories/:id", () => {
     const missing = await call(ana, "DELETE", `/${category.id}?moveTo=${crypto.randomUUID()}`);
 
     expect(others.status).toBe(404);
-    await expect(errorOf(others)).resolves.toEqual(await errorOf(missing));
+    const error = await errorOf(others);
+    expect(error).toMatchObject({ code: "DESTINATION_NOT_FOUND" });
+    expect(await errorOf(missing)).toEqual(error);
     await expect(categoriesOf(ana)).resolves.toContainEqual(category);
   });
 

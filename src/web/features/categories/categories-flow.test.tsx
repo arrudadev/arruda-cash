@@ -406,6 +406,25 @@ describe("delete category in use", () => {
     expect(dialog).toHaveAccessibleDescription("2 lançamentos usam esta categoria.");
   });
 
+  it("asks for another destination when the chosen one is gone", async () => {
+    api.respond("DELETE /api/categories/category-2", () => {
+      api.categories = [category({ ...leisure, transactionCount: 17 })];
+      return Response.json({ error: { code: "DESTINATION_NOT_FOUND" } }, { status: 404 });
+    });
+    const { user, dialog } = await openDelete();
+    await moveTo(user, "Mercado");
+
+    await user.click(confirm());
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "A categoria de destino não existe mais. Escolha outra.",
+    );
+    await waitFor(() => expect(confirm()).toBeDisabled());
+    expect(screen.getByRole("combobox", { name: "Mover para" })).toHaveTextContent(
+      "Escolha uma categoria",
+    );
+  });
+
   it("asks in a drawer on mobile", async () => {
     stubMobileViewport();
     const { user } = await openDelete();

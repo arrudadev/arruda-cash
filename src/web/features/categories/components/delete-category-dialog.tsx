@@ -48,6 +48,10 @@ export function DeleteCategoryDialog({
   // The panel keeps what it was opened with, and the category may have got transactions since.
   const { transactionCount } = categories.data?.find(({ id }) => id === category.id) ?? category;
   const inUse = transactionCount > 0;
+  const others = (categories.data ?? []).filter(({ id }) => id !== category.id);
+  // What was chosen may have been deleted since.
+  const chosen =
+    destination === "none" || others.some(({ id }) => id === destination) ? destination : null;
 
   function handleOpenChange(next: boolean) {
     if (!remove.isPending) {
@@ -71,11 +75,7 @@ export function DeleteCategoryDialog({
         </Alert>
       )}
       {inUse && (
-        <DestinationField
-          categories={(categories.data ?? []).filter(({ id }) => id !== category.id)}
-          destination={destination}
-          onChange={setDestination}
-        />
+        <DestinationField categories={others} destination={chosen} onChange={setDestination} />
       )}
     </>
   );
@@ -86,10 +86,10 @@ export function DeleteCategoryDialog({
       </Button>
       <Button
         variant="destructive"
-        disabled={remove.isPending || (inUse && !destination)}
+        disabled={remove.isPending || (inUse && !chosen)}
         onClick={() =>
           remove.mutate(
-            { id: category.id, ...(inUse && destination && { moveTo: destination }) },
+            { id: category.id, ...(inUse && chosen && { moveTo: chosen }) },
             { onSuccess: onDeleted },
           )
         }
