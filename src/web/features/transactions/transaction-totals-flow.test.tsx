@@ -167,3 +167,50 @@ describe("total of the month", () => {
     await waitFor(() => expect(shown()).toContain("R$ 520,00"), { timeout: 5000 });
   });
 });
+
+describe("total of each day", () => {
+  beforeEach(() => {
+    api.transactions = [
+      ...transactions,
+      transaction({ id: "back", date: "2026-01-14", amountCents: 1000 }),
+      transaction({ id: "moved", date: "2026-01-13", ignoredReason: "own_transfer" }),
+    ];
+  });
+
+  const days = ["15 de janeiro, quinta", "14 de janeiro, quarta", "13 de janeiro, terça"];
+  const inTable = (day: string) => spaced(main().getByText(day).closest("tr")?.textContent ?? null);
+  const inSection = (day: string) =>
+    spaced(main().getByRole("heading", { name: day }).parentElement?.textContent ?? null);
+
+  it.each([
+    ["desktop", () => {}, inTable],
+    ["mobile", stubMobileViewport, inSection],
+  ])("is in its header, on %s", async (_, viewport, header) => {
+    viewport();
+    await open();
+
+    expect(days.map(header)).toEqual([
+      "15 de janeiro, quintaR$ 510,00",
+      "14 de janeiro, quarta+R$ 10,00",
+      "13 de janeiro, terça",
+    ]);
+  });
+
+  it("follows the filters", async () => {
+    const user = await open();
+
+    await user.type(main().getByRole("searchbox"), "posto");
+    await waitFor(() => expect(main().queryByText("Mercado Exemplo")).not.toBeInTheDocument());
+
+    expect(inTable("15 de janeiro, quinta")).toBe("15 de janeiro, quintaR$ 210,00");
+  });
+
+  it.each([
+    ["ignored", "15 de janeiro, quinta"],
+    ["review", "15 de janeiro, quinta"],
+  ])("is not shown in the tab %s, where nothing counts", async (view, day) => {
+    await open(`?view=${view}`);
+
+    expect(inTable(day)).toBe(day);
+  });
+});

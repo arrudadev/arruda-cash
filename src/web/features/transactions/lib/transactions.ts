@@ -51,12 +51,19 @@ export interface MonthSummary {
   review: number;
 }
 
+export interface DayTotal {
+  date: string;
+  spentCents: number;
+}
+
 export interface TransactionResults {
   items: Transaction[];
   total: number;
   counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
   monthSummary: MonthSummary;
+  /** Of the whole day, for the days of the page that have something that counts. */
+  dayTotals: DayTotal[];
 }
 
 export const transactionsQueryKey = ["transactions"] as const;

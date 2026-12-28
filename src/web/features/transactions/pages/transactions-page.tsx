@@ -184,7 +184,7 @@ interface ResultsProps {
 function Results({ results, overview, categories, search, updating }: ResultsProps) {
   const [reviewing, setReviewing] = useState<{ transaction: Transaction; open: boolean }>();
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
-  const { items, total } = results;
+  const { items, total, dayTotals } = results;
   const { page } = search.search;
   const lastPage = pageCount(total);
   const isPastTheEnd = !updating && page > lastPage;
@@ -209,6 +209,7 @@ function Results({ results, overview, categories, search, updating }: ResultsPro
           <>
             <TransactionList
               transactions={items}
+              dayTotals={dayTotals}
               overview={overview}
               categories={categories}
               onOpen={(transaction) =>
