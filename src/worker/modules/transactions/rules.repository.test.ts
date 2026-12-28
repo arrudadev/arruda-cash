@@ -200,6 +200,24 @@ describe("create", () => {
     await expect(descriptionsOfRule(owner, first)).resolves.toEqual([]);
   });
 
+  it("leaves what waits for review as it is", async () => {
+    const { owner, save, idOf } = await scenario();
+    await save(owner, received("Loja Sumida"), received("Loja Presente"));
+    await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1 WHERE id = ?")
+      .bind(await idOf(owner, "Loja Sumida"))
+      .run();
+
+    await expect(repository.preview(owner, "loja")).resolves.toMatchObject({
+      found: 2,
+      changes: 1,
+    });
+    await add(owner, rule("loja"), true);
+
+    await expect(resultsOf(owner)).resolves.toEqual([
+      expect.objectContaining({ description: "Loja Presente" }),
+    ]);
+  });
+
   it("does not take from a longer rule what it would take", async () => {
     const { owner, save } = await scenario();
     await save(owner, received("Loja Exemplo"), received("Loja"));

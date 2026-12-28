@@ -161,7 +161,8 @@ export class RulesRepository {
         SELECT
           count(*) AS found,
           count(*) FILTER (
-            WHERE (c.source IS NULL OR c.source = 'rule') AND ${id} = ${bestRule(rules)}
+            WHERE t.missing_since IS NULL AND (c.source IS NULL OR c.source = 'rule')
+              AND ${id} = ${bestRule(rules)}
           ) AS changes
         FROM bank_transaction AS t
         LEFT JOIN transaction_correction AS c ON c.transaction_id = t.id AND c.user_id = t.user_id
@@ -183,8 +184,9 @@ export class RulesRepository {
     // The words are checked so that nothing is applied when the rule could not take them.
     return applyRules(
       this.database,
-      sql`t.user_id = ${userId} AND winner.id = ${id} AND winner.match_text = ${matchText}
-        AND ${matches(sql`winner.match_text`)}`,
+      // As by hand, what waits for review is not changed.
+      sql`t.user_id = ${userId} AND t.missing_since IS NULL AND winner.id = ${id}
+        AND winner.match_text = ${matchText} AND ${matches(sql`winner.match_text`)}`,
     ).onConflictDoUpdate({
       target: transactionCorrection.transactionId,
       set: {
