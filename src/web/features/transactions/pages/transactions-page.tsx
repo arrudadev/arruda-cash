@@ -51,6 +51,9 @@ export function TransactionsPage() {
   // Starting confirms the choice of accounts, which has to be made on their page.
   const canStart = overview?.canSync && !overview.firstChoice && overview.banks.length > 0;
 
+  const queries = [accounts, transactions, categories];
+  const failed = queries.some((query) => !query.data && query.isError);
+
   function body() {
     if (overview && results && categories.data) {
       return (
@@ -63,8 +66,7 @@ export function TransactionsPage() {
         />
       );
     }
-    const queries = [accounts, transactions, categories];
-    return queries.some((query) => !query.data && query.isError) ? (
+    return failed ? (
       <LoadError
         onRetry={() => {
           for (const query of queries) {
@@ -137,7 +139,7 @@ export function TransactionsPage() {
               </Button>
             </Notice>
           )}
-          {view !== "review" && (results || !transactions.isError) && (
+          {view !== "review" && !failed && (
             <MonthTotal month={month} summary={results?.monthSummary} />
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
