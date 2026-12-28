@@ -13,10 +13,19 @@ function parseDay(day: string) {
   return new Date(year, month - 1, date);
 }
 
-export function formatDay(day: string, now = new Date()) {
+export function formatDate(day: string, now = new Date()) {
   const date = parseDay(day);
   const year = date.getFullYear() === now.getFullYear() ? "" : ` de ${date.getFullYear()}`;
-  return `${dayAndMonth(date)}${year}, ${weekday(date).replace("-feira", "")}`;
+  return `${dayAndMonth(date)}${year}`;
+}
+
+export function formatDay(day: string, now = new Date()) {
+  return `${formatDate(day, now)}, ${weekday(parseDay(day)).replace("-feira", "")}`;
+}
+
+/** Only the name, as in "janeiro", from a day or a month. */
+export function formatMonthName(day: string) {
+  return monthName(parseDay(day));
 }
 
 function toMonth(date: Date) {

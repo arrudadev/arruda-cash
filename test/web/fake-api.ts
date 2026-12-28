@@ -2,7 +2,7 @@ import { type Mock, vi } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
 import type { SyncStatus } from "@/features/sync/lib/sync";
-import type { Transaction } from "@/features/transactions/lib/transactions";
+import type { Correction, Transaction } from "@/features/transactions/lib/transactions";
 import { overview } from "./accounts-fixtures";
 import { syncStatus } from "./sync-fixtures";
 import { search } from "./transactions-fixtures";
@@ -70,13 +70,10 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (categoryPath !== undefined || path === "/api/categories") {
         return categories(api, method, categoryId, init?.body);
       }
-      const [, id, keep] = path.match(/^\/api\/transactions\/([^/]+)(\/keep)?$/) ?? [];
+      const [, id, action] =
+        path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction))?$/) ?? [];
       if (id) {
-        api.transactions = keep
-          ? api.transactions.map((item) =>
-              item.id === id ? { ...item, needsReview: false } : item,
-            )
-          : api.transactions.filter((item) => item.id !== id);
+        transaction(api, id, action, init?.body);
         return new Response(null, { status: 204 });
       }
       return method === "PATCH" && !path.includes("/banks/")
@@ -85,6 +82,20 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     }),
   };
   return api;
+}
+
+function transaction(api: FakeApi, id: string, action: string | undefined, body: unknown) {
+  if (!action) {
+    api.transactions = api.transactions.filter((item) => item.id !== id);
+    return;
+  }
+  const changes =
+    action === "keep"
+      ? { needsReview: false }
+      : { categoryId: null, ignoredReason: null, ...(JSON.parse(String(body)) as Correction) };
+  api.transactions = api.transactions.map((item) =>
+    item.id === id ? { ...item, ...changes } : item,
+  );
 }
 
 function categories(api: FakeApi, method: string, id: string | undefined, body: unknown) {

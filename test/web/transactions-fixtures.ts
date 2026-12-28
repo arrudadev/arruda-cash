@@ -14,6 +14,8 @@ export function transaction(changes: Partial<Transaction> = {}): Transaction {
     accountId: "account-2",
     installment: null,
     needsReview: false,
+    categoryId: null,
+    ignoredReason: null,
     ...changes,
   };
 }

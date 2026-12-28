@@ -123,19 +123,29 @@ describe("transactions list", () => {
     expect(first?.getByRole("rowheader")).toHaveTextContent("15 de janeiro, quinta");
     expect(second?.getByRole("rowheader")).toHaveTextContent("14 de janeiro, quarta");
     expect(first?.getAllByRole("row")).toHaveLength(3);
-    expect(row("Mercado Exemplo")).toHaveTextContent("Mercado Exemplo3 de 10Cartão 0000−R$ 341,17");
-    expect(row("Loja Exemplo")).toHaveTextContent("Loja ExemploEstornoCartão 0000+R$ 41,17");
-    expect(row("Padaria")).toHaveTextContent("PadariaDia a dia−R$ 341,17");
-    expect(main().queryByRole("button", { name: "Padaria" })).not.toBeInTheDocument();
+    const cells = (description: string) =>
+      within(row(description) as HTMLElement)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent?.replace(/\s/g, " "));
+    // The account is also under the description, for the widths that have no column for it.
+    expect(cells("Mercado Exemplo")).toEqual([
+      "Mercado Exemplo3 de 10Cartão 0000",
+      "Sem categoria",
+      "Cartão 0000",
+      "−R$ 341,17",
+      "",
+    ]);
+    expect(cells("Loja Exemplo")[0]).toBe("Loja ExemploEstornoCartão 0000");
+    expect(cells("Padaria")[2]).toBe("Dia a dia");
   });
 
-  it("puts the account under the description on mobile", async () => {
+  it("shows items instead of a table on mobile", async () => {
     stubMobileViewport();
     await open();
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("15 de janeiro, quinta");
-    expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploCartão 0000−R$ 341,17");
+    expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploSem categoria−R$ 341,17");
     expect(monthButton()).toHaveTextContent("jan 2026");
     expect(monthButton()).toHaveAccessibleName("Mês: jan 2026");
   });

@@ -1,5 +1,18 @@
 export type View = "all" | "review";
 
+export const ignoredReasons = {
+  own_transfer: "Entre minhas contas",
+  passed_on: "Repasse",
+  card_bill: "Pagamento de fatura",
+  returned: "Devolvido",
+  other: "Outro",
+};
+
+export type IgnoredReason = keyof typeof ignoredReasons;
+
+/** A category, or why the transaction does not count. A `null` category takes back both. */
+export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
+
 export interface Transaction {
   id: string;
   date: string;
@@ -9,6 +22,8 @@ export interface Transaction {
   accountId: string;
   installment: { number: number; total: number } | null;
   needsReview: boolean;
+  categoryId: string | null;
+  ignoredReason: IgnoredReason | null;
 }
 
 export interface TransactionSearch {
