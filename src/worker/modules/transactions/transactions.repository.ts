@@ -1,4 +1,6 @@
 import type { Database } from "@worker/platform/database/database";
+import { isForeignKeyViolation } from "@worker/platform/database/foreign-key";
+import { NotFoundError } from "@worker/platform/http/app-error";
 import {
   and,
   between,
@@ -223,18 +225,26 @@ export class TransactionsRepository {
       return transactions.length > 0;
     }
 
-    const saved = await this.database.all(sql`
-      INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason)
-      SELECT id, user_id, ${categoryId}, ${ignoredReason}
-      FROM ${bankTransaction}
-      WHERE ${correctable}
-      ON CONFLICT (transaction_id) DO UPDATE SET
-        category_id = excluded.category_id,
-        ignored_reason = excluded.ignored_reason,
-        updated_at = excluded.updated_at
-      RETURNING transaction_id
-    `);
-    return saved.length > 0;
+    try {
+      const saved = await this.database.all(sql`
+        INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason)
+        SELECT id, user_id, ${categoryId}, ${ignoredReason}
+        FROM ${bankTransaction}
+        WHERE ${correctable}
+        ON CONFLICT (transaction_id) DO UPDATE SET
+          category_id = excluded.category_id,
+          ignored_reason = excluded.ignored_reason,
+          updated_at = excluded.updated_at
+        RETURNING transaction_id
+      `);
+      return saved.length > 0;
+    } catch (error) {
+      // The category may be deleted after the service saw it.
+      if (isForeignKeyViolation(error)) {
+        throw new NotFoundError("Category not found");
+      }
+      throw error;
+    }
   }
 
   /** How many transactions each category has. One without any is left out. */

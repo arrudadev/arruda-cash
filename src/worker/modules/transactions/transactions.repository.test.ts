@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { createDatabase } from "@worker/platform/database/database";
+import { NotFoundError } from "@worker/platform/http/app-error";
 import { describe, expect, it } from "vitest";
 import { createAccount } from "../../../../test/worker/create-account";
 import { createCategory } from "../../../../test/worker/create-category";
@@ -532,7 +533,19 @@ describe("correct", () => {
     const { owner, other, id } = await correctable();
     const theirs = await createCategory(other);
 
-    await expect(repository.correct(owner, id, { categoryId: theirs })).rejects.toThrow();
+    await expect(repository.correct(owner, id, { categoryId: theirs })).rejects.toThrow(
+      NotFoundError,
+    );
+
+    await expect(storedCorrections(owner)).resolves.toEqual([]);
+  });
+
+  it("says that the category is gone when it was deleted meanwhile", async () => {
+    const { owner, id } = await correctable();
+
+    await expect(
+      repository.correct(owner, id, { categoryId: crypto.randomUUID() }),
+    ).rejects.toThrow(new NotFoundError("Category not found"));
 
     await expect(storedCorrections(owner)).resolves.toEqual([]);
   });
