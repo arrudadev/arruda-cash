@@ -1,5 +1,18 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, between, count, desc, eq, exists, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  between,
+  count,
+  desc,
+  eq,
+  exists,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
 import { bankTransaction, transactionCorrection } from "./transactions.schema";
 
@@ -313,12 +326,40 @@ export class TransactionsRepository {
     replacements: Replacement[],
   ) {
     const replaced = JSON.stringify(replacements);
+    const own = alias(transactionCorrection, "own");
     const inAccount = and(
       eq(bankTransaction.userId, userId),
       eq(bankTransaction.accountId, accountId),
     );
 
     await this.database.batch([
+      // Before the delete, which would take the correction of the duplicate with it. When the record that stays
+      // already has one, it wins.
+      this.database
+        .update(transactionCorrection)
+        .set({ transactionId: sql`replacement.id` })
+        .from(sql`(
+          SELECT DISTINCT value ->> 'id' AS id, value ->> 'duplicateId' AS duplicate_id
+          FROM json_each(${replaced})
+        ) AS replacement`)
+        .where(
+          and(
+            eq(transactionCorrection.userId, userId),
+            sql`${transactionCorrection.transactionId} = replacement.duplicate_id`,
+            exists(
+              this.database
+                .select({ id: bankTransaction.id })
+                .from(bankTransaction)
+                .where(and(inAccount, sql`${bankTransaction.id} = replacement.id`)),
+            ),
+            notExists(
+              this.database
+                .select({ id: own.transactionId })
+                .from(own)
+                .where(sql`${own.transactionId} = replacement.id`),
+            ),
+          ),
+        ),
       // Before the update, because both would have the same Pluggy ID.
       this.database
         .delete(bankTransaction)
