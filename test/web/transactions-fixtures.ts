@@ -30,18 +30,21 @@ export function search(
   all: Transaction[],
   { view, month, page, accountId, category, text }: TransactionSearch,
 ): TransactionResults {
-  const filtered = all.filter(
+  const matching = all.filter(
     (item) =>
       (!accountId || item.accountId === accountId) &&
-      (!category ||
-        (category === "none"
-          ? !item.categoryId && !item.ignoredReason
-          : item.categoryId === category)) &&
       (!text || item.description.toLowerCase().includes(text.toLowerCase())),
   );
-  const ofMonth = filtered.filter((item) => item.date.startsWith(month));
-  const toReview = filtered.filter((item) => item.needsReview);
-  const ignored = ofMonth.filter((item) => item.ignoredReason);
+  const categorized = matching.filter(
+    (item) =>
+      !category ||
+      (category === "none"
+        ? !item.categoryId && !item.ignoredReason
+        : item.categoryId === category),
+  );
+  const ofMonth = categorized.filter((item) => item.date.startsWith(month));
+  const toReview = categorized.filter((item) => item.needsReview);
+  const ignored = matching.filter((item) => item.date.startsWith(month) && item.ignoredReason);
   const shown = { all: ofMonth, review: toReview, ignored }[view];
 
   return {

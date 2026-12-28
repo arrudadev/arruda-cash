@@ -428,8 +428,8 @@ describe("filtering by category and listing the ignored ones", () => {
       "Nada em dezembro de 2025.",
     ],
     [
-      "?category=category-2&account=account-2&view=ignored",
-      "Nenhum lançamento com esses filtros",
+      "?category=category-2&account=account-1&view=ignored",
+      "Nenhum lançamento nesta conta",
       "Nada ignorado em janeiro de 2026.",
     ],
     ["?category=category-1&view=review", "Nenhum lançamento nesta categoria", "Nada na revisão."],
@@ -441,6 +441,32 @@ describe("filtering by category and listing the ignored ones", () => {
     await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
 
     await waitFor(() => expect(router.state.location.search).not.toMatch(/category|account/));
+  });
+
+  it("leaves the category filter out of the ignored ones, keeping it for the others", async () => {
+    const user = await openList("?category=category-1");
+    await shows("Mercado Exemplo");
+
+    await user.click(main().getByRole("tab", { name: "Ignorados 1" }));
+
+    await shows("Pagamento do cartão");
+    expect(screen.queryByRole("combobox", { name: "Categoria" })).not.toBeInTheDocument();
+
+    await user.click(main().getByRole("tab", { name: /^Todos/ }));
+    await shows("Mercado Exemplo");
+    expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Mercado");
+  });
+
+  it("does not offer nor count the category filter there on mobile", async () => {
+    stubMobileViewport();
+    const user = await openList("?category=category-1&view=ignored");
+
+    await shows("Pagamento do cartão");
+    await user.click(main().getByRole("button", { name: "Filtrar" }));
+
+    const drawer = within(await screen.findByRole("dialog", { name: "Filtrar lançamentos" }));
+    expect(drawer.queryByRole("combobox", { name: "Categoria" })).not.toBeInTheDocument();
+    expect(drawer.getByRole("combobox", { name: "Conta" })).toBeInTheDocument();
   });
 
   it("says when nothing is ignored", async () => {

@@ -32,13 +32,15 @@ export function Filters({ search, banks, categories }: FiltersProps) {
           className="w-56 pl-9"
         />
       </div>
-      <CategorySelect
-        categories={categories}
-        category={search.search.category}
-        onChange={search.setCategory}
-        aria-label="Categoria"
-        className="w-48"
-      />
+      {search.search.view !== "ignored" && (
+        <CategorySelect
+          categories={categories}
+          category={search.search.category}
+          onChange={search.setCategory}
+          aria-label="Categoria"
+          className="w-48"
+        />
+      )}
       <AccountSelect
         banks={banks}
         accountId={search.search.accountId}
