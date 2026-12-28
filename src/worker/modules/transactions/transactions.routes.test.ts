@@ -16,6 +16,16 @@ const app = createApp(platform);
 
 const firstPage = { view: "all", month: "2026-03", page: 1 };
 
+const noSummary = {
+  month: "2026-03",
+  spentCents: 0,
+  expenses: 0,
+  refundCents: 0,
+  refunds: 0,
+  ignored: 0,
+  review: 0,
+};
+
 let ana: Person;
 let bia: Person;
 let accountId: string;
@@ -107,6 +117,16 @@ describe("POST /api/transactions/search", () => {
       total: 1,
       counts: { all: 1, review: 0, ignored: 0 },
       hasAny: true,
+      monthSummary: {
+        month: "2026-03",
+        spentCents: 1000,
+        expenses: 1,
+        refundCents: 0,
+        refunds: 0,
+        ignored: 0,
+        review: 0,
+      },
+      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
     });
   });
 
@@ -179,16 +199,22 @@ describe("POST /api/transactions/search", () => {
       total: 0,
       counts: { all: 0, review: 0, ignored: 0 },
       hasAny: true,
+      // The total of the month does not follow the filters.
+      monthSummary: { ...noSummary, spentCents: 1000, expenses: 1 },
+      dayTotals: [],
     });
   });
 
   it("returns nothing of another user", async () => {
     await saveInReview();
+    await save({});
     const nothing = {
       items: [],
       total: 0,
       counts: { all: 0, review: 0, ignored: 0 },
       hasAny: false,
+      monthSummary: noSummary,
+      dayTotals: [],
     };
 
     await expect(search(bia)).resolves.toEqual(nothing);

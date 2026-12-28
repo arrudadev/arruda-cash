@@ -31,6 +31,19 @@ export interface TransactionList {
   total: number;
   counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
+  monthSummary: {
+    month: string;
+    /** Expenses less refunds, so it is negative when more came back than was spent. */
+    spentCents: number;
+    expenses: number;
+    refundCents: number;
+    refunds: number;
+    /** Left out of the totals, apart from each other. */
+    ignored: number;
+    review: number;
+  };
+  /** Only the days of the page that have something that counts. */
+  dayTotals: { date: string; spentCents: number }[];
 }
 
 export class TransactionsService {
@@ -43,15 +56,18 @@ export class TransactionsService {
     userId: string,
     { view, month, page, accountId, category, text }: TransactionSearch,
   ): Promise<TransactionList> {
-    const { items, counts, hasAny } = await this.repository.search(userId, {
-      view,
-      month,
-      accountId,
-      category,
-      searchText: text && toSearchText(text),
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
-    });
+    const { items, counts, hasAny, monthSummary, dayTotals } = await this.repository.search(
+      userId,
+      {
+        view,
+        month,
+        accountId,
+        category,
+        searchText: text && toSearchText(text),
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      },
+    );
 
     return {
       items: items.map(({ installmentNumber, installmentTotal, missingSince, ...item }) => ({
@@ -65,6 +81,8 @@ export class TransactionsService {
       total: counts[view],
       counts,
       hasAny,
+      monthSummary: { month, ...monthSummary },
+      dayTotals,
     };
   }
 

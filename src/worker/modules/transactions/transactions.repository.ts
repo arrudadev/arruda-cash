@@ -9,8 +9,11 @@ import {
   desc,
   eq,
   exists,
+  gt,
+  inArray,
   isNotNull,
   isNull,
+  lt,
   ne,
   notExists,
   sql,
@@ -50,6 +53,21 @@ const correctionOfTransaction = and(
   eq(transactionCorrection.transactionId, bankTransaction.id),
   eq(transactionCorrection.userId, bankTransaction.userId),
 );
+
+const newestFirst = [
+  desc(bankTransaction.date),
+  desc(bankTransaction.occurredAt),
+  desc(bankTransaction.id),
+];
+
+// What adds up: neither left out by the user nor waiting to be reviewed.
+const inTotals = and(
+  isNull(bankTransaction.missingSince),
+  isNull(transactionCorrection.ignoredReason),
+);
+
+// Positive when more was spent than came back as refunds.
+const spent = sql<number>`-sum(${bankTransaction.amountCents})`;
 
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
@@ -144,18 +162,31 @@ export class TransactionsRepository {
       // Nothing ignored has a category, so filtering by one would always leave it empty.
       ignored: and(inMonth, isNotNull(transactionCorrection.ignoredReason)),
     };
+    const listed = and(matches, views[view]);
+    const datesOfPage = this.database
+      .select({ date: bankTransaction.date })
+      .from(bankTransaction)
+      .leftJoin(transactionCorrection, correctionOfTransaction)
+      .where(listed)
+      .orderBy(...newestFirst)
+      .limit(limit)
+      .offset(offset);
+    const expense = and(inTotals, lt(bankTransaction.amountCents, 0));
+    const refund = and(inTotals, gt(bankTransaction.amountCents, 0));
+    const ignored = isNotNull(transactionCorrection.ignoredReason);
+    // One that was ignored before it went missing is counted only as ignored.
+    const waiting = and(
+      isNotNull(bankTransaction.missingSince),
+      isNull(transactionCorrection.ignoredReason),
+    );
 
-    const [items, [counts], any] = await this.database.batch([
+    const [items, [counts], any, [summary], dayTotals] = await this.database.batch([
       this.database
         .select(listedColumns)
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(matches, views[view]))
-        .orderBy(
-          desc(bankTransaction.date),
-          desc(bankTransaction.occurredAt),
-          desc(bankTransaction.id),
-        )
+        .where(listed)
+        .orderBy(...newestFirst)
         .limit(limit)
         .offset(offset),
       this.database
@@ -172,12 +203,42 @@ export class TransactionsRepository {
         .from(bankTransaction)
         .where(eq(bankTransaction.userId, userId))
         .limit(1),
+      // Of the whole month, whatever the list shows.
+      this.database
+        .select({
+          spentCents: sql<number>`coalesce(${spent} FILTER (WHERE ${inTotals}), 0)`,
+          expenses: sql<number>`count(*) FILTER (WHERE ${expense})`,
+          refundCents: sql<number>`coalesce(sum(${bankTransaction.amountCents}) FILTER (WHERE ${refund}), 0)`,
+          refunds: sql<number>`count(*) FILTER (WHERE ${refund})`,
+          ignored: sql<number>`count(*) FILTER (WHERE ${ignored})`,
+          review: sql<number>`count(*) FILTER (WHERE ${waiting})`,
+        })
+        .from(bankTransaction)
+        .leftJoin(transactionCorrection, correctionOfTransaction)
+        .where(and(eq(bankTransaction.userId, userId), inMonth)),
+      // Of the whole day, which the page may show only a part of.
+      this.database
+        .select({ date: bankTransaction.date, spentCents: spent })
+        .from(bankTransaction)
+        .leftJoin(transactionCorrection, correctionOfTransaction)
+        .where(and(listed, inTotals, inArray(bankTransaction.date, datesOfPage)))
+        .groupBy(bankTransaction.date)
+        .orderBy(desc(bankTransaction.date)),
     ]);
 
     return {
       items,
       counts: counts ?? { all: 0, review: 0, ignored: 0 },
       hasAny: any.length > 0,
+      monthSummary: summary ?? {
+        spentCents: 0,
+        expenses: 0,
+        refundCents: 0,
+        refunds: 0,
+        ignored: 0,
+        review: 0,
+      },
+      dayTotals,
     };
   }
 
