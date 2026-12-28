@@ -2,7 +2,7 @@ import { ApiError } from "@/global/lib/api-client";
 
 const messages: Record<string, string> = {
   DESTINATION_NOT_FOUND: "A categoria de destino não existe mais. Escolha outra.",
-  CATEGORY_IN_USE: "Esta categoria passou a ter lançamentos. Escolha para onde movê-los.",
+  CATEGORY_IN_USE: "Esta categoria passou a ser usada. Escolha para onde mover o que a usa.",
   CATEGORY_NAME_TAKEN: "Já existe uma categoria com esse nome. Use outro.",
   NOT_FOUND: "Essa categoria não existe mais. Feche e confira a lista.",
 };

@@ -14,7 +14,7 @@ export function useSaveCategory() {
   return useMutation({
     // Only creating answers with something.
     mutationFn: ({ id, ...body }: CategoryForm) =>
-      apiRequest<Omit<Category, "transactionCount"> | undefined>(
+      apiRequest<Omit<Category, "transactionCount" | "ruleCount"> | undefined>(
         id ? `/api/categories/${id}` : "/api/categories",
         { method: id ? "PATCH" : "POST", body },
       ),
@@ -23,7 +23,7 @@ export function useSaveCategory() {
       if (created) {
         queryClient.setQueryData<Category[]>(
           categoriesQueryKey,
-          (list) => list && [...list, { ...created, transactionCount: 0 }],
+          (list) => list && [...list, { ...created, transactionCount: 0, ruleCount: 0 }],
         );
       }
     },
