@@ -211,13 +211,16 @@ export class RulesRepository {
         LEFT JOIN transaction_correction AS c ON c.transaction_id = t.id AND c.user_id = t.user_id
         WHERE ${found}
       `),
-      this.database.all<Preview["latest"][number]>(sql`
-        SELECT t.id, t.date, t.amount_cents AS "amountCents"
-        FROM bank_transaction AS t
-        WHERE ${found}
-        ORDER BY t.date DESC, t.occurred_at DESC, t.id DESC
-        LIMIT 3
-      `),
+      // The panel that asks about a transaction shows none of them.
+      transactionId
+        ? []
+        : this.database.all<Preview["latest"][number]>(sql`
+            SELECT t.id, t.date, t.amount_cents AS "amountCents"
+            FROM bank_transaction AS t
+            WHERE ${found}
+            ORDER BY t.date DESC, t.occurred_at DESC, t.id DESC
+            LIMIT 3
+          `),
     ]);
 
     return { found: totals?.found ?? 0, changes: totals?.changes ?? 0, latest };

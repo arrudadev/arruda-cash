@@ -221,7 +221,7 @@ A rule gives a category, or a reason not to count, to the transactions whose des
   then. Its `source` is `rule`, so a later bulk apply reaches it. Nothing is saved when the transaction cannot be
   corrected or does not have the words.
 - `POST /api/rules/preview` tells what a rule would find and change before it is saved. With a `transactionId`, it also
-  says whether that transaction has the words, and counts as changes only the others. The text of a rule only goes in
+  says whether that transaction has the words, counts as changes only the others and sends no recent transactions. The text of a rule only goes in
   request bodies.
 
 ### Totals
