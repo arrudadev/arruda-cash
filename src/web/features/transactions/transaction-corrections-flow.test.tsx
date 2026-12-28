@@ -455,6 +455,25 @@ describe("filtering by category and listing the ignored ones", () => {
   });
 });
 
+it("shows where the transactions of a deleted category went", async () => {
+  api.categories = [category({ transactionCount: 1 }), leisure];
+  const user = await open({ categoryId: "category-1" });
+  const goTo = (name: string) =>
+    user.click(
+      within(screen.getByRole("navigation", { name: "Menu lateral" })).getByRole("link", { name }),
+    );
+
+  await goTo("Categorias e regras");
+  await user.click(await screen.findByRole("button", { name: "Mercado" }));
+  await user.click(await screen.findByRole("button", { name: "Excluir" }));
+  await choose(user, "Mover para", "Lazer");
+  await user.click(screen.getByRole("button", { name: "Excluir e mover" }));
+  await closed();
+  await goTo("Lançamentos");
+
+  await waitFor(() => expect(rowText("Mercado Exemplo")).toContain("Lazer"));
+});
+
 it("offers to try again when the categories do not load", async () => {
   api.fail("GET /api/categories", 400);
   const user = renderApp("/transactions");
