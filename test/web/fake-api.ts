@@ -123,7 +123,7 @@ function categories(
   }
   const data = JSON.parse(String(body)) as Pick<Category, "name" | "color">;
   if (method === "POST") {
-    const created = { id: crypto.randomUUID(), transactionCount: 0, ...data };
+    const created = { id: crypto.randomUUID(), transactionCount: 0, ruleCount: 0, ...data };
     api.categories = [...api.categories, created];
     return Response.json(created, { status: 201 });
   }

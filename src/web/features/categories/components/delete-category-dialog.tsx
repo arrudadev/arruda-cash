@@ -45,9 +45,10 @@ export function DeleteCategoryDialog({
   const remove = useDeleteCategory();
   const [destination, setDestination] = useState<string | null>(null);
 
-  // The panel keeps what it was opened with, and the category may have got transactions since.
-  const { transactionCount } = categories.data?.find(({ id }) => id === category.id) ?? category;
-  const inUse = transactionCount > 0;
+  // The panel keeps what it was opened with, and the category may have got transactions or rules since.
+  const { transactionCount, ruleCount } =
+    categories.data?.find(({ id }) => id === category.id) ?? category;
+  const inUse = transactionCount + ruleCount > 0;
   const others = (categories.data ?? []).filter(({ id }) => id !== category.id);
   // What was chosen may have been deleted since.
   const chosen =
@@ -64,7 +65,7 @@ export function DeleteCategoryDialog({
   const title = `Excluir ${category.name}?`;
   const titleClassName = "text-xl leading-7 font-semibold tracking-tight wrap-anywhere";
   const description = inUse
-    ? `${plural(transactionCount, "lançamento usa", "lançamentos usam")} esta categoria.`
+    ? describeUse(transactionCount, ruleCount)
     : "A categoria será apagada para sempre. Não dá para desfazer.";
   const body = (
     <>
@@ -76,6 +77,13 @@ export function DeleteCategoryDialog({
       )}
       {inUse && (
         <DestinationField categories={others} destination={chosen} onChange={setDestination} />
+      )}
+      {chosen === "none" && ruleCount > 0 && (
+        <p className="text-sm text-warning">
+          {ruleCount === 1
+            ? "A regra desta categoria será excluída."
+            : `As ${ruleCount} regras desta categoria serão excluídas.`}
+        </p>
       )}
     </>
   );
@@ -129,4 +137,13 @@ export function DeleteCategoryDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function describeUse(transactionCount: number, ruleCount: number) {
+  const uses = [
+    transactionCount && plural(transactionCount, "lançamento", "lançamentos"),
+    ruleCount && plural(ruleCount, "regra", "regras"),
+  ].filter(Boolean);
+  const verb = transactionCount + ruleCount === 1 ? "usa" : "usam";
+  return `${uses.join(" e ")} ${verb} esta categoria.`;
 }

@@ -322,8 +322,8 @@ describe("delete category", () => {
 describe("delete category in use", () => {
   const market = category({ transactionCount: 4 });
 
-  async function openDelete(transactionCount = 17) {
-    const user = await open([market, category({ ...leisure, transactionCount })]);
+  async function openDelete(transactionCount = 17, ruleCount = 0) {
+    const user = await open([market, category({ ...leisure, transactionCount, ruleCount })]);
     await user.click(screen.getByRole("button", { name: "Lazer" }));
     await user.click(await screen.findByRole("button", { name: "Excluir" }));
     return { user, dialog: await screen.findByRole("dialog", { name: "Excluir Lazer?" }) };
@@ -365,6 +365,40 @@ describe("delete category in use", () => {
     expect(screen.queryByRole("button", { name: "Lazer" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    [2, 1, "2 lançamentos e 1 regra usam esta categoria."],
+    [0, 1, "1 regra usa esta categoria."],
+    [0, 3, "3 regras usam esta categoria."],
+    [1, 2, "1 lançamento e 2 regras usam esta categoria."],
+  ])("counts the rules too: %i and %i", async (transactionCount, ruleCount, text) => {
+    const { dialog } = await openDelete(transactionCount, ruleCount);
+
+    expect(dialog).toHaveAccessibleDescription(text);
+    expect(confirm()).toBeDisabled();
+  });
+
+  it.each([
+    [1, "A regra desta categoria será excluída."],
+    [3, "As 3 regras desta categoria serão excluídas."],
+  ])("warns that %i rules go away without a category to take them", async (ruleCount, warning) => {
+    const { user, dialog } = await openDelete(2, ruleCount);
+    expect(within(dialog).queryByText(warning)).not.toBeInTheDocument();
+
+    await moveTo(user, "Sem categoria");
+    expect(within(dialog).getByText(warning)).toBeInTheDocument();
+
+    await moveTo(user, "Mercado");
+    expect(within(dialog).queryByText(warning)).not.toBeInTheDocument();
+  });
+
+  it("does not warn about rules it does not have", async () => {
+    const { user, dialog } = await openDelete(2);
+
+    await moveTo(user, "Sem categoria");
+
+    expect(within(dialog).queryByText(/desta categoria/)).not.toBeInTheDocument();
+  });
+
   it("does not offer to move to itself", async () => {
     const { user } = await openDelete();
 
@@ -400,7 +434,7 @@ describe("delete category in use", () => {
     await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Esta categoria passou a ter lançamentos. Escolha para onde movê-los.",
+      "Esta categoria passou a ser usada. Escolha para onde mover o que a usa.",
     );
     expect(await within(dialog).findByRole("combobox", { name: "Mover para" })).toBeInTheDocument();
     expect(dialog).toHaveAccessibleDescription("2 lançamentos usam esta categoria.");
