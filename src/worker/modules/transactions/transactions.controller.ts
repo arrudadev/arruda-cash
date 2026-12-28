@@ -10,10 +10,11 @@ const factory = createFactory<AuthenticatedEnv>();
 const idParam = z.object({ id: z.uuid() });
 
 const searchSchema = z.object({
-  view: z.enum(["all", "review"]),
+  view: z.enum(["all", "review", "ignored"]),
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   page: z.int().min(1).max(100_000),
   accountId: z.uuid().optional(),
+  category: z.union([z.uuid(), z.literal("none")]).optional(),
   text: z.string().trim().max(100).optional(),
 });
 

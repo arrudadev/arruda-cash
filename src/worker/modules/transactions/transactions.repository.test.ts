@@ -215,7 +215,7 @@ describe("search", () => {
     const result = await repository.search(owner, query());
 
     expect(descriptionsOf(result)).toEqual(["Later that day", "Last day", "First day"]);
-    expect(result).toMatchObject({ counts: { all: 3, review: 0 }, hasAny: true });
+    expect(result).toMatchObject({ counts: { all: 3, review: 0, ignored: 0 }, hasAny: true });
   });
 
   it("returns only the fields of the list", async () => {
@@ -236,6 +236,8 @@ describe("search", () => {
         installmentNumber: 1,
         installmentTotal: 3,
         missingSince: null,
+        categoryId: null,
+        ignoredReason: null,
       },
     ]);
   });
@@ -265,7 +267,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ view: "review", month: "2020-01" }));
 
     expect(result.items).toMatchObject([{ id, missingSince: new Date(1000) }]);
-    expect(result.counts).toEqual({ all: 0, review: 1 });
+    expect(result.counts).toEqual({ all: 0, review: 1, ignored: 0 });
   });
 
   it("filters the items and the counts by account", async () => {
@@ -276,9 +278,9 @@ describe("search", () => {
     const result = await repository.search(owner, query({ accountId: second.id }));
 
     expect(descriptionsOf(result)).toEqual(["Second"]);
-    expect(result.counts).toEqual({ all: 1, review: 0 });
+    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 0 });
     const everything = await repository.search(owner, query());
-    expect(everything.counts).toEqual({ all: 2, review: 1 });
+    expect(everything.counts).toEqual({ all: 2, review: 1, ignored: 0 });
     expect(everything.items.map((item) => item.id)).toContain(id);
   });
 
@@ -305,15 +307,86 @@ describe("search", () => {
     expect(result.hasAny).toBe(true);
   });
 
+  /** One transaction with a category, one that does not count, one untouched and one ignored a month before. */
+  async function correctedScenario() {
+    const people = await scenario();
+    await repository.savePage(people.owner, people.account.id, "run-1", [
+      received({ description: "Categorized" }),
+      received({ description: "Ignored" }),
+      received({ description: "Untouched" }),
+      received({ description: "Ignored before", date: "2026-02-10" }),
+    ]);
+    const stored = await storedTransactions(people.owner);
+    const idOf = (description: string) =>
+      stored.find((transaction) => transaction.description === description)?.id ?? "";
+    const category = await createCategory(people.owner);
+    await repository.correct(people.owner, idOf("Categorized"), { categoryId: category });
+    for (const description of ["Ignored", "Ignored before"]) {
+      await repository.correct(people.owner, idOf(description), { ignoredReason: "card_bill" });
+    }
+    return { ...people, category };
+  }
+
+  it("returns what was corrected, counting the ignored ones in the month", async () => {
+    const { owner, category } = await correctedScenario();
+
+    const { items, counts } = await repository.search(owner, query());
+
+    expect(
+      Object.fromEntries(
+        items.map(({ description, categoryId, ignoredReason }) => [
+          description,
+          [categoryId, ignoredReason],
+        ]),
+      ),
+    ).toEqual({
+      Categorized: [category, null],
+      Ignored: [null, "card_bill"],
+      Untouched: [null, null],
+    });
+    expect(counts).toEqual({ all: 3, review: 0, ignored: 1 });
+  });
+
+  it("lists only the ignored ones of the month", async () => {
+    const { owner } = await correctedScenario();
+
+    const result = await repository.search(owner, query({ view: "ignored" }));
+
+    expect(descriptionsOf(result)).toEqual(["Ignored"]);
+    expect(result.counts).toEqual({ all: 3, review: 0, ignored: 1 });
+  });
+
+  it("filters the items and the counts by category", async () => {
+    const { owner, category } = await correctedScenario();
+
+    const result = await repository.search(owner, query({ category }));
+
+    expect(descriptionsOf(result)).toEqual(["Categorized"]);
+    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 0 });
+  });
+
+  it("finds without category what has no reason not to count either", async () => {
+    const { owner } = await correctedScenario();
+
+    const result = await repository.search(owner, query({ category: "none" }));
+
+    expect(descriptionsOf(result)).toEqual(["Untouched"]);
+    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 0 });
+  });
+
   it("does not return, count or tell about the transactions of another user", async () => {
-    const { other, account } = await reviewScenario();
-    const nothing = { items: [], counts: { all: 0, review: 0 }, hasAny: false };
+    const { owner, other, account } = await reviewScenario();
+    const category = await createCategory(owner);
+    const nothing = { items: [], counts: { all: 0, review: 0, ignored: 0 }, hasAny: false };
 
     await expect(repository.search(other, query())).resolves.toEqual(nothing);
     await expect(repository.search(other, query({ view: "review" }))).resolves.toEqual(nothing);
     await expect(repository.search(other, query({ accountId: account.id }))).resolves.toEqual(
       nothing,
     );
+    for (const changes of [{ view: "ignored" as const }, { category }, { category: "none" }]) {
+      await expect(repository.search(other, query(changes))).resolves.toEqual(nothing);
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import type { CategoriesService } from "@worker/modules/categories/categories.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
+import type { IgnoredReason } from "./ignored-reasons";
 import { toSearchText } from "./search-text";
 import type {
   Correction,
@@ -9,7 +10,8 @@ import type {
 
 const pageSize = 25;
 
-export interface TransactionSearch extends Pick<TransactionQuery, "view" | "month" | "accountId"> {
+export interface TransactionSearch
+  extends Pick<TransactionQuery, "view" | "month" | "accountId" | "category"> {
   page: number;
   text?: string | undefined;
 }
@@ -23,9 +25,11 @@ export interface TransactionList {
     accountId: string;
     installment: { number: number; total: number } | null;
     needsReview: boolean;
+    categoryId: string | null;
+    ignoredReason: IgnoredReason | null;
   }[];
   total: number;
-  counts: { all: number; review: number };
+  counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
 }
 
@@ -37,12 +41,13 @@ export class TransactionsService {
 
   async search(
     userId: string,
-    { view, month, page, accountId, text }: TransactionSearch,
+    { view, month, page, accountId, category, text }: TransactionSearch,
   ): Promise<TransactionList> {
     const { items, counts, hasAny } = await this.repository.search(userId, {
       view,
       month,
       accountId,
+      category,
       searchText: text && toSearchText(text),
       limit: pageSize,
       offset: (page - 1) * pageSize,

@@ -26,18 +26,25 @@ const listedColumns = {
   installmentNumber: bankTransaction.installmentNumber,
   installmentTotal: bankTransaction.installmentTotal,
   missingSince: bankTransaction.missingSince,
+  categoryId: transactionCorrection.categoryId,
+  ignoredReason: transactionCorrection.ignoredReason,
 };
 
-export type ListedTransaction = Pick<Row, keyof typeof listedColumns>;
+const correctionOfTransaction = and(
+  eq(transactionCorrection.transactionId, bankTransaction.id),
+  eq(transactionCorrection.userId, bankTransaction.userId),
+);
 
 /** A category, or why the transaction does not count. A `null` category takes back both. */
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
 export interface TransactionQuery {
-  view: "all" | "review";
+  view: "all" | "review" | "ignored";
   /** As `2026-12`. */
   month: string;
   accountId?: string | undefined;
+  /** An ID, or `none` for what has no category and counts. */
+  category?: string | undefined;
   /** In the format of `toSearchText`. */
   searchText?: string | undefined;
   limit: number;
@@ -108,21 +115,24 @@ export class TransactionsRepository {
 
   async search(
     userId: string,
-    { view, month, accountId, searchText, limit, offset }: TransactionQuery,
+    { view, month, accountId, category, searchText, limit, offset }: TransactionQuery,
   ) {
     const matches = and(
       eq(bankTransaction.userId, userId),
       accountId ? eq(bankTransaction.accountId, accountId) : undefined,
+      category ? inCategory(category) : undefined,
       searchText ? sql`instr(${bankTransaction.searchText}, ${searchText}) > 0` : undefined,
     );
     const inMonth = between(bankTransaction.date, `${month}-01`, `${month}-31`);
     const inReview = isNotNull(bankTransaction.missingSince);
+    const ignored = sql`${inMonth} AND ${isNotNull(transactionCorrection.ignoredReason)}`;
 
     const [items, [counts], any] = await this.database.batch([
       this.database
         .select(listedColumns)
         .from(bankTransaction)
-        .where(and(matches, view === "review" ? inReview : inMonth))
+        .leftJoin(transactionCorrection, correctionOfTransaction)
+        .where(and(matches, { all: inMonth, review: inReview, ignored }[view]))
         .orderBy(
           desc(bankTransaction.date),
           desc(bankTransaction.occurredAt),
@@ -134,8 +144,10 @@ export class TransactionsRepository {
         .select({
           all: sql<number>`count(*) FILTER (WHERE ${inMonth})`,
           review: sql<number>`count(*) FILTER (WHERE ${inReview})`,
+          ignored: sql<number>`count(*) FILTER (WHERE ${ignored})`,
         })
         .from(bankTransaction)
+        .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(matches),
       this.database
         .select({ id: bankTransaction.id })
@@ -144,7 +156,11 @@ export class TransactionsRepository {
         .limit(1),
     ]);
 
-    return { items, counts: counts ?? { all: 0, review: 0 }, hasAny: any.length > 0 };
+    return {
+      items,
+      counts: counts ?? { all: 0, review: 0, ignored: 0 },
+      hasAny: any.length > 0,
+    };
   }
 
   async keep(userId: string, id: string) {
@@ -324,6 +340,12 @@ export class TransactionsRepository {
         ),
     ]);
   }
+}
+
+function inCategory(category: string) {
+  return category === "none"
+    ? isNull(transactionCorrection.transactionId)
+    : eq(transactionCorrection.categoryId, category);
 }
 
 function inReviewOf(userId: string, id: string) {
