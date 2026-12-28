@@ -3,6 +3,8 @@ import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
+import { useCategories } from "@/features/categories/hooks/use-categories";
+import type { Category } from "@/features/categories/lib/categories";
 import { LastSync } from "@/features/sync/components/last-sync";
 import { SyncButton } from "@/features/sync/components/sync-button";
 import { useSync } from "@/features/sync/hooks/use-sync";
@@ -22,6 +24,7 @@ import { Pagination } from "../components/pagination";
 import { ReviewPanel } from "../components/review-panel";
 import { SyncNotices } from "../components/sync-notices";
 import { TransactionList } from "../components/transaction-list";
+import { type Opened, TransactionPanel } from "../components/transaction-panel";
 import { TransactionsSkeleton } from "../components/transactions-skeleton";
 import { type Search, useSearch } from "../hooks/use-search";
 import { useTransactions } from "../hooks/use-transactions";
@@ -35,6 +38,7 @@ import {
 export function TransactionsPage() {
   const isMobile = useIsMobile();
   const accounts = useAccounts();
+  const categories = useCategories();
   const sync = useSync();
   const search = useSearch();
   const transactions = useTransactions(search.search);
@@ -47,23 +51,26 @@ export function TransactionsPage() {
   const canStart = overview?.canSync && !overview.firstChoice && overview.banks.length > 0;
 
   function body() {
-    if (overview && results) {
+    if (overview && results && categories.data) {
       return (
         <Results
           results={results}
           overview={overview}
+          categories={categories.data}
           search={search}
           updating={transactions.isPlaceholderData}
         />
       );
     }
-    return (!overview && accounts.isError) || (!results && transactions.isError) ? (
+    const queries = [accounts, transactions, categories];
+    return queries.some((query) => !query.data && query.isError) ? (
       <LoadError
         onRetry={() => {
-          void accounts.refetch();
-          void transactions.refetch();
+          for (const query of queries) {
+            void query.refetch();
+          }
         }}
-        retrying={accounts.isFetching || transactions.isFetching}
+        retrying={queries.some((query) => query.isFetching)}
       />
     ) : (
       <TransactionsSkeleton />
@@ -151,12 +158,14 @@ function ViewTab({
 interface ResultsProps {
   results: TransactionResults;
   overview: AccountsOverview;
+  categories: Category[];
   search: Search;
   updating: boolean;
 }
 
-function Results({ results, overview, search, updating }: ResultsProps) {
+function Results({ results, overview, categories, search, updating }: ResultsProps) {
   const [reviewing, setReviewing] = useState<{ transaction: Transaction; open: boolean }>();
+  const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
   const { items, total } = results;
   const { page } = search.search;
   const lastPage = pageCount(total);
@@ -183,7 +192,13 @@ function Results({ results, overview, search, updating }: ResultsProps) {
             <TransactionList
               transactions={items}
               overview={overview}
-              onReview={(transaction) => setReviewing({ transaction, open: true })}
+              categories={categories}
+              onOpen={(transaction) =>
+                // What is in review is kept or removed before it can be corrected.
+                transaction.needsReview
+                  ? setReviewing({ transaction, open: true })
+                  : setEditing({ opened: { transaction }, open: true })
+              }
             />
             <Pagination page={Math.min(page, lastPage)} total={total} onChange={search.setPage} />
           </>
@@ -195,6 +210,13 @@ function Results({ results, overview, search, updating }: ResultsProps) {
         overview={overview}
         open={!!reviewing?.open}
         onClose={() => setReviewing((current) => current && { ...current, open: false })}
+      />
+      <TransactionPanel
+        opened={editing?.opened}
+        overview={overview}
+        categories={categories}
+        open={!!editing?.open}
+        onClose={() => setEditing((current) => current && { ...current, open: false })}
       />
     </>
   );
