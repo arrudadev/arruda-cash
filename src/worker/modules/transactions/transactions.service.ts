@@ -38,11 +38,9 @@ export interface TransactionList {
     expenses: number;
     refundCents: number;
     refunds: number;
-    /** Left out of the totals, apart from each other. */
     ignored: number;
     review: number;
   };
-  /** Only the days of the page that have something that counts. */
   dayTotals: { date: string; spentCents: number }[];
 }
 

@@ -65,7 +65,6 @@ const inTotals = and(
   isNull(transactionCorrection.ignoredReason),
 );
 
-// Positive when more was spent than came back as refunds.
 const spent = sql<number>`-sum(${bankTransaction.amountCents})`;
 
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
@@ -173,7 +172,6 @@ export class TransactionsRepository {
     const expense = and(inTotals, lt(bankTransaction.amountCents, 0));
     const refund = and(inTotals, gt(bankTransaction.amountCents, 0));
     const ignored = isNotNull(transactionCorrection.ignoredReason);
-    // One that was ignored before it went missing is counted only as ignored.
     const waiting = and(
       isNotNull(bankTransaction.missingSince),
       isNull(transactionCorrection.ignoredReason),
