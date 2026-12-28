@@ -14,10 +14,19 @@ export function useSaveCategory() {
   return useMutation({
     // Only creating answers with something.
     mutationFn: ({ id, ...body }: CategoryForm) =>
-      apiRequest<Pick<Category, "id"> | undefined>(
+      apiRequest<Omit<Category, "transactionCount"> | undefined>(
         id ? `/api/categories/${id}` : "/api/categories",
         { method: id ? "PATCH" : "POST", body },
       ),
+    // Whoever created it can pick it right away, even if the list does not load again.
+    onSuccess: (created) => {
+      if (created) {
+        queryClient.setQueryData<Category[]>(
+          categoriesQueryKey,
+          (list) => list && [...list, { ...created, transactionCount: 0 }],
+        );
+      }
+    },
     // A refusal may mean that the list is out of date, so it is loaded again too.
     onSettled: () => queryClient.invalidateQueries({ queryKey: categoriesQueryKey }),
   });

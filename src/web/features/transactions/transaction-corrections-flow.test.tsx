@@ -299,6 +299,16 @@ describe("creating a category from the field", () => {
     expect(rowText("Mercado Exemplo")).toContain("Casa");
   });
 
+  it("shows the new one even if the list does not load again", async () => {
+    const { user } = await openNew();
+    api.fail("GET /api/categories", 400);
+
+    await user.type(nameField(), "Casa{Enter}");
+
+    await panelClosed();
+    expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Casa");
+  });
+
   it("keeps what was chosen before when cancelled", async () => {
     const { user } = await openPanel({ categoryId: "category-2" });
     await choose(user, "Categoria", "Criar categoria");
