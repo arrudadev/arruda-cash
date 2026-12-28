@@ -74,11 +74,12 @@ export function TransactionList({
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="px-4 text-muted-foreground">Descrição</TableHead>
-            <TableHead className="w-32 px-4 text-muted-foreground lg:w-44 xl:w-48">
+            <TableHead className="w-36 px-2 text-muted-foreground lg:w-44 lg:px-4 xl:w-48">
               Categoria
             </TableHead>
-            <TableHead className="hidden w-40 px-4 text-muted-foreground lg:table-cell xl:w-48">
-              Conta
+            {/* Hidden by width, not by display: the `colSpan` of a day would add a column in its place. */}
+            <TableHead className="w-0 px-0 text-muted-foreground lg:w-40 lg:px-4 xl:w-48">
+              <span className="hidden lg:inline">Conta</span>
             </TableHead>
             <TableHead className="w-32 px-4 text-right text-muted-foreground xl:w-40">
               Valor
@@ -110,11 +111,11 @@ export function TransactionList({
                     {accountName(transaction)}
                   </span>
                 </TableCell>
-                <TableCell className="px-4">
+                <TableCell className="px-2 lg:px-4">
                   <CategoryLabel transaction={transaction} category={categoryOf(transaction)} />
                 </TableCell>
-                <TableCell className="hidden truncate px-4 text-muted-foreground lg:table-cell">
-                  {accountName(transaction)}
+                <TableCell className="px-0 text-muted-foreground lg:px-4">
+                  <span className="hidden truncate lg:block">{accountName(transaction)}</span>
                 </TableCell>
                 <TableCell className="px-4 text-right">
                   <Amount transaction={transaction} />
