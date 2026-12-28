@@ -152,6 +152,29 @@ describe("rules routes", () => {
     await expect(storedCorrections(ana.id)).resolves.toEqual([]);
   });
 
+  it("previews a rule made from a transaction", async () => {
+    await save("Loja Exemplo");
+    const transactionId = await idOfSaved();
+    const preview = async (text: string) =>
+      (await call(ana, "POST", "/preview", { text, transactionId })).json();
+
+    await expect(preview("loja")).resolves.toMatchObject({ matches: true, found: 1, changes: 0 });
+    await expect(preview("mercado")).resolves.toMatchObject({ matches: false, found: 0 });
+  });
+
+  it("does not preview against the transaction of another user", async () => {
+    await save("Loja Exemplo");
+    const transactionId = await idOfSaved();
+    const request = (id: string) =>
+      call(bia, "POST", "/preview", { text: "loja", transactionId: id });
+
+    const response = await request(transactionId);
+    const missing = await request(crypto.randomUUID());
+
+    expect(response.status).toBe(404);
+    await expect(errorOf(response)).resolves.toEqual(await errorOf(missing));
+  });
+
   it("refuses the words of another rule", async () => {
     await create(ana);
 
@@ -214,6 +237,7 @@ describe("rules routes", () => {
   it.each([
     ["POST", "/preview", { text: "a" }],
     ["POST", "/preview", { text: "loja", ruleId: "rule" }],
+    ["POST", "/preview", { text: "loja", transactionId: "1" }],
     ["PUT", "/1", rule],
     ["PUT", `/${crypto.randomUUID()}`, { ...rule, transactionId: crypto.randomUUID() }],
     ["DELETE", "/1", undefined],

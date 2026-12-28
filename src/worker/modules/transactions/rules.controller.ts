@@ -27,7 +27,11 @@ const ruleSchemaWith = <Shape extends z.ZodRawShape>(shape: Shape) =>
 const ruleSchema = ruleSchemaWith({});
 const newRuleSchema = ruleSchemaWith({ transactionId: z.uuid().optional() });
 
-const previewSchema = z.strictObject({ text, ruleId: z.uuid().optional() });
+const previewSchema = z.strictObject({
+  text,
+  ruleId: z.uuid().optional(),
+  transactionId: z.uuid().optional(),
+});
 
 export class RulesController {
   constructor(private readonly service: RulesService) {}
@@ -35,8 +39,8 @@ export class RulesController {
   list = async (c: Context<AuthenticatedEnv>) => c.json(await this.service.list(c.var.user.id));
 
   preview = factory.createHandlers(validate("json", previewSchema), async (c) => {
-    const { text, ruleId } = c.req.valid("json");
-    return c.json(await this.service.preview(c.var.user.id, text, ruleId));
+    const { text, ruleId, transactionId } = c.req.valid("json");
+    return c.json(await this.service.preview(c.var.user.id, text, ruleId, transactionId));
   });
 
   create = factory.createHandlers(validate("json", newRuleSchema), async (c) =>

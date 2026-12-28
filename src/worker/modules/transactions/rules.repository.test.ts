@@ -602,14 +602,30 @@ describe("preview", () => {
     });
   });
 
+  it("leaves the transaction asked about out of what applying would change", async () => {
+    const { owner, idOf } = await imported();
+    const asked = await idOf(owner, "Loja Exemplo 1");
+
+    await expect(repository.preview(owner, "loja", undefined, asked)).resolves.toMatchObject({
+      found: 4,
+      changes: 3,
+    });
+    await expect(repository.preview(owner, "mercado", undefined, asked)).resolves.toMatchObject({
+      found: 1,
+      changes: 1,
+    });
+  });
+
   it("finds nothing of another user, even with the ID of their rule", async () => {
-    const { owner, other, save } = await imported();
+    const { owner, other, save, idOf } = await imported();
     const id = await add(owner, rule("loja"), true);
     await save(other, received("Mercado"));
 
     const nothing = { found: 0, changes: 0, latest: [] };
     await expect(repository.preview(other, "loja exemplo")).resolves.toEqual(nothing);
     await expect(repository.preview(other, "loja", id)).resolves.toEqual(nothing);
+    const theirs = await idOf(owner, "Loja Exemplo 1");
+    await expect(repository.preview(other, "loja", undefined, theirs)).resolves.toEqual(nothing);
   });
 });
 

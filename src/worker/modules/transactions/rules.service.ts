@@ -19,11 +19,14 @@ export class RulesService {
     return rules.sort((first, second) => first.text.localeCompare(second.text, "pt-BR"));
   }
 
-  async preview(userId: string, text: string, ruleId?: string) {
+  async preview(userId: string, text: string, ruleId?: string, transactionId?: string) {
     if (ruleId && !(await this.repository.exists(userId, ruleId))) {
       throw new NotFoundError("Rule not found");
     }
-    return this.repository.preview(userId, toMatchText(text), ruleId);
+    const matchText = toMatchText(text);
+    const matches = transactionId ? await this.takes(userId, transactionId, matchText) : undefined;
+    const preview = await this.repository.preview(userId, matchText, ruleId, transactionId);
+    return matches === undefined ? preview : { ...preview, matches };
   }
 
   async create(userId: string, { apply, transactionId, ...rule }: NewRule) {
