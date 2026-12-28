@@ -1,0 +1,218 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { waysToDismiss } from "../../../../test/web/accounts-screen";
+import { category } from "../../../../test/web/categories-fixtures";
+import { fakeApi } from "../../../../test/web/fake-api";
+import { renderApp } from "../../../../test/web/render-app";
+import { stubMobileViewport } from "../../../../test/web/viewport";
+import type { Category } from "./lib/categories";
+
+let api: ReturnType<typeof fakeApi>;
+
+// The auth client captures `fetch` on import, so it has to be replaced before that.
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", mock);
+  return mock;
+});
+
+beforeEach(() => {
+  api = fakeApi();
+  fetchMock.mockImplementation(api.fetch);
+});
+
+const leisure = category({ id: "category-2", name: "Lazer", color: "purple" });
+const saves = () => api.requests.filter(({ method }) => method !== "GET");
+const nameField = () => screen.getByRole("textbox", { name: "Nome" });
+const swatch = (name: string) => screen.getByRole("radio", { name });
+const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+async function open(categories: Category[] = [category(), leisure]) {
+  api.categories = categories;
+  const user = renderApp("/categories");
+  await screen.findByRole("heading", { level: 1 });
+  await waitFor(() =>
+    expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument(),
+  );
+  return user;
+}
+
+async function openNew(categories?: Category[]) {
+  const user = await open(categories);
+  await user.click(screen.getByRole("button", { name: "Nova categoria" }));
+  await screen.findByRole("dialog", { name: "Nova categoria" });
+  return user;
+}
+
+async function openEdit() {
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: "Lazer" }));
+  await screen.findByRole("dialog", { name: "Lazer" });
+  return user;
+}
+
+describe("categories list", () => {
+  it("shows each category and how many there are", async () => {
+    await open();
+
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("button", { name: "Mercado" })).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "Lazer" })).toBeInTheDocument();
+    expect(screen.getByText("2 categorias")).toBeInTheDocument();
+  });
+
+  it("counts a single one in the singular", async () => {
+    await open([category()]);
+
+    expect(screen.getByText("1 categoria")).toBeInTheDocument();
+  });
+
+  it("invites to create the first one", async () => {
+    const user = await open([]);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Nenhuma categoria ainda");
+
+    await user.click(screen.getByRole("button", { name: "Nova categoria" }));
+    await user.type(await screen.findByRole("textbox", { name: "Nome" }), "Casa");
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    await closed();
+    expect(screen.getByRole("button", { name: "Casa" })).toBeInTheDocument();
+  });
+
+  it("offers to try again when the list does not load", async () => {
+    api.fail("GET /api/categories", 400);
+    const user = await open();
+    api.responses.clear();
+
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    expect(await screen.findByRole("button", { name: "Lazer" })).toBeInTheDocument();
+  });
+
+  it("shows items on mobile, with a button that has only an icon", async () => {
+    stubMobileViewport();
+    const user = await openNew();
+
+    await user.type(nameField(), "Casa");
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    await closed();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toContain("Casa");
+    expect(screen.getByRole("button", { name: "Nova categoria" })).toHaveTextContent("");
+  });
+});
+
+describe("new category", () => {
+  it("is created with the first color unless another is chosen", async () => {
+    const user = await openNew();
+    expect(swatch("Azul")).toBeChecked();
+
+    await user.type(nameField(), "Casa");
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    await closed();
+    expect(saves()).toEqual([
+      { method: "POST", path: "/api/categories", body: { name: "Casa", color: "blue" } },
+    ]);
+  });
+
+  it("is created with the chosen color", async () => {
+    const user = await openNew();
+
+    await user.type(nameField(), "Casa");
+    await user.click(swatch("Laranja"));
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    await closed();
+    expect(saves()[0]?.body).toEqual({ name: "Casa", color: "orange" });
+  });
+
+  it.each([
+    ["CATEGORY_NAME_TAKEN", 409, "Já existe uma categoria com esse nome. Use outro."],
+    ["VALIDATION_ERROR", 400, "Digite um nome para a categoria."],
+    ["INTERNAL_ERROR", 500, "O que você digitou continua aqui. Tente de novo."],
+  ])("explains %s and keeps what was typed", async (code, status, message) => {
+    api.fail("POST /api/categories", status, code);
+    const user = await openNew();
+    await user.type(nameField(), "Casa");
+    await user.click(swatch("Laranja"));
+
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(nameField()).toHaveValue("Casa");
+    expect(swatch("Laranja")).toBeChecked();
+  });
+
+  it.each(waysToDismiss)("starts empty after being closed with %s", async (_, dismiss) => {
+    api.fail("POST /api/categories", 409, "CATEGORY_NAME_TAKEN");
+    const user = await openNew();
+    await user.type(nameField(), "Casa");
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+    await screen.findByRole("alert");
+
+    await dismiss(user);
+    await closed();
+    await user.click(screen.getByRole("button", { name: "Nova categoria" }));
+
+    expect(await screen.findByRole("textbox", { name: "Nome" })).toHaveValue("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each(waysToDismiss)("does not close with %s while it saves", async (_, dismiss) => {
+    api.respond("POST /api/categories", () => new Promise<Response>(() => {}));
+    const user = await openNew();
+    await user.type(nameField(), "Casa");
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    await dismiss(user);
+    await user.type(nameField(), "{Enter}");
+
+    expect(screen.getByRole("dialog", { name: "Nova categoria" })).toBeInTheDocument();
+    expect(saves()).toHaveLength(1);
+  });
+});
+
+describe("edit category", () => {
+  it("opens with its name and color, and saves the changes", async () => {
+    const user = await openEdit();
+    expect(nameField()).toHaveValue("Lazer");
+    expect(swatch("Roxo")).toBeChecked();
+
+    await user.clear(nameField());
+    await user.type(nameField(), "Diversão");
+    await user.click(swatch("Verde-água"));
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await closed();
+    expect(saves()).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/categories/category-2",
+        body: { name: "Diversão", color: "teal" },
+      },
+    ]);
+    expect(screen.getByRole("button", { name: "Diversão" })).toBeInTheDocument();
+  });
+
+  it("starts empty when a new one is opened after it", async () => {
+    const user = await openEdit();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await closed();
+
+    await user.click(screen.getByRole("button", { name: "Nova categoria" }));
+
+    expect(await screen.findByRole("textbox", { name: "Nome" })).toHaveValue("");
+    expect(swatch("Azul")).toBeChecked();
+  });
+
+  it("says when the category no longer exists", async () => {
+    api.fail("PATCH /api/categories/category-2", 404, "NOT_FOUND");
+    const user = await openEdit();
+
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Essa categoria não existe mais.");
+  });
+});

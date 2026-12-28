@@ -17,6 +17,7 @@ const session = { user: { id: "1", name: "Ana", email: "ana@example.com" }, sess
 
 const answers: Record<string, unknown> = {
   "/api/accounts": { canSync: true, firstChoice: false, banks: [] },
+  "/api/categories": [],
   "/api/sync": { state: "idle", lastCompletedAt: null, added: 0, failedAccountIds: [] },
   "/api/transactions/search": {
     items: [],
@@ -58,7 +59,7 @@ describe("navigation", () => {
     ["/", "Visão geral", "Suas despesas aparecem aqui", "Início"],
     ["/transactions", "Lançamentos", "Nenhum lançamento ainda", "Lançamentos"],
     ["/commitments", "Compromissos", "Nenhum compromisso ainda", "Compromissos"],
-    ["/categories", "Categorias e regras", "Nenhuma regra ainda", "Mais"],
+    ["/categories", "Categorias e regras", "Nenhuma categoria ainda", "Mais"],
     ["/accounts", "Bancos e cartões", "Nenhuma conta encontrada", "Mais"],
   ])("shows %s and marks it as the current page", async (path, title, emptyTitle, tab) => {
     await renderAt(path);
