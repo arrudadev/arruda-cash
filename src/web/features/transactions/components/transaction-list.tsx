@@ -52,36 +52,44 @@ export function TransactionList({
   };
 
   if (isMobile) {
-    return days.map((day) => (
-      <section key={day.date} aria-label={formatDay(day.date)}>
-        <div className="flex justify-between gap-3 pr-4 pb-2 text-sm font-medium text-muted-foreground">
-          <h2>{formatDay(day.date)}</h2>
-          <span className="whitespace-nowrap tabular-nums">{totalOf(day.date)}</span>
-        </div>
-        <ul className="overflow-hidden rounded-xl border bg-card">
-          {day.transactions.map((transaction) => (
-            <li
-              key={transaction.id}
-              className={cn(
-                "relative flex min-h-16 items-center gap-3 border-t px-4 py-3 text-sm first:border-t-0",
-                transaction.ignoredReason && "text-muted-foreground",
-              )}
-            >
-              <CategoryIcon transaction={transaction} category={categoryOf(transaction)} />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Description transaction={transaction} onOpen={onOpen} />
-                <Details
-                  transaction={transaction}
-                  category={categoryOf(transaction)}
-                  accountName={accountName(transaction)}
-                />
-              </div>
-              <Amount transaction={transaction} />
-            </li>
-          ))}
-        </ul>
-      </section>
-    ));
+    return days.map((day) => {
+      const total = totalOf(day.date);
+      return (
+        <section key={day.date} aria-label={formatDay(day.date)}>
+          <div className="flex justify-between gap-3 pr-4 pb-2 text-sm font-medium text-muted-foreground">
+            <h2>{formatDay(day.date)}</h2>
+            {total && (
+              <span className="whitespace-nowrap tabular-nums">
+                <span className="sr-only">Total do dia: </span>
+                {total}
+              </span>
+            )}
+          </div>
+          <ul className="overflow-hidden rounded-xl border bg-card">
+            {day.transactions.map((transaction) => (
+              <li
+                key={transaction.id}
+                className={cn(
+                  "relative flex min-h-16 items-center gap-3 border-t px-4 py-3 text-sm first:border-t-0",
+                  transaction.ignoredReason && "text-muted-foreground",
+                )}
+              >
+                <CategoryIcon transaction={transaction} category={categoryOf(transaction)} />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <Description transaction={transaction} onOpen={onOpen} />
+                  <Details
+                    transaction={transaction}
+                    category={categoryOf(transaction)}
+                    accountName={accountName(transaction)}
+                  />
+                </div>
+                <Amount transaction={transaction} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
+    });
   }
 
   return (
