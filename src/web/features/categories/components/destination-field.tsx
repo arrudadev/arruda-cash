@@ -15,7 +15,6 @@ const noneLabel = "Sem categoria";
 
 interface DestinationFieldProps {
   categories: Category[];
-  /** An ID, or `none`. */
   destination: string | null;
   onChange: (destination: string | null) => void;
 }

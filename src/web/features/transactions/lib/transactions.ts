@@ -10,7 +10,7 @@ export const ignoredReasons = {
 
 export type IgnoredReason = keyof typeof ignoredReasons;
 
-/** A category, or why the transaction does not count. A `null` category takes back both. */
+/** A `null` category takes back both the category and the reason. */
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
 export interface Transaction {

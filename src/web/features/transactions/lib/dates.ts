@@ -23,7 +23,6 @@ export function formatDay(day: string, now = new Date()) {
   return `${formatDate(day, now)}, ${weekday(parseDay(day)).replace("-feira", "")}`;
 }
 
-/** Only the name, as in "janeiro", from a day or a month. */
 export function formatMonthName(day: string) {
   return monthName(parseDay(day));
 }

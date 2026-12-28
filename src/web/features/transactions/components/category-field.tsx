@@ -14,7 +14,6 @@ import {
 
 const none = "none";
 const noneLabel = "Sem categoria";
-/** An option that is an action, which no category ID can be mistaken for. */
 const create = "create";
 
 interface CategoryFieldProps {
