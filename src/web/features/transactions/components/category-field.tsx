@@ -15,13 +15,16 @@ import {
 const none = "none";
 const noneLabel = "Sem categoria";
 const create = "create";
+const placeholder = "Escolha uma categoria";
 
 interface CategoryFieldProps {
   categories: Category[];
   categoryId: string | null;
   onChange: (categoryId: string | null) => void;
   onCreate: () => void;
-  hint: string | undefined;
+  hint?: string | undefined;
+  /** Without the choice of no category, which a rule cannot give. */
+  required?: boolean;
 }
 
 export function CategoryField({
@@ -30,6 +33,7 @@ export function CategoryField({
   onChange,
   onCreate,
   hint,
+  required,
 }: CategoryFieldProps) {
   const id = useId();
   const hintId = useId();
@@ -39,7 +43,7 @@ export function CategoryField({
     <Field>
       <FieldLabel htmlFor={id}>Categoria</FieldLabel>
       <Select
-        value={categoryId ?? none}
+        value={categoryId ?? (required ? null : none)}
         onValueChange={(value) => {
           if (value === create) {
             onCreate();
@@ -55,13 +59,15 @@ export function CategoryField({
                 <ColorDot color={selected.color} />
                 <span className="truncate">{selected.name}</span>
               </>
+            ) : required ? (
+              <span className="text-muted-foreground">{placeholder}</span>
             ) : (
               noneLabel
             )}
           </SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
-          <SelectItem value={none}>{noneLabel}</SelectItem>
+          {!required && <SelectItem value={none}>{noneLabel}</SelectItem>}
           {categories.map((category) => (
             <SelectItem key={category.id} value={category.id}>
               <ColorDot color={category.color} />

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { refreshTransactionsAndCategories } from "@/features/transactions/lib/refresh";
+import { refreshTransactionsCategoriesAndRules } from "@/features/transactions/lib/refresh";
 import { apiRequest } from "@/global/lib/api-client";
 
 interface Deletion {
@@ -15,6 +15,6 @@ export function useDeleteCategory() {
       apiRequest(`/api/categories/${id}${moveTo ? `?moveTo=${moveTo}` : ""}`, {
         method: "DELETE",
       }),
-    onSettled: () => refreshTransactionsAndCategories(queryClient),
+    onSettled: () => refreshTransactionsCategoriesAndRules(queryClient),
   });
 }

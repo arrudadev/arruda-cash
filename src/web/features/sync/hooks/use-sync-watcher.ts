@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { accountsQuery } from "@/features/accounts/hooks/use-accounts";
 import { accountsQueryKey } from "@/features/accounts/lib/accounts";
-import { transactionsQueryKey } from "@/features/transactions/lib/transactions";
+import { refreshTransactionsCategoriesAndRules } from "@/features/transactions/lib/refresh";
 import { describeResult, type SyncStatus, syncQueryKey } from "../lib/sync";
 import { syncQuery } from "./use-sync";
 
@@ -31,7 +31,8 @@ export function useSyncWatcher() {
 }
 
 async function showResult(queryClient: QueryClient, status: SyncStatus) {
-  void queryClient.invalidateQueries({ queryKey: transactionsQueryKey });
+  // What was imported may have been categorized by the rules.
+  void refreshTransactionsCategoriesAndRules(queryClient);
   // A list being loaded may be older than the end of the synchronization.
   await queryClient.cancelQueries({ queryKey: accountsQueryKey });
   const overview = await queryClient
