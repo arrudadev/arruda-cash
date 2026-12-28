@@ -1,0 +1,230 @@
+import type { Database } from "@worker/platform/database/database";
+import { isForeignKeyViolation } from "@worker/platform/database/foreign-key";
+import { NotFoundError } from "@worker/platform/http/app-error";
+import { and, count, eq, ne, notExists, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import type { IgnoredReason } from "./ignored-reasons";
+import { transactionCorrection, transactionRule } from "./transactions.schema";
+
+export type RuleResult = { categoryId: string } | { ignoredReason: IgnoredReason };
+
+/** `matchText` is the `text` in the format of `toMatchText`, and cannot be empty. */
+export type RuleData = { text: string; matchText: string } & RuleResult;
+
+export interface Preview {
+  /** Transactions that have the words. */
+  found: number;
+  /** The ones that the rule would give its result to, if applied. */
+  changes: number;
+  latest: { id: string; date: string; amountCents: number }[];
+}
+
+// The spaces around both sides keep "posto" from matching "imposto".
+const matches = (words: SQL) => sql`instr(' ' || t.match_text || ' ', ' ' || ${words} || ' ') > 0`;
+
+/** The rule of `rules` that decides for the transaction `t`: the longest text, or the oldest on a tie. */
+const bestRule = (rules: SQL) => sql`(
+  SELECT candidate.id FROM ${rules} AS candidate
+  WHERE candidate.user_id = t.user_id AND ${matches(sql`candidate.match_text`)}
+  ORDER BY length(candidate.match_text) DESC, candidate.created_at, candidate.id
+  LIMIT 1
+)`;
+
+const now = sql`cast(unixepoch('subsecond') * 1000 as integer)`;
+
+/**
+ * Gives each transaction `t` that passes `condition` the result of the best rule of its user, `winner`. The
+ * caller says what happens to the one that already has a result.
+ */
+export function applyRules(database: Database, condition: SQL) {
+  return (
+    database
+      .insert(transactionCorrection)
+      // In the order of the columns of the table.
+      .select(sql`
+        SELECT t.id, t.user_id, winner.category_id, winner.ignored_reason, 'rule', winner.id,
+          ${now}, ${now}
+        FROM bank_transaction AS t
+        JOIN transaction_rule AS winner
+          ON winner.user_id = t.user_id AND winner.id = ${bestRule(sql`transaction_rule`)}
+        WHERE ${condition}
+      `)
+  );
+}
+
+export class RulesRepository {
+  constructor(private readonly database: Database) {}
+
+  listByUser(userId: string) {
+    return this.database
+      .select({
+        id: transactionRule.id,
+        text: transactionRule.text,
+        categoryId: transactionRule.categoryId,
+        ignoredReason: transactionRule.ignoredReason,
+        transactionCount: count(transactionCorrection.transactionId),
+      })
+      .from(transactionRule)
+      .leftJoin(
+        transactionCorrection,
+        and(
+          eq(transactionCorrection.ruleId, transactionRule.id),
+          eq(transactionCorrection.userId, transactionRule.userId),
+        ),
+      )
+      .where(eq(transactionRule.userId, userId))
+      .groupBy(transactionRule.id);
+  }
+
+  async exists(userId: string, id: string) {
+    const found = await this.database
+      .select({ id: transactionRule.id })
+      .from(transactionRule)
+      .where(ownedBy(userId, id))
+      .limit(1);
+    return found.length > 0;
+  }
+
+  /** `false` when the user already has a rule with these words. */
+  async create(userId: string, id: string, data: RuleData, apply: boolean) {
+    const insert = this.database
+      .insert(transactionRule)
+      .values({ ...columnsOf(data), id, userId })
+      .onConflictDoNothing({ target: [transactionRule.userId, transactionRule.matchText] })
+      .returning({ id: transactionRule.id });
+
+    return this.save(async () => {
+      if (!apply) {
+        return (await insert).length > 0;
+      }
+      const [created] = await this.database.batch([
+        insert,
+        this.applyRule(userId, id, data.matchText),
+      ]);
+      return created.length > 0;
+    });
+  }
+
+  /** `false` when the user has no such rule, or has another one with these words. */
+  async update(userId: string, id: string, data: RuleData, apply: boolean) {
+    const other = alias(transactionRule, "other");
+    const sameText = this.database
+      .select({ id: other.id })
+      .from(other)
+      .where(and(eq(other.userId, userId), eq(other.matchText, data.matchText), ne(other.id, id)));
+    const change = this.database
+      .update(transactionRule)
+      .set(columnsOf(data))
+      .where(and(ownedBy(userId, id), notExists(sameText)))
+      .returning({ id: transactionRule.id });
+
+    return this.save(async () => {
+      if (!apply) {
+        return (await change).length > 0;
+      }
+      const [changed] = await this.database.batch([
+        change,
+        this.applyRule(userId, id, data.matchText),
+      ]);
+      return changed.length > 0;
+    });
+  }
+
+  // What the rule categorized stays, so only its ID is taken from it.
+  async delete(userId: string, id: string) {
+    const [, deleted] = await this.database.batch([
+      this.database
+        .update(transactionCorrection)
+        .set({ ruleId: null })
+        .where(and(eq(transactionCorrection.userId, userId), eq(transactionCorrection.ruleId, id))),
+      this.database
+        .delete(transactionRule)
+        .where(ownedBy(userId, id))
+        .returning({ id: transactionRule.id }),
+    ]);
+    return deleted.length > 0;
+  }
+
+  /** What a rule with these words finds. `ruleId` is the one being edited, which keeps its age. */
+  async preview(userId: string, matchText: string, ruleId?: string): Promise<Preview> {
+    const id = ruleId ?? "new";
+    // The rules as they would be after saving. A new one is the youngest.
+    const rules = sql`(
+      SELECT id, user_id, match_text, created_at FROM transaction_rule
+      WHERE user_id = ${userId} AND id <> ${id}
+      UNION ALL
+      SELECT ${id}, ${userId}, ${matchText}, coalesce(
+        (SELECT created_at FROM transaction_rule WHERE id = ${id} AND user_id = ${userId}),
+        ${Number.MAX_SAFE_INTEGER}
+      )
+    )`;
+    const found = sql`t.user_id = ${userId} AND ${matches(sql`${matchText}`)}`;
+
+    const [[totals], latest] = await Promise.all([
+      this.database.all<Pick<Preview, "found" | "changes">>(sql`
+        SELECT
+          count(*) AS found,
+          count(*) FILTER (
+            WHERE (c.source IS NULL OR c.source = 'rule') AND ${id} = ${bestRule(rules)}
+          ) AS changes
+        FROM bank_transaction AS t
+        LEFT JOIN transaction_correction AS c ON c.transaction_id = t.id AND c.user_id = t.user_id
+        WHERE ${found}
+      `),
+      this.database.all<Preview["latest"][number]>(sql`
+        SELECT t.id, t.date, t.amount_cents AS "amountCents"
+        FROM bank_transaction AS t
+        WHERE ${found}
+        ORDER BY t.date DESC, t.occurred_at DESC, t.id DESC
+        LIMIT 3
+      `),
+    ]);
+
+    return { found: totals?.found ?? 0, changes: totals?.changes ?? 0, latest };
+  }
+
+  // Only what the rule is the best for, and not what the user corrected.
+  private applyRule(userId: string, id: string, matchText: string) {
+    // The words are checked so that nothing is applied when the rule could not take them.
+    return applyRules(
+      this.database,
+      sql`t.user_id = ${userId} AND winner.id = ${id} AND winner.match_text = ${matchText}
+        AND ${matches(sql`winner.match_text`)}`,
+    ).onConflictDoUpdate({
+      target: transactionCorrection.transactionId,
+      set: {
+        categoryId: sql`excluded.category_id`,
+        ignoredReason: sql`excluded.ignored_reason`,
+        source: sql`excluded.source`,
+        ruleId: sql`excluded.rule_id`,
+        updatedAt: sql`excluded.updated_at`,
+      },
+      setWhere: eq(transactionCorrection.source, "rule"),
+    });
+  }
+
+  private async save(write: () => Promise<boolean>) {
+    try {
+      return await write();
+    } catch (error) {
+      // The category may be deleted after the service saw it.
+      if (isForeignKeyViolation(error)) {
+        throw new NotFoundError("Category not found");
+      }
+      throw error;
+    }
+  }
+}
+
+function ownedBy(userId: string, id: string) {
+  return and(eq(transactionRule.id, id), eq(transactionRule.userId, userId));
+}
+
+function columnsOf({ text, matchText, ...result }: RuleData) {
+  return {
+    text,
+    matchText,
+    categoryId: "categoryId" in result ? result.categoryId : null,
+    ignoredReason: "ignoredReason" in result ? result.ignoredReason : null,
+  };
+}
