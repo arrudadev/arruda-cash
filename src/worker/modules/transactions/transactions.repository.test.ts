@@ -51,6 +51,15 @@ async function onlyStored(userId: string) {
   return stored;
 }
 
+async function sourcesOf(userId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT source, rule_id FROM transaction_correction WHERE user_id = ?",
+  )
+    .bind(userId)
+    .all<{ source: string; rule_id: string | null }>();
+  return results;
+}
+
 function change(id: string, column: "missing_since" | "kept_at" | "last_seen_at", value: number) {
   return env.DB.prepare(`UPDATE bank_transaction SET ${column} = ? WHERE id = ?`)
     .bind(value, id)
@@ -671,14 +680,33 @@ describe("correct", () => {
     ]);
   });
 
-  it("takes both back with no category", async () => {
+  const takenBack = (id: string) => ({
+    transaction_id: id,
+    category_id: null,
+    ignored_reason: null,
+  });
+
+  it("takes both back with no category, and remembers that the user chose it", async () => {
     const { owner, id, category } = await correctable();
     await repository.correct(owner, id, { categoryId: category });
 
     await expect(repository.correct(owner, id, { categoryId: null })).resolves.toBe(true);
     await expect(repository.correct(owner, id, { categoryId: null })).resolves.toBe(true);
 
-    await expect(storedCorrections(owner)).resolves.toEqual([]);
+    await expect(storedCorrections(owner)).resolves.toEqual([takenBack(id)]);
+    await expect(sourcesOf(owner)).resolves.toEqual([{ source: "user", rule_id: null }]);
+  });
+
+  it("records the choice of no category for a transaction that never had one", async () => {
+    const { owner, id } = await correctable();
+
+    await expect(repository.correct(owner, id, { categoryId: null })).resolves.toBe(true);
+
+    await expect(storedCorrections(owner)).resolves.toEqual([takenBack(id)]);
+    await expect(repository.search(owner, query({ category: "none" }))).resolves.toMatchObject({
+      items: [{ id, categoryId: null, ignoredReason: null }],
+      counts: { all: 1, review: 0, ignored: 0 },
+    });
   });
 
   it("does not change what was imported, and stays when it is imported again", async () => {

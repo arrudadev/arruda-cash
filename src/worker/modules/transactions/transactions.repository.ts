@@ -260,43 +260,25 @@ export class TransactionsRepository {
 
   /** `false` when the user has no such transaction, or still has to review it. */
   async correct(userId: string, id: string, correction: Correction) {
-    const correctable = and(
-      eq(bankTransaction.id, id),
-      eq(bankTransaction.userId, userId),
-      isNull(bankTransaction.missingSince),
-    );
     const categoryId = "categoryId" in correction ? correction.categoryId : null;
     const ignoredReason = "ignoredReason" in correction ? correction.ignoredReason : null;
 
-    if (categoryId === null && ignoredReason === null) {
-      const found = this.database
-        .select({ id: bankTransaction.id })
-        .from(bankTransaction)
-        .where(correctable);
-      const [, transactions] = await this.database.batch([
-        this.database
-          .delete(transactionCorrection)
-          .where(
-            and(
-              eq(transactionCorrection.transactionId, id),
-              eq(transactionCorrection.userId, userId),
-              exists(found),
-            ),
-          ),
-        found,
-      ]);
-      return transactions.length > 0;
-    }
-
     try {
+      // With neither, the row stays, so that no rule gives a category that the user took away.
       const saved = await this.database.all(sql`
-        INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason)
-        SELECT id, user_id, ${categoryId}, ${ignoredReason}
+        INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason, source)
+        SELECT id, user_id, ${categoryId}, ${ignoredReason}, 'user'
         FROM ${bankTransaction}
-        WHERE ${correctable}
+        WHERE ${and(
+          eq(bankTransaction.id, id),
+          eq(bankTransaction.userId, userId),
+          isNull(bankTransaction.missingSince),
+        )}
         ON CONFLICT (transaction_id) DO UPDATE SET
           category_id = excluded.category_id,
           ignored_reason = excluded.ignored_reason,
+          source = excluded.source,
+          rule_id = NULL,
           updated_at = excluded.updated_at
         RETURNING transaction_id
       `);
@@ -489,8 +471,9 @@ export class TransactionsRepository {
 }
 
 function inCategory(category: string) {
+  // Of a transaction without a correction, both are null too.
   return category === "none"
-    ? isNull(transactionCorrection.transactionId)
+    ? and(isNull(transactionCorrection.categoryId), isNull(transactionCorrection.ignoredReason))
     : eq(transactionCorrection.categoryId, category);
 }
 

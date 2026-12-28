@@ -253,7 +253,7 @@ describe("PUT /api/transactions/:id/correction", () => {
     for (const [body, stored] of [
       [{ categoryId }, [{ category_id: categoryId, ignored_reason: null }]],
       [{ ignoredReason: "card_bill" }, [{ category_id: null, ignored_reason: "card_bill" }]],
-      [{ categoryId: null }, []],
+      [{ categoryId: null }, [{ category_id: null, ignored_reason: null }]],
     ] as const) {
       expect((await correct(ana, id, body)).status).toBe(204);
       await expect(storedCorrections(ana.id)).resolves.toMatchObject(stored);
