@@ -8,7 +8,6 @@ interface RulePreviewOptions {
   ruleId?: string | undefined;
   /** The transaction that a rule is being made from. */
   transactionId?: string | undefined;
-  /** Keeps what it has, without asking again. */
   paused?: boolean;
 }
 

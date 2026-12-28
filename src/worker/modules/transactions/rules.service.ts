@@ -34,7 +34,6 @@ export class RulesService {
     const id = crypto.randomUUID();
     const data = { ...rule, matchText: toMatchText(rule.text) };
     if (!(await this.repository.create(userId, id, data, apply, transactionId))) {
-      // Nothing was saved, either because of the transaction or because of the words.
       if (transactionId && !(await this.takes(userId, transactionId, data.matchText))) {
         throw new RuleTextMismatchError();
       }
