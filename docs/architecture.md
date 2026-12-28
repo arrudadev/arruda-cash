@@ -189,7 +189,8 @@ What was decided about a transaction is in `transaction_correction`, apart from 
 never overwrites it. A row has a category or a reason to leave the transaction out of the totals, and its `source`
 says who decided: the `user`, or a `rule`, named in `ruleId` until it is deleted. A row of the user may have neither,
 when they chose no category, so that no rule changes it. The web app saves nothing when a transaction is left as it
-was, or looking at it would count as a correction by hand.
+was, or looking at it would count as a correction by hand. It does save when the user asks for a [rule](#rules) from
+it.
 
 `transactions` asks `CategoriesService` whether a category is of the user. `categories` asks `CategoryUsageService`,
 of `transactions`, how many transactions and rules use each one, and to move them before one is deleted. Without a
@@ -215,7 +216,12 @@ A rule gives a category, or a reason not to count, to the transactions whose des
   is the best rule for, and never what the user corrected or what waits for review. What it had categorized and no
   longer matches stays.
 - What a rule decided is stored, so editing or deleting one changes nothing by itself.
-- `POST /api/rules/preview` tells what a rule would find and change before it is saved. The text of a rule only goes in
+- A rule can be made from the transaction being corrected: `POST /api/rules` with its `transactionId` gives it the
+  result of the rule in the same batch, even over a correction by hand or a longer rule, because the user is choosing it
+  then. Its `source` is `rule`, so a later bulk apply reaches it. Nothing is saved when the transaction cannot be
+  corrected or does not have the words.
+- `POST /api/rules/preview` tells what a rule would find and change before it is saved. With a `transactionId`, it also
+  says whether that transaction has the words, and counts as changes only the others. The text of a rule only goes in
   request bodies.
 
 ### Totals
