@@ -60,7 +60,6 @@ const newestFirst = [
   desc(bankTransaction.id),
 ];
 
-// What adds up: neither left out by the user nor waiting to be reviewed.
 const inTotals = and(
   isNull(bankTransaction.missingSince),
   isNull(transactionCorrection.ignoredReason),
@@ -203,7 +202,6 @@ export class TransactionsRepository {
         .from(bankTransaction)
         .where(eq(bankTransaction.userId, userId))
         .limit(1),
-      // Of the whole month, whatever the list shows.
       this.database
         .select({
           spentCents: sql<number>`coalesce(${spent} FILTER (WHERE ${inTotals}), 0)`,

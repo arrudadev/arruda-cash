@@ -46,7 +46,6 @@ export function TransactionList({
   };
   const categoryOf = ({ categoryId }: Transaction) =>
     categories.find(({ id }) => id === categoryId);
-  // A day with nothing that counts has no total.
   const totalOf = (date: string) => {
     const total = dayTotals.find((day) => day.date === date);
     return total && formatSpent(total.spentCents);

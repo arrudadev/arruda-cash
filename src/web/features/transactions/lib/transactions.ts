@@ -38,7 +38,6 @@ export interface TransactionSearch {
   text?: string;
 }
 
-/** The whole month, whatever the filters. */
 export interface MonthSummary {
   month: string;
   /** Expenses less refunds, so it is negative when more came back than was spent. */
@@ -88,7 +87,6 @@ export function formatSpent(cents: number) {
   return cents < 0 ? formatAmount(-cents) : money.format(cents / 100);
 }
 
-/** What the total of the month is made of, and what was left out of it. */
 export function describeMonth({ expenses, refunds, refundCents, ignored, review }: MonthSummary) {
   const spent = expenses ? plural(expenses, "gasto", "gastos") : "Nenhum gasto";
   let counted = expenses ? `${spent}.` : "Nenhum lançamento conta ainda.";
