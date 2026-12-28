@@ -602,6 +602,15 @@ describe("preview", () => {
     });
   });
 
+  it("sends no recent transactions when one is asked about, as the panel shows none", async () => {
+    const { owner, idOf } = await imported();
+    const asked = await idOf(owner, "Loja Exemplo 1");
+
+    await expect(repository.preview(owner, "loja", undefined, asked)).resolves.toMatchObject({
+      latest: [],
+    });
+  });
+
   it("leaves the transaction asked about out of what applying would change", async () => {
     const { owner, idOf } = await imported();
     const asked = await idOf(owner, "Loja Exemplo 1");
