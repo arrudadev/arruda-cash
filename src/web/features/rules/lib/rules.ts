@@ -11,9 +11,8 @@ export interface Rule {
 }
 
 export interface RulePreview {
-  /** Imported transactions that have the words. */
   found: number;
-  /** The ones that applying the rule would reach, even if they already have its result. */
+  /** What applying would reach, even if it already has the result of the rule. */
   changes: number;
   latest: { id: string; date: string; amountCents: number }[];
 }

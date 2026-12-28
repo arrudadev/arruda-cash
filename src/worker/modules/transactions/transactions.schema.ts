@@ -72,9 +72,7 @@ export const transactionRule = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** As the user typed it. */
     text: text("text").notNull(),
-    /** In the format of `toMatchText`. */
     matchText: text("match_text").notNull(),
     categoryId: text("category_id"),
     ignoredReason: text("ignored_reason", { enum: ignoredReasons }),
