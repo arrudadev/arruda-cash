@@ -6,7 +6,7 @@ import { createAccount } from "../../../../test/worker/create-account";
 import { createCategory } from "../../../../test/worker/create-category";
 import { type Person, signIn } from "../../../../test/worker/sign-in";
 import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
-import { toSearchText } from "./search-text";
+import { toMatchText, toSearchText } from "./search-text";
 import { type TransactionData, TransactionsRepository } from "./transactions.repository";
 import type { TransactionList } from "./transactions.service";
 
@@ -68,6 +68,7 @@ async function save(...changes: Partial<TransactionData>[]) {
         amountCents: -1000,
         description,
         searchText: toSearchText(description),
+        matchText: toMatchText(description),
         installmentNumber: null,
         installmentTotal: null,
         ...change,

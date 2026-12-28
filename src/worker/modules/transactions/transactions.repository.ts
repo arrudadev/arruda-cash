@@ -32,6 +32,7 @@ export type TransactionData = Pick<
   | "amountCents"
   | "description"
   | "searchText"
+  | "matchText"
   | "installmentNumber"
   | "installmentTotal"
 >;
@@ -117,13 +118,14 @@ export class TransactionsRepository {
     await this.database.run(sql`
       INSERT INTO bank_transaction (
         id, user_id, account_id, pluggy_transaction_id, date, occurred_at, amount_cents, description,
-        search_text, installment_number, installment_total, first_seen_run_id, last_seen_run_id
+        search_text, match_text, installment_number, installment_total, first_seen_run_id,
+        last_seen_run_id
       )
       SELECT
         value ->> 'id', ${userId}, ${accountId}, value ->> 'pluggyTransactionId', value ->> 'date',
         value ->> 'occurredAt', value ->> 'amountCents', value ->> 'description',
-        value ->> 'searchText', value ->> 'installmentNumber', value ->> 'installmentTotal',
-        ${runId}, ${runId}
+        value ->> 'searchText', value ->> 'matchText', value ->> 'installmentNumber',
+        value ->> 'installmentTotal', ${runId}, ${runId}
       FROM json_each(${rows})
       WHERE true
       ON CONFLICT (user_id, pluggy_transaction_id) DO UPDATE SET
@@ -133,6 +135,7 @@ export class TransactionsRepository {
         amount_cents = excluded.amount_cents,
         description = excluded.description,
         search_text = excluded.search_text,
+        match_text = excluded.match_text,
         installment_number = excluded.installment_number,
         installment_total = excluded.installment_total,
         last_seen_run_id = excluded.last_seen_run_id,

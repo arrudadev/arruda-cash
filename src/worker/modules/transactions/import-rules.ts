@@ -1,5 +1,5 @@
 import type { PluggyAccountType, PluggyTransaction } from "@worker/modules/pluggy/pluggy.client";
-import { toSearchText } from "./search-text";
+import { toMatchText, toSearchText } from "./search-text";
 import type { TransactionData } from "./transactions.repository";
 
 const localDay = new Intl.DateTimeFormat("en-CA", {
@@ -28,6 +28,7 @@ export function toTransactionData(
     amountCents: transaction.type === "DEBIT" ? -cents : cents,
     description: transaction.description,
     searchText,
+    matchText: toMatchText(transaction.description),
     installmentNumber: installment?.number ?? null,
     installmentTotal: installment?.total ?? null,
   };

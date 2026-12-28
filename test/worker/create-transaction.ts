@@ -17,6 +17,7 @@ export async function createTransaction(userId: string, categoryId?: string) {
       amountCents: -1000,
       description: "Loja Fictícia",
       searchText: "loja ficticia",
+      matchText: "loja ficticia",
       installmentNumber: null,
       installmentTotal: null,
     },
