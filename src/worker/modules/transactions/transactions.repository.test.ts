@@ -64,6 +64,15 @@ async function reviewScenario() {
   return { ...people, id };
 }
 
+const noSummary = {
+  spentCents: 0,
+  expenses: 0,
+  refundCents: 0,
+  refunds: 0,
+  ignored: 0,
+  review: 0,
+};
+
 const descriptionsOf = ({ items }: { items: { description: string }[] }) =>
   items.map(({ description }) => description);
 
@@ -394,7 +403,13 @@ describe("search", () => {
   it("does not return, count or tell about the transactions of another user", async () => {
     const { owner, other, account } = await reviewScenario();
     const category = await createCategory(owner);
-    const nothing = { items: [], counts: { all: 0, review: 0, ignored: 0 }, hasAny: false };
+    const nothing = {
+      items: [],
+      counts: { all: 0, review: 0, ignored: 0 },
+      hasAny: false,
+      monthSummary: noSummary,
+      dayTotals: [],
+    };
 
     await expect(repository.search(other, query())).resolves.toEqual(nothing);
     await expect(repository.search(other, query({ view: "review" }))).resolves.toEqual(nothing);
@@ -404,6 +419,164 @@ describe("search", () => {
     for (const changes of [{ view: "ignored" as const }, { category }, { category: "none" }]) {
       await expect(repository.search(other, query(changes))).resolves.toEqual(nothing);
     }
+  });
+});
+
+describe("search totals", () => {
+  /**
+   * In March, two expenses and a refund that count, one ignored, one in review and one both. February has
+   * one more expense.
+   */
+  async function monthScenario() {
+    const people = await scenario();
+    const spent = (description: string, amountCents: number, date = "2026-03-10") =>
+      received({ description, amountCents, date });
+    await repository.savePage(people.owner, people.account.id, "run-1", [
+      spent("Mercado", -30000),
+      spent("Posto", -12000, "2026-03-09"),
+      spent("Estorno", 4000),
+      spent("Fatura", -90000),
+      spent("Sumido", -7000),
+      spent("Sumido e ignorado", -500, "2026-03-08"),
+      spent("Fevereiro", -100, "2026-02-10"),
+    ]);
+    const stored = await storedTransactions(people.owner);
+    const idOf = (description: string) =>
+      stored.find((row) => row.description === description)?.id ?? "";
+    const category = await createCategory(people.owner);
+    await repository.correct(people.owner, idOf("Mercado"), { categoryId: category });
+    for (const description of ["Fatura", "Sumido e ignorado"]) {
+      await repository.correct(people.owner, idOf(description), { ignoredReason: "card_bill" });
+    }
+    for (const description of ["Sumido", "Sumido e ignorado"]) {
+      await change(idOf(description), "missing_since", 1000);
+    }
+    return { ...people, category, idOf };
+  }
+
+  const march = {
+    spentCents: 38000,
+    expenses: 2,
+    refundCents: 4000,
+    refunds: 1,
+    ignored: 2,
+    review: 1,
+  };
+
+  it("adds expenses less refunds, with and without category, but not what is left out", async () => {
+    const { owner } = await monthScenario();
+
+    await expect(repository.search(owner, query())).resolves.toMatchObject({
+      monthSummary: march,
+      dayTotals: [
+        { date: "2026-03-10", spentCents: 26000 },
+        { date: "2026-03-09", spentCents: 12000 },
+      ],
+    });
+  });
+
+  it("is negative when more came back than was spent", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      received({ amountCents: -1000 }),
+      received({ amountCents: 2500 }),
+    ]);
+
+    await expect(repository.search(owner, query())).resolves.toMatchObject({
+      monthSummary: { spentCents: -1500, expenses: 1, refundCents: 2500, refunds: 1 },
+      dayTotals: [{ date: "2026-03-10", spentCents: -1500 }],
+    });
+  });
+
+  it("has nothing in a month without transactions", async () => {
+    const { owner } = await monthScenario();
+
+    await expect(repository.search(owner, query({ month: "2026-04" }))).resolves.toMatchObject({
+      monthSummary: noSummary,
+      dayTotals: [],
+    });
+  });
+
+  it.each<[string, Partial<TransactionQuery>]>([
+    ["the text", { searchText: "posto" }],
+    ["an account", { accountId: crypto.randomUUID() }],
+    ["a category", { category: "none" }],
+    ["the tab of the ignored", { view: "ignored" }],
+    ["the tab of the review", { view: "review" }],
+    ["the page", { limit: 1, offset: 1 }],
+  ])("keeps the total of the month whatever %s", async (_, changes) => {
+    const { owner } = await monthScenario();
+
+    const { monthSummary } = await repository.search(owner, query(changes));
+
+    expect(monthSummary).toEqual(march);
+  });
+
+  it("follows the filters in the total of the day", async () => {
+    const { owner, category } = await monthScenario();
+    const second = await createAccount(owner);
+    await repository.savePage(owner, second.id, "run-1", [received({ amountCents: -300 })]);
+    const totalsOf = async (changes: Partial<TransactionQuery>) =>
+      (await repository.search(owner, query(changes))).dayTotals;
+    const day = (spentCents: number) => ({ date: "2026-03-10", spentCents });
+
+    await expect(totalsOf({ category })).resolves.toEqual([day(30000)]);
+    await expect(totalsOf({ accountId: second.id })).resolves.toEqual([day(300)]);
+    await expect(totalsOf({ searchText: "estorno" })).resolves.toEqual([day(-4000)]);
+    await expect(totalsOf({ category: "none" })).resolves.toEqual([
+      day(-3700),
+      { date: "2026-03-09", spentCents: 12000 },
+    ]);
+  });
+
+  it.each(["ignored", "review"] as const)("has no total of day in the tab %s", async (view) => {
+    const { owner } = await monthScenario();
+
+    const { items, dayTotals } = await repository.search(owner, query({ view }));
+
+    expect(items.length).toBeGreaterThan(0);
+    expect(dayTotals).toEqual([]);
+  });
+
+  it("adds the whole day when the page has only a part of it", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      received({ date: "2026-03-11", amountCents: -100 }),
+      received({ amountCents: -200 }),
+      received({ amountCents: -400 }),
+      received({ date: "2026-03-09", amountCents: -800 }),
+    ]);
+
+    const [first, second] = [
+      await repository.search(owner, query({ limit: 2 })),
+      await repository.search(owner, query({ limit: 2, offset: 2 })),
+    ];
+
+    expect(first.dayTotals).toEqual([
+      { date: "2026-03-11", spentCents: 100 },
+      { date: "2026-03-10", spentCents: 600 },
+    ]);
+    expect(second.dayTotals).toEqual([
+      { date: "2026-03-10", spentCents: 600 },
+      { date: "2026-03-09", spentCents: 800 },
+    ]);
+  });
+
+  it("does not add the transactions of another user", async () => {
+    const { owner, other, otherAccount } = await monthScenario();
+    await repository.savePage(other, otherAccount.id, "run-1", [received({ amountCents: -250 })]);
+
+    await expect(repository.search(other, query())).resolves.toMatchObject({
+      monthSummary: { ...noSummary, spentCents: 250, expenses: 1 },
+      dayTotals: [{ date: "2026-03-10", spentCents: 250 }],
+    });
+    await expect(repository.search(owner, query())).resolves.toMatchObject({
+      monthSummary: march,
+      dayTotals: [
+        { date: "2026-03-10", spentCents: 26000 },
+        { date: "2026-03-09", spentCents: 12000 },
+      ],
+    });
   });
 });
 
