@@ -49,12 +49,19 @@ export function search(
   const shown = { all: ofMonth, review: toReview, ignored }[view];
   const wholeMonth = all.filter((item) => item.date.startsWith(month));
 
+  const items = shown.slice((page - 1) * pageSize, page * pageSize);
+  const dayTotals = [...new Set(items.map(({ date }) => date))].flatMap((date) => {
+    const counted = shown.filter((item) => item.date === date && counts(item));
+    return counted.length ? [{ date, spentCents: spentIn(counted) }] : [];
+  });
+
   return {
-    items: shown.slice((page - 1) * pageSize, page * pageSize),
+    items,
     total: shown.length,
     counts: { all: ofMonth.length, review: toReview.length, ignored: ignored.length },
     hasAny: all.length > 0,
     monthSummary: summarize(month, wholeMonth),
+    dayTotals,
   };
 }
 

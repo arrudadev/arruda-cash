@@ -13,11 +13,19 @@ import {
 } from "@/global/components/ui/table";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { formatDay } from "../lib/dates";
-import { formatAmount, groupByDay, ignoredReasons, type Transaction } from "../lib/transactions";
+import {
+  type DayTotal,
+  formatAmount,
+  formatSpent,
+  groupByDay,
+  ignoredReasons,
+  type Transaction,
+} from "../lib/transactions";
 import { CategoryIcon, CategoryLabel } from "./category-label";
 
 interface TransactionListProps {
   transactions: Transaction[];
+  dayTotals: DayTotal[];
   overview: AccountsOverview;
   categories: Category[];
   onOpen: (transaction: Transaction) => void;
@@ -25,6 +33,7 @@ interface TransactionListProps {
 
 export function TransactionList({
   transactions,
+  dayTotals,
   overview,
   categories,
   onOpen,
@@ -37,11 +46,19 @@ export function TransactionList({
   };
   const categoryOf = ({ categoryId }: Transaction) =>
     categories.find(({ id }) => id === categoryId);
+  // A day with nothing that counts has no total.
+  const totalOf = (date: string) => {
+    const total = dayTotals.find((day) => day.date === date);
+    return total && formatSpent(total.spentCents);
+  };
 
   if (isMobile) {
     return days.map((day) => (
       <section key={day.date} aria-label={formatDay(day.date)}>
-        <h2 className="pb-2 text-sm font-medium text-muted-foreground">{formatDay(day.date)}</h2>
+        <div className="flex justify-between gap-3 pr-4 pb-2 text-sm font-medium text-muted-foreground">
+          <h2>{formatDay(day.date)}</h2>
+          <span className="whitespace-nowrap tabular-nums">{totalOf(day.date)}</span>
+        </div>
         <ul className="overflow-hidden rounded-xl border bg-card">
           {day.transactions.map((transaction) => (
             <li
@@ -92,9 +109,13 @@ export function TransactionList({
         {days.map((day) => (
           <TableBody key={day.date} className="border-t first-of-type:border-t-0">
             <TableRow className="bg-muted/50 hover:bg-muted/50">
-              <TableHead scope="rowgroup" colSpan={5} className="px-4">
+              <TableHead scope="rowgroup" colSpan={3} className="px-4">
                 {formatDay(day.date)}
               </TableHead>
+              <TableCell className="px-4 text-right font-medium text-muted-foreground tabular-nums">
+                {totalOf(day.date)}
+              </TableCell>
+              <TableCell className="px-0" />
             </TableRow>
             {day.transactions.map((transaction) => (
               <TableRow
