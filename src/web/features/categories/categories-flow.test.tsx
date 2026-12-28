@@ -216,3 +216,59 @@ describe("edit category", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Essa categoria não existe mais.");
   });
 });
+
+describe("delete category", () => {
+  async function openDelete() {
+    const user = await openEdit();
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    return { user, dialog: await screen.findByRole("dialog", { name: "Excluir Lazer?" }) };
+  }
+
+  it("asks first, then removes it and closes both", async () => {
+    const { user, dialog } = await openDelete();
+    expect(saves()).toEqual([]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    await closed();
+    expect(saves()).toEqual([
+      { method: "DELETE", path: "/api/categories/category-2", body: undefined },
+    ]);
+    expect(screen.queryByRole("button", { name: "Lazer" })).not.toBeInTheDocument();
+    expect(screen.getByText("1 categoria")).toBeInTheDocument();
+  });
+
+  it("keeps the category and the panel when cancelled", async () => {
+    const { user, dialog } = await openDelete();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Excluir Lazer?" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("dialog", { name: "Lazer" })).toBeInTheDocument();
+    expect(saves()).toEqual([]);
+  });
+
+  it.each([
+    ["NOT_FOUND", 404, "Essa categoria não existe mais. Feche e confira a lista."],
+    ["INTERNAL_ERROR", 500, "Não foi possível concluir a operação. Tente novamente."],
+  ])("explains %s and stays open", async (code, status, message) => {
+    api.fail("DELETE /api/categories/category-2", status, code);
+    const { user, dialog } = await openDelete();
+
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("does not close while it deletes", async () => {
+    api.respond("DELETE /api/categories/category-2", () => new Promise<Response>(() => {}));
+    const { user, dialog } = await openDelete();
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.getByRole("dialog", { name: "Excluir Lazer?" })).toBeInTheDocument();
+  });
+});

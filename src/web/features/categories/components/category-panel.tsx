@@ -1,15 +1,17 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { Button } from "@/global/components/ui/button";
 import { Field, FieldLabel } from "@/global/components/ui/field";
 import { Input } from "@/global/components/ui/input";
+import { Separator } from "@/global/components/ui/separator";
 import { Spinner } from "@/global/components/ui/spinner";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useSaveCategory } from "../hooks/use-save-category";
 import type { Category, CategoryColor } from "../lib/categories";
 import { categoryErrorMessage } from "../lib/error-message";
 import { ColorField } from "./color-field";
+import { DeleteCategoryDialog } from "./delete-category-dialog";
 
 interface CategoryPanelProps {
   /** `undefined` to add one. Kept while the panel closes, so that it does not change on the way out. */
@@ -23,9 +25,11 @@ export function CategoryPanel({ category, open, onClose }: CategoryPanelProps) {
   const save = useSaveCategory();
   const nameRef = useRef<HTMLInputElement>(null);
   const nameId = useId();
+  const [deleting, setDeleting] = useState(false);
 
   function close() {
     save.reset();
+    setDeleting(false);
     onClose();
   }
 
@@ -81,7 +85,31 @@ export function CategoryPanel({ category, open, onClose }: CategoryPanelProps) {
           />
         </Field>
         <ColorField defaultValue={category?.color ?? "blue"} />
+        {category && (
+          <>
+            <Separator />
+            <Button
+              variant="destructive"
+              className="md:self-start"
+              disabled={save.isPending}
+              onClick={() => {
+                save.reset();
+                setDeleting(true);
+              }}
+            >
+              Excluir
+            </Button>
+          </>
+        )}
       </div>
+      {category && (
+        <DeleteCategoryDialog
+          category={category}
+          open={deleting}
+          onOpenChange={setDeleting}
+          onDeleted={close}
+        />
+      )}
     </SidePanel>
   );
 }
