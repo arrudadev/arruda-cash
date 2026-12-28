@@ -159,7 +159,8 @@ A statement accepts 100 parameters. To write many rows at once, send them as one
 `json_each`, as `TransactionsRepository` does.
 
 With this driver, a raw statement with parameters cannot go in a batch. One written in SQL that has to is built as
-`insert().select(sql)`, with every column in the order of the table, as `applyRules` does.
+`insert().select(sql)`, with every column in the order that the `*.schema.ts` declares, as `applyRules` does. That may
+not be the order of the table, where a column added later is the last one.
 
 ### Importing transactions
 
