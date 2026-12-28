@@ -1,6 +1,7 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, between, count, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
-import { bankTransaction } from "./transactions.schema";
+import { and, between, count, desc, eq, exists, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import type { IgnoredReason } from "./ignored-reasons";
+import { bankTransaction, transactionCorrection } from "./transactions.schema";
 
 type Row = typeof bankTransaction.$inferSelect;
 
@@ -28,6 +29,9 @@ const listedColumns = {
 };
 
 export type ListedTransaction = Pick<Row, keyof typeof listedColumns>;
+
+/** A category, or why the transaction does not count. A `null` category takes back both. */
+export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
 export interface TransactionQuery {
   view: "all" | "review";
@@ -158,6 +162,50 @@ export class TransactionsRepository {
       .where(inReviewOf(userId, id))
       .returning({ id: bankTransaction.id });
     return removed.length > 0;
+  }
+
+  /** `false` when the user has no such transaction, or still has to review it. */
+  async correct(userId: string, id: string, correction: Correction) {
+    const correctable = and(
+      eq(bankTransaction.id, id),
+      eq(bankTransaction.userId, userId),
+      isNull(bankTransaction.missingSince),
+    );
+    const categoryId = "categoryId" in correction ? correction.categoryId : null;
+    const ignoredReason = "ignoredReason" in correction ? correction.ignoredReason : null;
+
+    if (categoryId === null && ignoredReason === null) {
+      const found = this.database
+        .select({ id: bankTransaction.id })
+        .from(bankTransaction)
+        .where(correctable);
+      const [, transactions] = await this.database.batch([
+        this.database
+          .delete(transactionCorrection)
+          .where(
+            and(
+              eq(transactionCorrection.transactionId, id),
+              eq(transactionCorrection.userId, userId),
+              exists(found),
+            ),
+          ),
+        found,
+      ]);
+      return transactions.length > 0;
+    }
+
+    const saved = await this.database.all(sql`
+      INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason)
+      SELECT id, user_id, ${categoryId}, ${ignoredReason}
+      FROM ${bankTransaction}
+      WHERE ${correctable}
+      ON CONFLICT (transaction_id) DO UPDATE SET
+        category_id = excluded.category_id,
+        ignored_reason = excluded.ignored_reason,
+        updated_at = excluded.updated_at
+      RETURNING transaction_id
+    `);
+    return saved.length > 0;
   }
 
   async countFirstSeen(userId: string, runId: string) {

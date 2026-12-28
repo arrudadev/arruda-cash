@@ -78,6 +78,16 @@ describe("update", () => {
   });
 });
 
+describe("assertExists", () => {
+  it("accepts only the category of the user", async () => {
+    const [owner, other] = [await createUser(), await createUser()];
+    const { id } = await service.create(owner, { name: "Mercado", color: "pink" });
+
+    await expect(service.assertExists(owner, id)).resolves.toBeUndefined();
+    await expect(service.assertExists(other, id)).rejects.toThrow(NotFoundError);
+  });
+});
+
 describe("delete", () => {
   it("fails for the category of another user", async () => {
     const [owner, other] = [await createUser(), await createUser()];

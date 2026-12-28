@@ -3,8 +3,9 @@ import { createApp } from "@worker/app";
 import { createPlatform } from "@worker/platform/platform";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAccount } from "../../../../test/worker/create-account";
+import { createCategory } from "../../../../test/worker/create-category";
 import { type Person, signIn } from "../../../../test/worker/sign-in";
-import { storedTransactions } from "../../../../test/worker/stored-transactions";
+import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
 import { toSearchText } from "./search-text";
 import { type TransactionData, TransactionsRepository } from "./transactions.repository";
 import type { TransactionList } from "./transactions.service";
@@ -63,6 +64,11 @@ async function save(...changes: Partial<TransactionData>[]) {
       };
     }),
   );
+}
+
+async function saveOne() {
+  await save({});
+  return (await storedTransactions(ana.id)).at(-1)?.id ?? "";
 }
 
 async function saveInReview() {
@@ -183,6 +189,78 @@ describe("POST /api/transactions/search", () => {
   });
 });
 
+describe("PUT /api/transactions/:id/correction", () => {
+  const correct = (person: Person, id: string, body: unknown) =>
+    call(person, "PUT", `/${id}/correction`, body);
+
+  it("gives a category, a reason not to count, and takes them back", async () => {
+    const id = await saveOne();
+    const categoryId = await createCategory(ana.id);
+
+    for (const [body, stored] of [
+      [{ categoryId }, [{ category_id: categoryId, ignored_reason: null }]],
+      [{ ignoredReason: "card_bill" }, [{ category_id: null, ignored_reason: "card_bill" }]],
+      [{ categoryId: null }, []],
+    ] as const) {
+      expect((await correct(ana, id, body)).status).toBe(204);
+      await expect(storedCorrections(ana.id)).resolves.toMatchObject(stored);
+    }
+  });
+
+  it.each(["own_transfer", "passed_on", "card_bill", "returned", "other"])(
+    "accepts the reason %s",
+    async (ignoredReason) => {
+      const id = await saveOne();
+
+      expect((await correct(ana, id, { ignoredReason })).status).toBe(204);
+    },
+  );
+
+  it("answers the same for a transaction of another user, in review or that does not exist", async () => {
+    const id = await saveOne();
+    const inReview = await saveInReview();
+    const body = { ignoredReason: "other" };
+
+    const responses = [
+      await correct(bia, id, body),
+      await correct(ana, inReview, body),
+      await correct(ana, crypto.randomUUID(), body),
+    ];
+
+    expect(responses.map(({ status }) => status)).toEqual([404, 404, 404]);
+    const [first, ...others] = await Promise.all(responses.map(errorOf));
+    expect(others).toEqual([first, first]);
+    await expect(storedCorrections(ana.id)).resolves.toEqual([]);
+  });
+
+  it("answers for the category of another user as for one that does not exist", async () => {
+    const id = await saveOne();
+    const theirs = await createCategory(bia.id);
+
+    const responses = [
+      await correct(ana, id, { categoryId: theirs }),
+      await correct(ana, id, { categoryId: crypto.randomUUID() }),
+    ];
+
+    expect(responses.map(({ status }) => status)).toEqual([404, 404]);
+    const [first, second] = await Promise.all(responses.map(errorOf));
+    expect(second).toEqual(first);
+    await expect(storedCorrections(ana.id)).resolves.toEqual([]);
+  });
+
+  it.each([
+    ["nothing", {}],
+    ["both", { categoryId: null, ignoredReason: "other" }],
+    ["an unknown reason", { ignoredReason: "commitment" }],
+    ["a category that is not an ID", { categoryId: "mercado" }],
+    ["a user", { categoryId: null, userId: "someone" }],
+  ])("refuses %s", async (_, body) => {
+    const response = await correct(ana, await saveOne(), body);
+
+    expect(response.status).toBe(400);
+  });
+});
+
 describe("POST /api/transactions/:id/keep", () => {
   it("takes the transaction out of review", async () => {
     const id = await saveInReview();
@@ -238,6 +316,7 @@ describe.each([
 it.each([
   ["POST", "/search"],
   ["POST", `/${crypto.randomUUID()}/keep`],
+  ["PUT", `/${crypto.randomUUID()}/correction`],
   ["DELETE", `/${crypto.randomUUID()}`],
 ])("needs a session for %s %s", async (method, path) => {
   const response = await call({ id: "", cookie: "" }, method, path, firstPage);

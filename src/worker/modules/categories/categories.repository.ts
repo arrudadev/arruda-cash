@@ -19,6 +19,15 @@ export class CategoriesRepository {
     return this.database.select(categoryColumns).from(category).where(eq(category.userId, userId));
   }
 
+  async exists(userId: string, id: string) {
+    const found = await this.database
+      .select({ id: category.id })
+      .from(category)
+      .where(and(eq(category.id, id), eq(category.userId, userId)))
+      .limit(1);
+    return found.length > 0;
+  }
+
   /** `false` when the user already has a category with this name. */
   async create(userId: string, id: string, data: CategoryData) {
     const created = await this.database
