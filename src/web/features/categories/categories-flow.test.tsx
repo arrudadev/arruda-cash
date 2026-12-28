@@ -130,7 +130,6 @@ describe("new category", () => {
 
   it.each([
     ["CATEGORY_NAME_TAKEN", 409, "Já existe uma categoria com esse nome. Use outro."],
-    ["VALIDATION_ERROR", 400, "Digite um nome para a categoria."],
     ["INTERNAL_ERROR", 500, "O que você digitou continua aqui. Tente de novo."],
   ])("explains %s and keeps what was typed", async (code, status, message) => {
     api.fail("POST /api/categories", status, code);
@@ -143,6 +142,24 @@ describe("new category", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(nameField()).toHaveValue("Casa");
     expect(swatch("Laranja")).toBeChecked();
+  });
+
+  it.each([
+    ["name", "Digite um nome para a categoria."],
+    ["color", "O que você digitou continua aqui. Tente de novo."],
+  ])("explains a refused %s", async (path, message) => {
+    api.respond("POST /api/categories", () =>
+      Response.json(
+        { error: { code: "VALIDATION_ERROR", issues: [{ path, message: "Invalid" }] } },
+        { status: 400 },
+      ),
+    );
+    const user = await openNew();
+    await user.type(nameField(), "Casa");
+
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
   it.each(waysToDismiss)("starts empty after being closed with %s", async (_, dismiss) => {
