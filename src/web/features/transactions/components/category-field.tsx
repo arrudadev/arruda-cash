@@ -71,7 +71,7 @@ export function CategoryField({
           ))}
           <SelectSeparator />
           <SelectItem value={create}>
-            <Plus aria-hidden />
+            <Plus aria-hidden className="self-center" />
             Criar categoria
           </SelectItem>
         </SelectContent>
