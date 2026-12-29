@@ -1049,6 +1049,52 @@ describe("rename", () => {
   });
 });
 
+describe("search by description", () => {
+  it.each([
+    ["the bank one", "ficticio"],
+    ["the own one", "joao"],
+  ])("finds by %s in the list, the counts and the day totals", async (_, text) => {
+    const { owner, account, id } = await namedScenario();
+    await repository.rename(owner, id, ownName("Padaria do João"));
+    await repository.savePage(owner, account.id, "run-1", [received({ description: "Posto" })]);
+
+    await expect(repository.search(owner, query({ searchText: text }))).resolves.toMatchObject({
+      items: [{ id }],
+      counts: { all: 1, review: 0, ignored: 0 },
+      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
+    });
+  });
+
+  it("finds by the own one what is ignored or in review", async () => {
+    const { owner, id } = await namedScenario();
+    await repository.rename(owner, id, ownName("Padaria"));
+    await repository.correct(owner, id, { ignoredReason: "other" });
+    const found = query({ searchText: "padaria" });
+
+    await expect(repository.search(owner, { ...found, view: "ignored" })).resolves.toMatchObject({
+      items: [{ id }],
+      counts: { all: 1, review: 0, ignored: 1 },
+    });
+
+    await change(id, "missing_since", 1000);
+
+    await expect(repository.search(owner, { ...found, view: "review" })).resolves.toMatchObject({
+      items: [{ id }],
+      counts: { review: 1 },
+    });
+  });
+
+  it("does not find the name that another user gave", async () => {
+    const { owner, other, otherAccount, id } = await namedScenario();
+    await repository.rename(owner, id, ownName("Padaria"));
+    await repository.savePage(other, otherAccount.id, "run-1", [received()]);
+
+    await expect(repository.search(other, query({ searchText: "padaria" }))).resolves.toMatchObject(
+      { items: [], counts: { all: 0 }, dayTotals: [] },
+    );
+  });
+});
+
 describe("countByCategory and moveCategory", () => {
   /** Two transactions in one category, one in another and one that does not count. */
   async function usedScenario() {
