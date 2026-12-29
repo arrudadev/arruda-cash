@@ -407,14 +407,14 @@ describe("card installments", () => {
     expect(main().getByText("Loja Exemplo")).toBeInTheDocument();
   });
 
-  it("does not invite while another month loads, which may have installments", async () => {
+  it("keeps inviting while another month loads, without flickering", async () => {
     const user = await open([]);
     api.respond("GET /api/commitments", () => new Promise<Response>(() => {}));
 
     await chooseMonth(user, "Mês", "março de 2026");
 
-    expect(main().queryByText("Nenhum compromisso ainda")).not.toBeInTheDocument();
-    expect(main().getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("Nenhum compromisso ainda");
+    expect(main().queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument();
   });
 
   it("shows them in items on mobile", async () => {
