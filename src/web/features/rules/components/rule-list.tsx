@@ -3,6 +3,7 @@ import { ColorDot } from "@/features/categories/components/color-dot";
 import type { Category } from "@/features/categories/lib/categories";
 import { ignoredReasons } from "@/features/transactions/lib/transactions";
 import { ListFrame } from "@/global/components/list-frame";
+import { SortableHead } from "@/global/components/sortable-head";
 import {
   Table,
   TableBody,
@@ -14,6 +15,7 @@ import {
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useListView } from "@/global/hooks/use-list-view";
 import { plural } from "@/global/lib/plural";
+import type { SortColumn } from "@/global/lib/sort";
 import type { Rule } from "../lib/rules";
 
 interface RuleListProps {
@@ -29,7 +31,27 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
     rule.ignoredReason
       ? `Não contar, ${ignoredReasons[rule.ignoredReason].toLowerCase()}`
       : (categoryOf(rule)?.name ?? "");
-  const view = useListView({ items: rules, searchedTexts: (rule) => [rule.text, resultOf(rule)] });
+  const columns = {
+    text: { label: "Texto", value: ({ text }) => text },
+    result: {
+      label: "Resultado",
+      value: (rule) => (rule.ignoredReason ? "Não contar" : (categoryOf(rule)?.name ?? "")),
+    },
+    reason: {
+      label: "Motivo",
+      value: ({ ignoredReason }) => (ignoredReason ? ignoredReasons[ignoredReason] : ""),
+    },
+    transactions: {
+      label: "Lançamentos",
+      numeric: true,
+      value: ({ transactionCount }) => transactionCount,
+    },
+  } satisfies Record<string, SortColumn<Rule>>;
+  const view = useListView({
+    items: rules,
+    searchedTexts: (rule) => [rule.text, resultOf(rule)],
+    columns,
+  });
 
   return (
     <ListFrame view={view} searchLabel="Buscar regra" notFoundTitle="Nenhuma regra encontrada">
@@ -59,17 +81,36 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="px-4 text-muted-foreground">
+                <SortableHead
+                  direction={view.directionOf("text")}
+                  onSort={() => view.toggleSort("text")}
+                >
                   Quando a descrição contém
-                </TableHead>
+                </SortableHead>
                 <TableHead className="w-8">
                   <span className="sr-only">Então</span>
                 </TableHead>
-                <TableHead className="w-40 px-4 text-muted-foreground">Resultado</TableHead>
-                <TableHead className="w-48 px-4 text-muted-foreground">Motivo</TableHead>
-                <TableHead className="w-32 px-4 text-right text-muted-foreground">
+                <SortableHead
+                  direction={view.directionOf("result")}
+                  onSort={() => view.toggleSort("result")}
+                  className="w-40"
+                >
+                  Resultado
+                </SortableHead>
+                <SortableHead
+                  direction={view.directionOf("reason")}
+                  onSort={() => view.toggleSort("reason")}
+                  className="w-44"
+                >
+                  Motivo
+                </SortableHead>
+                <SortableHead
+                  direction={view.directionOf("transactions")}
+                  onSort={() => view.toggleSort("transactions")}
+                  className="w-36 text-right"
+                >
                   Lançamentos
-                </TableHead>
+                </SortableHead>
                 <TableHead className="w-12 px-4">
                   <span className="sr-only">Abrir</span>
                 </TableHead>
