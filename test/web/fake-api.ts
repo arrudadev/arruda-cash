@@ -1,6 +1,7 @@
 import { type Mock, vi } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
+import type { Commitment, CommitmentData } from "@/features/commitments/lib/commitments";
 import type { Rule, RulePreview, RuleResult } from "@/features/rules/lib/rules";
 import type { SyncStatus } from "@/features/sync/lib/sync";
 import type { Correction, Transaction } from "@/features/transactions/lib/transactions";
@@ -22,6 +23,7 @@ interface FakeApi {
   sync: SyncStatus;
   transactions: Transaction[];
   categories: Category[];
+  commitments: Commitment[];
   rules: Rule[];
   preview: RulePreview;
   requests: ApiRequest[];
@@ -33,8 +35,8 @@ interface FakeApi {
 
 /**
  * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
- * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories` and `rules`, in the
- * order they were added. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
+ * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories`, `commitments` and
+ * `rules`, in the order they were added. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
  * made from. `respond` replaces the answer of one
  * `"METHOD /path"`.
  */
@@ -44,6 +46,7 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     sync: syncStatus(),
     transactions: [],
     categories: [],
+    commitments: [],
     rules: [],
     preview: preview(),
     requests: [],
@@ -83,6 +86,10 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (categoryPath !== undefined || path === "/api/categories") {
         const moveTo = url.searchParams.get("moveTo");
         return categories(api, method, categoryId, init?.body, moveTo);
+      }
+      if (path.startsWith("/api/commitments")) {
+        const id = path.slice("/api/commitments/".length);
+        return commitments(api, method, id, url.searchParams.get("month") ?? "", init?.body);
       }
       if (path.startsWith("/api/rules")) {
         return rules(api, method, path.slice("/api/rules".length), init?.body);
@@ -147,6 +154,24 @@ function categories(
     return Response.json(created, { status: 201 });
   }
   api.categories = api.categories.map((item) => (item.id === id ? { ...item, ...data } : item));
+  return new Response(null, { status: 204 });
+}
+
+// The order is the one in which they were added, as the API's own is tested in the worker.
+function commitments(api: FakeApi, method: string, id: string, month: string, body: unknown) {
+  if (method === "GET") {
+    const items = api.commitments.filter(
+      ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
+    );
+    return Response.json({ hasAny: api.commitments.length > 0, items });
+  }
+  const data = JSON.parse(String(body)) as CommitmentData;
+  if (method === "POST") {
+    const created = { ...data, id: crypto.randomUUID() };
+    api.commitments = [...api.commitments, created];
+    return Response.json({ id: created.id }, { status: 201 });
+  }
+  api.commitments = api.commitments.map((item) => (item.id === id ? { ...data, id } : item));
   return new Response(null, { status: 204 });
 }
 
