@@ -16,6 +16,7 @@ import {
   lt,
   ne,
   notExists,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -173,7 +174,7 @@ export class TransactionsRepository {
     const matches = and(
       eq(bankTransaction.userId, userId),
       accountId ? eq(bankTransaction.accountId, accountId) : undefined,
-      searchText ? sql`instr(${bankTransaction.searchText}, ${searchText}) > 0` : undefined,
+      searchText ? described(searchText) : undefined,
     );
     const inMonth = between(bankTransaction.date, `${month}-01`, `${month}-31`);
     const categorized = category ? inCategory(category) : undefined;
@@ -591,6 +592,14 @@ export class TransactionsRepository {
         ),
     ]);
   }
+}
+
+// Of a transaction without a name of its own, the second one is null, which matches nothing.
+function described(searchText: string) {
+  return or(
+    sql`instr(${bankTransaction.searchText}, ${searchText}) > 0`,
+    sql`instr(${bankTransaction.ownSearchText}, ${searchText}) > 0`,
+  );
 }
 
 function inCategory(category: string) {

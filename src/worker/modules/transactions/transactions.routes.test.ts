@@ -319,14 +319,20 @@ describe("PUT /api/transactions/:id/description", () => {
   const rename = (person: Person, id: string, body: unknown) =>
     call(person, "PUT", `/${id}/description`, body);
 
-  it("saves the name without the spaces around it, apart from the bank description", async () => {
+  it("saves the name without the spaces around it, and the search finds it", async () => {
     const id = await saveOne();
+    await saveOne();
 
     expect((await rename(ana, id, { description: "  Padaria do João " })).status).toBe(204);
 
-    await expect(search(ana)).resolves.toMatchObject({
+    await expect(search(ana, { text: "joao" })).resolves.toMatchObject({
       items: [{ id, description: "Loja Fictícia", ownDescription: "Padaria do João" }],
+      total: 1,
+      counts: { all: 1, review: 0, ignored: 0 },
+      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
     });
+    await expect(search(ana, { text: "ficticia" })).resolves.toMatchObject({ total: 2 });
+    await expect(search(bia, { text: "joao" })).resolves.toMatchObject({ items: [], total: 0 });
   });
 
   it.each([null, "", "   ", " Loja Fictícia "])(
