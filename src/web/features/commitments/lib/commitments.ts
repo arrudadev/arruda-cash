@@ -1,4 +1,4 @@
-import { formatMonth } from "@/global/lib/dates";
+import { addMonths, formatMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 
 // The order of the keys is the one in which the kinds are shown.
@@ -25,7 +25,25 @@ export type CommitmentKind = keyof typeof kinds;
 
 export const commitmentKinds = Object.keys(kinds) as CommitmentKind[];
 
-export type CommitmentTab = "all" | CommitmentKind;
+// The installments come from the bank, so they are not a kind that the user can choose.
+export const sections = {
+  fixed_bill: { ...kinds.fixed_bill, heading: kinds.fixed_bill.group },
+  subscription: { ...kinds.subscription, heading: kinds.subscription.group },
+  installments: {
+    group: "Parcelas",
+    shortGroup: "Parcelas",
+    heading: "Parcelas do cartão, entram sozinhas",
+    noun: ["parcela", "parcelas"],
+    none: "Nenhuma parcela",
+    hint: "As compras parceladas no cartão entram aqui sozinhas.",
+  },
+} as const;
+
+export type SectionKey = keyof typeof sections;
+
+export const sectionKeys = Object.keys(sections) as SectionKey[];
+
+export type CommitmentTab = "all" | SectionKey;
 
 export interface Commitment {
   id: string;
@@ -39,38 +57,87 @@ export interface Commitment {
 
 export type CommitmentData = Omit<Commitment, "id">;
 
+export interface Installment {
+  id: string;
+  description: string;
+  date: string;
+  amountCents: number;
+  number: number;
+  total: number;
+}
+
 export interface MonthCommitments {
   hasAny: boolean;
   items: Commitment[];
+  installments: Installment[];
+}
+
+export interface ShownMonth extends MonthCommitments {
+  month: string;
 }
 
 export const commitmentsQueryKey = ["commitments"] as const;
 
 export const maxNameLength = 60;
 
-export function sumOf(items: Commitment[]) {
-  return items.reduce((sum, { amountCents }) => sum + amountCents, 0);
+export interface CommitmentRow {
+  id: string;
+  name: string;
+  amountCents: number;
+  dueDay: number | null;
+  end: string;
+  /** What the row opens. An installment is only shown, so it has none. */
+  commitment?: Commitment;
 }
 
 export interface CommitmentGroup {
-  kind: CommitmentKind;
-  items: Commitment[];
+  key: SectionKey;
+  rows: CommitmentRow[];
 }
 
-export function groupByKind(items: Commitment[]): CommitmentGroup[] {
-  return commitmentKinds.map((kind) => ({
-    kind,
-    items: items.filter((item) => item.kind === kind),
-  }));
+export function groupRows(shown: ShownMonth | undefined): CommitmentGroup[] {
+  return sectionKeys.map((key) => ({ key, rows: shown ? rowsOf(shown, key) : [] }));
+}
+
+function rowsOf({ items, installments, month }: ShownMonth, key: SectionKey): CommitmentRow[] {
+  if (key === "installments") {
+    return installments.map((installment) => ({
+      id: installment.id,
+      name: installment.description,
+      amountCents: installment.amountCents,
+      dueDay: Number(installment.date.slice(8)),
+      end: describeInstallment(installment, month),
+    }));
+  }
+  return items
+    .filter((commitment) => commitment.kind === key)
+    .map((commitment) => ({
+      id: commitment.id,
+      name: commitment.name,
+      amountCents: commitment.amountCents,
+      dueDay: commitment.dueDay,
+      end: describeEndIn(commitment.endMonth, month),
+      commitment,
+    }));
+}
+
+export function sumOf(rows: CommitmentRow[]) {
+  return rows.reduce((sum, { amountCents }) => sum + amountCents, 0);
 }
 
 const list = new Intl.ListFormat("pt-BR");
 
 export function describeSums(groups: CommitmentGroup[]) {
   const sums = groups.map(
-    ({ kind, items }) => `${money.format(sumOf(items) / 100)} em ${kinds[kind].noun[1]}`,
+    ({ key, rows }) => `${money.format(sumOf(rows) / 100)} em ${sections[key].noun[1]}`,
   );
   return `${list.format(sums)}.`;
+}
+
+function describeInstallment({ number, total }: Installment, month: string) {
+  const last = addMonths(month, total - number);
+  const sameYear = last.slice(0, 4) === month.slice(0, 4);
+  return `${number} de ${total}, até ${sameYear ? formatMonthName(last) : formatMonth(last)}`;
 }
 
 export function describeEnd(endMonth: string | null) {
@@ -85,8 +152,7 @@ export function describeDueDay(dueDay: number | null) {
   return dueDay ? `Dia ${dueDay}` : "Sem dia";
 }
 
-export function describeSchedule({ dueDay, endMonth }: Commitment, month: string) {
-  const end = describeEndIn(endMonth, month);
+export function describeSchedule({ dueDay, end }: CommitmentRow) {
   return dueDay ? `${describeDueDay(dueDay)}, ${end.toLowerCase()}` : end;
 }
 

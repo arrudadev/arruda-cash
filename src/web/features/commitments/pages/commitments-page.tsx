@@ -16,7 +16,7 @@ import { CommittedTotal } from "../components/committed-total";
 import { NewCommitmentButton } from "../components/new-commitment-button";
 import { useCommitments } from "../hooks/use-commitments";
 import { useMonthAndTab } from "../hooks/use-month-and-tab";
-import { type Commitment, type CommitmentTab, groupByKind, kinds } from "../lib/commitments";
+import { type Commitment, type CommitmentTab, groupRows, sections } from "../lib/commitments";
 
 export function CommitmentsPage() {
   const isMobile = useIsMobile();
@@ -28,12 +28,15 @@ export function CommitmentsPage() {
   // What the header counts is not of the month being loaded.
   const counted = updating ? undefined : data;
 
-  const add = () => setPanel({ opened: { kind: tab === "all" ? "fixed_bill" : tab }, open: true });
+  // The installments are not added by hand.
+  const addedKind = tab === "all" || tab === "installments" ? "fixed_bill" : tab;
+  const add = () => setPanel({ opened: { kind: addedKind }, open: true });
   const edit = (commitment: Commitment) =>
     setPanel({ opened: { commitment, kind: commitment.kind }, open: true });
 
-  const groups = groupByKind(data?.items ?? []);
-  const shown = groups.filter(({ kind, items }) => items.length && (tab === "all" || tab === kind));
+  const groups = groupRows(data);
+  const monthRows = groups.flatMap((group) => group.rows);
+  const shown = groups.filter((group) => group.rows.length && (tab === "all" || tab === group.key));
 
   function list() {
     // An empty list of the month shown before says nothing about the one being loaded.
@@ -41,9 +44,9 @@ export function CommitmentsPage() {
       return <CommitmentsSkeleton />;
     }
     if (shown.length) {
-      return <CommitmentList groups={shown} month={data.month} onOpen={edit} />;
+      return <CommitmentList groups={shown} onOpen={edit} />;
     }
-    if (!data.items.length) {
+    if (!monthRows.length) {
       return (
         <EmptyPage
           icon={CalendarCheck}
@@ -53,23 +56,24 @@ export function CommitmentsPage() {
       );
     }
     // Every tab but the one of all, which is only empty when the month is.
-    const kind = kinds[tab === "all" ? "fixed_bill" : tab];
+    const section = sections[tab === "all" ? "fixed_bill" : tab];
     return (
       <EmptyPage
         icon={CalendarCheck}
-        title={`${kind.none} em ${formatMonthName(month)}`}
-        description={kind.hint}
+        title={`${section.none} em ${formatMonthName(month)}`}
+        description={section.hint}
       />
     );
   }
 
   function body() {
-    if (data && !data.hasAny) {
+    // The installments are of one month, so having none in the month shown before says nothing about this one.
+    if (data && !updating && !data.hasAny && !data.installments.length) {
       return (
         <EmptyPage
           icon={CalendarCheck}
           title="Nenhum compromisso ainda"
-          description="Cadastre contas fixas e assinaturas para saber quanto do mês já tem destino."
+          description="Cadastre contas fixas e assinaturas para saber quanto do mês já tem destino. As parcelas do cartão entram sozinhas."
         />
       );
     }
@@ -82,16 +86,16 @@ export function CommitmentsPage() {
         onValueChange={(value: CommitmentTab) => setTab(value)}
         className="flex-1 gap-4 md:gap-6"
       >
-        <CommittedTotal month={month} items={counted?.items} />
+        <CommittedTotal month={month} groups={counted && groups} />
         <TabsList className="max-md:w-full">
-          <PageTab value="all" label="Todos" count={counted?.items.length} />
-          {groups.map(({ kind, items }) => (
+          <PageTab value="all" label="Todos" count={counted && monthRows.length} />
+          {groups.map(({ key, rows }) => (
             <PageTab
-              key={kind}
-              value={kind}
+              key={key}
+              value={key}
               // The whole names do not fit beside each other on a phone.
-              label={isMobile ? kinds[kind].shortGroup : kinds[kind].group}
-              count={counted && items.length}
+              label={isMobile ? sections[key].shortGroup : sections[key].group}
+              count={counted && rows.length}
             />
           ))}
         </TabsList>
@@ -144,8 +148,17 @@ function PageTab({
   count?: number | undefined;
 }) {
   return (
-    <TabsTrigger value={value} className="max-md:px-2">
-      {label} {count !== undefined && <Badge variant="secondary">{count}</Badge>}
+    // Below `lg`, the four of them only fit with less room around each, and the count without its badge.
+    <TabsTrigger value={value} className="max-lg:gap-1 max-lg:px-2 max-md:px-1">
+      {label}{" "}
+      {count !== undefined && (
+        <Badge
+          variant="secondary"
+          className="max-lg:bg-transparent max-lg:px-0 max-lg:text-muted-foreground"
+        >
+          {count}
+        </Badge>
+      )}
     </TabsTrigger>
   );
 }

@@ -5,11 +5,11 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "@/routes";
 import { waysToDismiss } from "../../../../test/web/accounts-screen";
-import { commitment } from "../../../../test/web/commitments-fixtures";
+import { commitment, installment } from "../../../../test/web/commitments-fixtures";
 import { fakeApi } from "../../../../test/web/fake-api";
 import { renderRouter } from "../../../../test/web/render-app";
 import { stubMobileViewport } from "../../../../test/web/viewport";
-import type { Commitment } from "./lib/commitments";
+import type { Commitment, Installment } from "./lib/commitments";
 
 let api: ReturnType<typeof fakeApi>;
 let router: ReturnType<typeof createMemoryRouter>;
@@ -54,8 +54,15 @@ const loaded = () =>
     expect(document.querySelector("[aria-busy=true]")).not.toBeInTheDocument();
   });
 
-async function open(commitments: Commitment[] = [rent, course, streaming], address = "") {
+const purchase = installment();
+
+async function open(
+  commitments: Commitment[] = [rent, course, streaming],
+  address = "",
+  installments: Installment[] = [],
+) {
   api.commitments = commitments;
+  api.installments = installments;
   router = createMemoryRouter(routes, { initialEntries: [`/commitments${address}`] });
   const user = renderRouter(router);
   await screen.findByRole("heading", { level: 1 });
@@ -71,8 +78,15 @@ const total = (month = "janeiro") =>
 const tab = (name: RegExp) => main().getByRole("tab", { name });
 const field = (name: string) => screen.getByRole("textbox", { name });
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-const rowOf = (name: string) =>
-  main().getByRole("button", { name }).closest("tr, li") as HTMLElement;
+const rowOf = (name: string) => main().getByText(name).closest("tr, li") as HTMLElement;
+const cellsOf = (name: string) =>
+  within(rowOf(name))
+    .getAllByRole("cell")
+    .map((cell) => cell.textContent?.replace(/\s/g, " "));
+const itemTexts = () =>
+  main()
+    .getAllByRole("listitem")
+    .map((item) => item.textContent?.replace(/\s/g, " "));
 
 async function chooseMonth(user: UserEvent, picker: string, month: string) {
   await user.click(screen.getByRole("button", { name: new RegExp(`^${picker}: `) }));
@@ -128,21 +142,20 @@ describe("commitments page", () => {
 
     expect(api.requests.map(({ path }) => path)).toContain("/api/commitments?month=2026-01");
     expect(total()).toHaveTextContent("R$ 2.400,80");
-    expect(total()).toHaveTextContent("R$ 2.355,90 em contas fixas e R$ 44,90 em assinaturas.");
+    expect(total()).toHaveTextContent(
+      "R$ 2.355,90 em contas fixas, R$ 44,90 em assinaturas e R$ 0,00 em parcelas.",
+    );
     expect(tab(/^Todos/)).toHaveTextContent("Todos 3");
     expect(tab(/^Contas fixas/)).toHaveTextContent("Contas fixas 2");
     expect(tab(/^Assinaturas/)).toHaveTextContent("Assinaturas 1");
+    expect(tab(/^Parcelas/)).toHaveTextContent("Parcelas 0");
   });
 
   it("lists them in groups, each with its sum, its day and its end", async () => {
     await open();
 
-    const cells = (name: string) =>
-      within(rowOf(name))
-        .getAllByRole("cell")
-        .map((cell) => cell.textContent?.replace(/\s/g, " "));
-    expect(cells("Aluguel Exemplo").slice(1, 4)).toEqual(["Dia 5", "Sem fim", "R$ 2.100,00"]);
-    expect(cells("Curso Exemplo").slice(1, 3)).toEqual(["Sem dia", "Até junho de 2026"]);
+    expect(cellsOf("Aluguel Exemplo").slice(1, 4)).toEqual(["Dia 5", "Sem fim", "R$ 2.100,00"]);
+    expect(cellsOf("Curso Exemplo").slice(1, 3)).toEqual(["Sem dia", "Até junho de 2026"]);
     const group = main().getByRole("rowheader", { name: "Contas fixas" }).closest("tr");
     expect(group).toHaveTextContent("R$ 2.355,90");
     expect(main().getByRole("rowheader", { name: "Assinaturas" })).toBeInTheDocument();
@@ -160,11 +173,7 @@ describe("commitments page", () => {
     await open();
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(
-      main()
-        .getAllByRole("listitem")
-        .map((item) => item.textContent?.replace(/\s/g, " ")),
-    ).toEqual([
+    expect(itemTexts()).toEqual([
       "Aluguel ExemploDia 5, sem fimR$ 2.100,00",
       "Curso ExemploAté junho de 2026R$ 255,90",
       "Streaming ExemploDia 8, sem fimR$ 44,90",
@@ -201,7 +210,7 @@ describe("month and tab", () => {
   });
 
   it("ignores a month and a tab that do not exist", async () => {
-    await open([rent], "?month=2026-13&tab=installments");
+    await open([rent], "?month=2026-13&tab=bills");
 
     expect(total()).toBeInTheDocument();
     expect(tab(/^Todos/)).toHaveAttribute("aria-selected", "true");
@@ -234,13 +243,15 @@ describe("month and tab", () => {
   });
 
   it("keeps the labels of the month before while another loads", async () => {
-    const user = await open([rent, course], "?month=2026-06");
+    const june = installment({ date: "2026-06-14" });
+    const user = await open([rent, course], "?month=2026-06", [june]);
     api.respond("GET /api/commitments", () => new Promise<Response>(() => {}));
 
     await chooseMonth(user, "Mês", "julho de 2026");
 
     expect(main().getByRole("table").closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
     expect(within(rowOf("Curso Exemplo")).getAllByText("Último mês")[0]).toBeInTheDocument();
+    expect(cellsOf("Loja Exemplo")[2]).toBe("3 de 10, até janeiro de 2027");
   });
 
   it.each([
@@ -262,6 +273,148 @@ describe("month and tab", () => {
     ).toBeInTheDocument();
     expect(total("dezembro")).toHaveTextContent("R$ 0,00");
     expect(tab(/^Todos/)).toHaveTextContent("Todos 0");
+  });
+});
+
+describe("card installments", () => {
+  const withInstallment = (address = "") => open([rent, course, streaming], address, [purchase]);
+
+  it("shows them after the other groups, with their sum and in the totals", async () => {
+    await withInstallment();
+
+    expect(total()).toHaveTextContent("R$ 2.490,70");
+    expect(total()).toHaveTextContent(
+      "R$ 2.355,90 em contas fixas, R$ 44,90 em assinaturas e R$ 89,90 em parcelas.",
+    );
+    expect(tab(/^Todos/)).toHaveTextContent("Todos 4");
+    expect(tab(/^Parcelas/)).toHaveTextContent("Parcelas 1");
+    const headers = main().getAllByRole("rowheader");
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "Contas fixas",
+      "Assinaturas",
+      "Parcelas do cartão, entram sozinhas",
+    ]);
+    expect(headers[2]?.closest("tr")).toHaveTextContent("R$ 89,90");
+    expect(cellsOf("Loja Exemplo").slice(1, 4)).toEqual([
+      "Dia 14",
+      "3 de 10, até agosto",
+      "R$ 89,90",
+    ]);
+    expect(main().getByText("4 compromissos")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["this year", "2026-01", 3, 10, "3 de 10, até agosto"],
+    ["the last one", "2026-01", 10, 10, "10 de 10, até janeiro"],
+    ["the next year", "2026-11", 3, 10, "3 de 10, até junho de 2027"],
+    ["the turn of the year", "2026-12", 1, 2, "1 de 2, até janeiro de 2027"],
+    ["a future month", "2027-03", 4, 5, "4 de 5, até abril"],
+  ])("tells the last month of one that ends in %s", async (_, month, number, count, text) => {
+    const item = installment({ date: `${month}-14`, number, total: count });
+
+    await open([], `?month=${month}`, [item]);
+
+    expect(cellsOf("Loja Exemplo")[2]).toBe(text);
+  });
+
+  it("has a tab of its own, in the address, without changing the total", async () => {
+    const user = await withInstallment();
+
+    await user.click(tab(/^Parcelas/));
+
+    expect(address()).toBe("?tab=installments");
+    expect(main().getByText("Loja Exemplo")).toBeInTheDocument();
+    expect(main().queryByText("Aluguel Exemplo")).not.toBeInTheDocument();
+    expect(main().getByText("1 parcela")).toBeInTheDocument();
+    expect(total()).toHaveTextContent("R$ 2.490,70");
+  });
+
+  it("only shows them, as they open nothing", async () => {
+    const user = await withInstallment();
+
+    await user.click(main().getByText("Loja Exemplo"));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const row = within(rowOf("Loja Exemplo"));
+    expect(row.queryByRole("button")).not.toBeInTheDocument();
+    expect(rowOf("Loja Exemplo").querySelector("svg")).toBeNull();
+    expect(rowOf("Aluguel Exemplo").querySelector("svg")).not.toBeNull();
+  });
+
+  it("adds a fixed bill from their tab", async () => {
+    const user = await withInstallment("?tab=installments");
+
+    await user.click(screen.getByRole("button", { name: "Novo compromisso" }));
+    await screen.findByRole("dialog", { name: "Novo compromisso" });
+
+    expect(screen.getByRole("button", { name: "Conta fixa" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("button", { name: "Parcelas" })).not.toBeInTheDocument();
+  });
+
+  it("are enough for the page, without any commitment typed", async () => {
+    const user = await open([], "", [purchase]);
+
+    expect(main().queryByText("Nenhum compromisso ainda")).not.toBeInTheDocument();
+    expect(total()).toHaveTextContent("R$ 89,90");
+    expect(tab(/^Todos/)).toHaveTextContent("Todos 1");
+    expect(main().getByText("1 parcela")).toBeInTheDocument();
+
+    await user.click(tab(/^Contas fixas/));
+    expect(
+      main().getByRole("heading", { level: 2, name: "Nenhuma conta fixa em janeiro" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says when their tab is empty", async () => {
+    await open([rent], "?tab=installments");
+
+    expect(
+      main().getByRole("heading", { level: 2, name: "Nenhuma parcela em janeiro" }),
+    ).toBeInTheDocument();
+    expect(main().getByText("As compras parceladas no cartão entram aqui sozinhas.")).toBeVisible();
+  });
+
+  it("invites to create the first commitment only in a month without them", async () => {
+    const march = installment({ date: "2026-03-14" });
+    const user = await open([], "", [march]);
+    expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("Nenhum compromisso ainda");
+    expect(main().getByText(/As parcelas do cartão entram sozinhas\./)).toBeInTheDocument();
+
+    await chooseMonth(user, "Mês", "março de 2026");
+    await loaded();
+
+    expect(main().queryByText("Nenhum compromisso ainda")).not.toBeInTheDocument();
+    expect(main().getByText("Loja Exemplo")).toBeInTheDocument();
+  });
+
+  it("does not invite while another month loads, which may have installments", async () => {
+    const user = await open([]);
+    api.respond("GET /api/commitments", () => new Promise<Response>(() => {}));
+
+    await chooseMonth(user, "Mês", "março de 2026");
+
+    expect(main().queryByText("Nenhum compromisso ainda")).not.toBeInTheDocument();
+    expect(main().getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+  });
+
+  it("shows them in items on mobile", async () => {
+    stubMobileViewport();
+    const user = await open([rent], "", [purchase]);
+
+    expect(itemTexts()).toEqual([
+      "Aluguel ExemploDia 5, sem fimR$ 2.100,00",
+      "Loja ExemploDia 14, 3 de 10, até agostoR$ 89,90",
+    ]);
+    const group = main().getByRole("region", { name: "Parcelas do cartão, entram sozinhas" });
+    expect(group).toHaveTextContent("R$ 89,90");
+    expect(within(group).queryByRole("button")).not.toBeInTheDocument();
+
+    await user.click(tab(/^Parcelas/));
+    expect(address()).toBe("?tab=installments");
+    expect(itemTexts()).toHaveLength(1);
   });
 });
 

@@ -1,12 +1,12 @@
 import { useSearchParams } from "react-router";
 import { currentMonth, isMonth } from "@/global/lib/dates";
-import { type CommitmentTab, commitmentKinds } from "../lib/commitments";
+import { type CommitmentTab, sectionKeys } from "../lib/commitments";
 
 export function useMonthAndTab() {
   const [params, setParams] = useSearchParams();
   const month = params.get("month");
   const typed = params.get("tab");
-  const tab: CommitmentTab = commitmentKinds.find((kind) => kind === typed) ?? "all";
+  const tab: CommitmentTab = sectionKeys.find((key) => key === typed) ?? "all";
 
   function change(name: "month" | "tab", value: string) {
     setParams((current) => {
