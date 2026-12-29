@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
 import { normalizeText } from "@/global/lib/normalize-text";
@@ -75,14 +75,17 @@ export function useListView<Item, Key extends string>({
     }
   }
 
-  // Only when the list itself changes: a new search or size is rendered before the address loses its page, and
-  // correcting it then would take the place of going back to the first one.
-  const correctAddress = useEffectEvent((_count: number) => {
-    if (askedPage > lastPage) {
-      setPage(lastPage, { replace: true });
+  // A new search or size is rendered before the address loses its page, and correcting it then would take the place
+  // of going back to the first one.
+  const corrected = useRef<string>(undefined);
+  const correctAddress = useEffectEvent((last: number, chosen: string) => {
+    const isNewChoice = corrected.current !== undefined && corrected.current !== chosen;
+    corrected.current = chosen;
+    if (!isNewChoice && askedPage > last) {
+      setPage(last, { replace: true });
     }
   });
-  useEffect(() => correctAddress(items.length), [items.length]);
+  useEffect(() => correctAddress(lastPage, `${pageSize} ${query}`), [lastPage, pageSize, query]);
 
   function setSort(next: Sort<Key> | undefined) {
     change({ sort: next?.key ?? "", order: next?.direction ?? "" });
