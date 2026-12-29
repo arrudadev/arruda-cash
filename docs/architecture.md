@@ -286,6 +286,8 @@ count in what is committed too.
 - Nothing is projected: the bank sends the future installments, and [importing](#importing-transactions) puts each in
   its own month. The last month of one is worked out from its number. They are only shown, so they cannot be edited or
   ended.
+- A refund is a credit of its own, so it does not take out the installments of the purchase: the user marks each one
+  as not counted.
 - The total of the month counts every commitment and installment, whatever the tab. The month and the tab are in the
   address of the page, and the amounts of the commitments only go in request bodies.
 - A change in the transactions also invalidates the commitments in the web app, through `refresh.ts`, of `transactions`.
@@ -361,8 +363,8 @@ features/<feature>/
   back to the login page.
 - The server owns the synchronization, and the browser only starts it and asks how it is going. `useSyncWatcher`, in
   `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
-  it ends, it loads the accounts, the transactions, the categories and the rules again and tells the result with a
-  toast, on any page.
+  it ends, it loads the accounts, the transactions, the categories, the rules and the commitments again and tells the
+  result with a toast, on any page.
 - `useSearch`, in `transactions`, keeps the month, the page, the tab, the category, the account and the sort in the
   address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
   does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.
