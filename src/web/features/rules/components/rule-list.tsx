@@ -25,7 +25,8 @@ interface RuleListProps {
 
 export function RuleList({ rules, categories, onEdit }: RuleListProps) {
   const isMobile = useIsMobile();
-  const categoryOf = ({ categoryId }: Rule) => categories.find(({ id }) => id === categoryId);
+  const categoryById = new Map(categories.map((category) => [category.id, category]));
+  const categoryOf = ({ categoryId }: Rule) => categoryById.get(categoryId ?? "");
   const resultOf = (rule: Rule) =>
     rule.ignoredReason
       ? `Não contar, ${ignoredReasons[rule.ignoredReason].toLowerCase()}`
