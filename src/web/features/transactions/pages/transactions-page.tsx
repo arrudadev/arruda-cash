@@ -172,7 +172,7 @@ function ViewTab({
 }
 
 interface ResultsProps {
-  results: TransactionResults;
+  results: TransactionResults & { sorted: boolean };
   overview: AccountsOverview;
   categories: Category[];
   search: Search;
@@ -182,8 +182,8 @@ interface ResultsProps {
 function Results({ results, overview, categories, search, updating }: ResultsProps) {
   const [reviewing, setReviewing] = useState<{ transaction: Transaction; open: boolean }>();
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
-  const { items, total, dayTotals } = results;
-  const { page, pageSize } = search.search;
+  const { items, total, dayTotals, sorted } = results;
+  const { view, page, pageSize, sort } = search.search;
   const lastPage = pageCount(total, pageSize);
   const isPastTheEnd = !updating && page > lastPage;
 
@@ -208,6 +208,10 @@ function Results({ results, overview, categories, search, updating }: ResultsPro
             <TransactionList
               transactions={items}
               dayTotals={dayTotals}
+              sorted={sorted}
+              sort={sort}
+              sortsByCategory={view !== "ignored"}
+              onSort={search.toggleSort}
               overview={overview}
               categories={categories}
               onOpen={(transaction) =>

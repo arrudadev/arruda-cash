@@ -1,6 +1,7 @@
 import type { PageSize } from "@/global/hooks/use-page-size";
 import { money } from "@/global/lib/money";
 import { plural } from "@/global/lib/plural";
+import type { Sort, SortOption } from "@/global/lib/sort";
 
 export type View = "all" | "review" | "ignored";
 
@@ -31,6 +32,15 @@ export interface Transaction {
   ignoredReason: IgnoredReason | null;
 }
 
+export const sortColumns = {
+  description: { label: "Descrição" },
+  category: { label: "Categoria" },
+  account: { label: "Conta" },
+  amount: { label: "Valor", numeric: true, labels: { desc: "Maior valor", asc: "Menor valor" } },
+} satisfies Record<string, SortOption>;
+
+export type SortKey = keyof typeof sortColumns;
+
 export interface TransactionSearch {
   view: View;
   month: string;
@@ -40,6 +50,8 @@ export interface TransactionSearch {
   /** An ID, or `none` for what has no category and counts. */
   category?: string;
   text?: string;
+  /** From the newest to the oldest without one. */
+  sort?: Sort<SortKey>;
 }
 
 export interface MonthSummary {

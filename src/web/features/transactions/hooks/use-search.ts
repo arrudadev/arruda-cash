@@ -5,14 +5,14 @@ import { enabledAccountsByBank } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
 import { currentMonth, isMonth } from "@/global/lib/dates";
-import type { TransactionSearch, View } from "../lib/transactions";
+import { nextSort, type Sort } from "@/global/lib/sort";
+import { type SortKey, sortColumns, type TransactionSearch, type View } from "../lib/transactions";
 
-type Params = Partial<Record<"view" | "month" | "page" | "account" | "category", string>>;
+type Params = Partial<
+  Record<"view" | "month" | "page" | "account" | "category" | "sort" | "order", string>
+>;
 
-/**
- * What the list shows. The month, the page, the tab, the account and the category are in the address. The text is
- * not, because it may be personal, so it is lost when the page is left.
- */
+/** The text of the search is not in the address, because it may be personal, so it is lost when the page is left. */
 export function useSearch() {
   const [params, setParams] = useSearchParams();
   const accounts = useAccounts();
@@ -31,6 +31,17 @@ export function useSearch() {
   const view = params.get("view");
   const accountId = params.get("account");
   const category = params.get("category");
+  const sortKey = params.get("sort");
+  const direction = params.get("order");
+  const shownView = view === "review" || view === "ignored" ? view : "all";
+  // Nothing ignored has a category, so there is nothing to sort by.
+  const sort: Sort<SortKey> | undefined =
+    sortKey &&
+    Object.hasOwn(sortColumns, sortKey) &&
+    (direction === "asc" || direction === "desc") &&
+    !(shownView === "ignored" && sortKey === "category")
+      ? { key: sortKey as SortKey, direction }
+      : undefined;
   // The address may have been typed, be of another user or point at what was deleted or turned off since, which
   // the filters do not show.
   const canFilterCategory =
@@ -41,13 +52,14 @@ export function useSearch() {
       bank.accounts.some(({ id }) => id === accountId),
     );
   const search: TransactionSearch = {
-    view: view === "review" || view === "ignored" ? view : "all",
+    view: shownView,
     month: isMonth(month) ? month : currentMonth(),
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     pageSize,
     ...(accountId && canFilterAccount && { accountId }),
     ...(category && canFilterCategory && { category }),
     ...(searchedText && { text: searchedText }),
+    ...(sort && { sort }),
   };
 
   function change(changes: Params, options?: { replace: boolean }) {
@@ -71,6 +83,10 @@ export function useSearch() {
     }
   }
 
+  function setSort(next: Sort<SortKey> | undefined) {
+    change({ sort: next?.key ?? "", order: next?.direction ?? "" });
+  }
+
   function clearText() {
     setText("");
     setSearchedText("");
@@ -88,6 +104,8 @@ export function useSearch() {
     setMonth: (value: string) => change({ month: value === currentMonth() ? "" : value }),
     setAccountId: (id: string | undefined) => change({ account: id ?? "" }),
     setCategory: (value: string | undefined) => change({ category: value ?? "" }),
+    setSort,
+    toggleSort: (key: SortKey) => setSort(nextSort(sort, key, sortColumns[key])),
     setPage: (value: number, options?: { replace: boolean }) =>
       change({ page: value > 1 ? String(value) : "" }, options),
     // The router delivers the new address in a transition. Out of it, the new size would be rendered first, with the
