@@ -84,6 +84,18 @@ describe.each([
     expect(tab(/^Regras/)).toHaveTextContent("Regras 3");
   });
 
+  it("finds a text whatever its spaces", async () => {
+    api.rules = [rule({ text: "LOJA  EXEMPLO" }), rule({ id: "rule-2", text: "POSTO EXEMPLO" })];
+    const user = await open("?tab=rules");
+
+    await user.type(searchField("Buscar regra"), "loja exemplo");
+    expect(shown()).toHaveLength(1);
+
+    await user.clear(searchField("Buscar regra"));
+    await user.type(searchField("Buscar regra"), "posto   exemplo");
+    expect(shown()).toEqual(["POSTO EXEMPLO"]);
+  });
+
   it.each([
     ["", "Buscar categoria", "Nenhuma categoria encontrada", 3],
     ["?tab=rules", "Buscar regra", "Nenhuma regra encontrada", 3],
