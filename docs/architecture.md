@@ -330,8 +330,8 @@ features/<feature>/
 - The API sends the categories and the rules whole, so their lists search, sort and page in the browser, with
   `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
   only in the state of the list. Text is compared without accents or case.
-- The size of a page is a preference of the device, one for the whole app, in `localStorage` through `usePageSize`.
-  It is not data of the user, so signing out keeps it.
+- The size of a page of these lists is a preference of the device, one for all of them, in `localStorage` through
+  `usePageSize`. It is not data of the user, so signing out keeps it. The transactions still have a fixed size.
 - `ErrorPage` replaces any page that throws while rendering.
 - A feature may use hooks and components of another feature. `global` never imports from `features`, and
   the web app never imports from the worker. Biome enforces both.

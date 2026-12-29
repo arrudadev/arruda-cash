@@ -9,7 +9,6 @@ interface SearchFieldProps
   onChange: (value: string) => void;
 }
 
-/** `className` sizes the field. */
 export function SearchField({ value, onChange, className, ...input }: SearchFieldProps) {
   return (
     <div className={cn("relative", className)}>
