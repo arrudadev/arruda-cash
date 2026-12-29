@@ -132,7 +132,7 @@ describe("POST /api/transactions/search", () => {
     });
   });
 
-  it("returns 25 for each page and the total of the view", async () => {
+  it("returns 25 for each page when no size is sent, and the total of the view", async () => {
     await save(...Array.from({ length: 26 }, () => ({})));
     await saveInReview();
 
@@ -144,6 +144,37 @@ describe("POST /api/transactions/search", () => {
 
     expect([first, second, third].map(({ items }) => items.length)).toEqual([25, 2, 0]);
     expect([first, second, third].map(({ total }) => total)).toEqual([27, 27, 27]);
+  });
+
+  it.each([25, 50, 100])("returns pages of %i, with each day of a page whole", async (pageSize) => {
+    const ofDay = (date: string, count: number) => Array.from({ length: count }, () => ({ date }));
+    await save(
+      ...ofDay("2026-03-12", pageSize - 1),
+      ...ofDay("2026-03-11", 3),
+      ...ofDay("2026-03-10", pageSize),
+    );
+
+    const first = await search(ana, { pageSize });
+    const second = await search(ana, { pageSize, page: 2 });
+    const third = await search(ana, { pageSize, page: 3 });
+
+    expect([first, second, third].map(({ items }) => items.length)).toEqual([
+      pageSize,
+      pageSize,
+      2,
+    ]);
+    expect([first, second, third].map(({ total }) => total)).toEqual(
+      Array(3).fill(2 * pageSize + 2),
+    );
+    expect(first.dayTotals).toEqual([
+      { date: "2026-03-12", spentCents: (pageSize - 1) * 1000 },
+      { date: "2026-03-11", spentCents: 3000 },
+    ]);
+    expect(second.dayTotals).toEqual([
+      { date: "2026-03-11", spentCents: 3000 },
+      { date: "2026-03-10", spentCents: pageSize * 1000 },
+    ]);
+    expect(third.dayTotals).toEqual([{ date: "2026-03-10", spentCents: pageSize * 1000 }]);
   });
 
   it("returns what is in review from every month", async () => {
@@ -229,6 +260,11 @@ describe("POST /api/transactions/search", () => {
     ["month", { month: "2026-3" }],
     ["page", { page: 0 }],
     ["page", { page: 1.5 }],
+    ["pageSize", { pageSize: 0 }],
+    ["pageSize", { pageSize: 26 }],
+    ["pageSize", { pageSize: 200 }],
+    ["pageSize", { pageSize: "50" }],
+    ["pageSize", { pageSize: null }],
     ["accountId", { accountId: "account" }],
     ["category", { category: "mercado" }],
     ["text", { text: "a".repeat(101) }],
