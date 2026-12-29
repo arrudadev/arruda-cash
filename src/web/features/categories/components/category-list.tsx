@@ -43,6 +43,7 @@ export function CategoryList({ categories, onEdit }: CategoryListProps) {
       view={view}
       searchLabel="Buscar categoria"
       notFoundTitle="Nenhuma categoria encontrada"
+      noun={["categoria", "categorias"]}
     >
       <div className="overflow-hidden rounded-xl border bg-card">
         {isMobile ? (
@@ -107,9 +108,6 @@ export function CategoryList({ categories, onEdit }: CategoryListProps) {
             </TableBody>
           </Table>
         )}
-        <p className="border-t px-4 py-3 text-sm text-muted-foreground">
-          {plural(categories.length, "categoria", "categorias")}
-        </p>
       </div>
     </ListFrame>
   );

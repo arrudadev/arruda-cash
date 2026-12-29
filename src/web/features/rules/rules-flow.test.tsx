@@ -134,7 +134,7 @@ describe("rules list", () => {
       "12",
       "",
     ]);
-    expect(screen.getByText("2 regras")).toBeInTheDocument();
+    expect(screen.getByText("1 a 2 de 2 regras")).toBeInTheDocument();
     expect(screen.getByText("Se duas regras servirem, vale a de texto mais longo.")).toBeVisible();
   });
 

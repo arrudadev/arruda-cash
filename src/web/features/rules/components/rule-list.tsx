@@ -14,7 +14,6 @@ import {
 } from "@/global/components/ui/table";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useListView } from "@/global/hooks/use-list-view";
-import { plural } from "@/global/lib/plural";
 import type { SortColumn } from "@/global/lib/sort";
 import type { Rule } from "../lib/rules";
 
@@ -54,7 +53,12 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
   });
 
   return (
-    <ListFrame view={view} searchLabel="Buscar regra" notFoundTitle="Nenhuma regra encontrada">
+    <ListFrame
+      view={view}
+      searchLabel="Buscar regra"
+      notFoundTitle="Nenhuma regra encontrada"
+      noun={["regra", "regras"]}
+    >
       <div className="overflow-hidden rounded-xl border bg-card">
         {isMobile ? (
           <ul>
@@ -154,9 +158,6 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
             </TableBody>
           </Table>
         )}
-        <p className="border-t px-4 py-3 text-sm text-muted-foreground">
-          {plural(rules.length, "regra", "regras")}
-        </p>
       </div>
     </ListFrame>
   );
