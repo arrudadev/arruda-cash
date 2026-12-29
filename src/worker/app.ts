@@ -1,4 +1,6 @@
+import { AccountsRepository } from "./modules/accounts/accounts.repository";
 import { createAccountsRoutes } from "./modules/accounts/accounts.routes";
+import { AccountsService } from "./modules/accounts/accounts.service";
 import { createAuth } from "./modules/auth/auth";
 import { createRequireSession } from "./modules/auth/auth.middleware";
 import { createAuthRoutes } from "./modules/auth/auth.routes";
@@ -25,6 +27,8 @@ export function createApp(platform: Platform) {
     new CategoryUsageService(new TransactionsRepository(database)),
   );
 
+  const accounts = new AccountsService(new AccountsRepository(database), pluggy);
+
   const app = createRouter({ logger });
   app.route("/api/auth", createAuthRoutes(auth));
 
@@ -35,7 +39,7 @@ export function createApp(platform: Platform) {
   app.route("/api/commitments", createCommitmentsRoutes({ database }));
   app.route("/api/rules", createRulesRoutes({ database, categories }));
   app.route("/api/sync", createSyncRoutes(createSyncService(platform, pluggy)));
-  app.route("/api/transactions", createTransactionsRoutes({ database, categories }));
+  app.route("/api/transactions", createTransactionsRoutes({ database, categories, accounts }));
 
   return app;
 }

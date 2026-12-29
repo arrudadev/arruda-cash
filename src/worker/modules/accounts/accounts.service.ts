@@ -81,6 +81,12 @@ export class AccountsService {
     };
   }
 
+  // With the accounts that are off, which may still have transactions.
+  async listIdsByName(userId: string) {
+    const accounts = await this.repository.listAccounts(userId);
+    return accounts.sort(byName).map(({ id }) => id);
+  }
+
   async listToImport(userId: string): Promise<AccountToImport[]> {
     const [banks, accounts] = await Promise.all([
       this.repository.listBanks(userId),
@@ -116,10 +122,11 @@ export class AccountsService {
   }
 }
 
-function byTypeThenName(first: BankAccount, second: BankAccount) {
+function byName(first: BankAccount, second: BankAccount) {
   const nameOf = (account: BankAccount) => account.displayName ?? account.originalName;
-  return (
-    typeOrder[first.type] - typeOrder[second.type] ||
-    nameOf(first).localeCompare(nameOf(second), "pt-BR")
-  );
+  return nameOf(first).localeCompare(nameOf(second), "pt-BR");
+}
+
+function byTypeThenName(first: BankAccount, second: BankAccount) {
+  return typeOrder[first.type] - typeOrder[second.type] || byName(first, second);
 }

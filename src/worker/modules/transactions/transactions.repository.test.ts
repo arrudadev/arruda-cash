@@ -11,6 +11,7 @@ import { type RuleResult, RulesRepository } from "./rules.repository";
 import { toMatchText, toSearchText } from "./search-text";
 import {
   type TransactionData,
+  type TransactionOrder,
   type TransactionQuery,
   TransactionsRepository,
 } from "./transactions.repository";
@@ -701,6 +702,234 @@ describe("search totals", () => {
         { date: "2026-03-09", spentCents: 12000 },
       ],
     });
+  });
+});
+
+describe("search sorted", () => {
+  type Direction = TransactionOrder["direction"];
+
+  // Saved from the oldest, so that the order without a sort is the opposite of the one of the list.
+  async function saveOnSuccessiveDays(
+    userId: string,
+    accountId: string,
+    changes: Partial<TransactionData>[],
+  ) {
+    await repository.savePage(
+      userId,
+      accountId,
+      "run-1",
+      changes.map((change, index) =>
+        received({ date: `2026-03-${String(index + 1).padStart(2, "0")}`, ...change }),
+      ),
+    );
+  }
+
+  async function idOf(userId: string, description: string) {
+    const stored = await storedTransactions(userId);
+    return stored.find((transaction) => transaction.description === description)?.id ?? "";
+  }
+
+  const sorted = async (userId: string, order: TransactionOrder) =>
+    descriptionsOf(await repository.search(userId, query({ order })));
+
+  it.each<[Direction, string[]]>([
+    ["asc", ["abacaxi", "Água", "Zzz do banco", "BANANA", "Caju"]],
+    ["desc", ["Caju", "BANANA", "Zzz do banco", "Água", "abacaxi"]],
+  ])("sorts by the description shown, without accents or case, %s", async (direction, expected) => {
+    const { owner, account } = await scenario();
+    await saveOnSuccessiveDays(owner, account.id, [
+      { description: "Caju" },
+      { description: "Zzz do banco" },
+      { description: "BANANA" },
+      { description: "abacaxi" },
+      { description: "Água" },
+    ]);
+    // Shown as "Aluguel", which goes between "Água" and "BANANA".
+    await repository.rename(owner, await idOf(owner, "Zzz do banco"), {
+      description: "Aluguel",
+      searchText: "aluguel",
+    });
+
+    await expect(sorted(owner, { key: "description", direction })).resolves.toEqual(expected);
+  });
+
+  it.each<[Direction, string[]]>([
+    ["desc", ["Big expense", "Small expense", "Small refund", "Big refund"]],
+    ["asc", ["Big refund", "Small refund", "Small expense", "Big expense"]],
+  ])("sorts by amount, with the refunds at the other end, %s", async (direction, expected) => {
+    const { owner, account } = await scenario();
+    await saveOnSuccessiveDays(owner, account.id, [
+      { description: "Small refund", amountCents: 100 },
+      { description: "Big expense", amountCents: -5000 },
+      { description: "Big refund", amountCents: 5000 },
+      { description: "Small expense", amountCents: -100 },
+    ]);
+
+    await expect(sorted(owner, { key: "amount", direction })).resolves.toEqual(expected);
+  });
+
+  it.each<[Direction, string[]]>([
+    ["asc", ["Second newer", "Second older", "First"]],
+    ["desc", ["First", "Second newer", "Second older"]],
+  ])("sorts by the order of the accounts that it receives, %s", async (direction, expected) => {
+    const { owner, account } = await scenario();
+    const another = await createAccount(owner);
+    await saveOnSuccessiveDays(owner, account.id, [{ description: "First" }]);
+    await saveOnSuccessiveDays(owner, another.id, [
+      { description: "Second older", date: "2026-03-02" },
+      { description: "Second newer", date: "2026-03-03" },
+    ]);
+
+    await expect(
+      sorted(owner, { key: "account", direction, ids: [another.id, account.id] }),
+    ).resolves.toEqual(expected);
+  });
+
+  async function categorizedScenario() {
+    const people = await scenario();
+    const { owner, account } = people;
+    await saveOnSuccessiveDays(owner, account.id, [
+      { description: "Zoo older" },
+      { description: "Bar" },
+      { description: "Zoo newer" },
+      { description: "Never corrected" },
+      { description: "No category by hand" },
+      { description: "Ignored older" },
+      { description: "Ignored newer" },
+    ]);
+    const [bar, zoo] = [await createCategory(owner), await createCategory(owner)];
+    for (const [description, categoryId] of [
+      ["Bar", bar],
+      ["Zoo older", zoo],
+      ["Zoo newer", zoo],
+      ["No category by hand", null],
+    ] as const) {
+      await repository.correct(owner, await idOf(owner, description), { categoryId });
+    }
+    for (const description of ["Ignored older", "Ignored newer"]) {
+      await repository.correct(owner, await idOf(owner, description), { ignoredReason: "other" });
+    }
+    return { ...people, ids: [bar, zoo] };
+  }
+
+  const uncategorized = ["No category by hand", "Never corrected"];
+  const ignored = ["Ignored newer", "Ignored older"];
+
+  it.each<[Direction, string[]]>([
+    ["asc", ["Bar", "Zoo newer", "Zoo older", ...uncategorized, ...ignored]],
+    ["desc", ["Zoo newer", "Zoo older", "Bar", ...uncategorized, ...ignored]],
+  ])(
+    "sorts by category, then what has none and then the ignored, %s",
+    async (direction, expected) => {
+      const { owner, ids } = await categorizedScenario();
+
+      await expect(sorted(owner, { key: "category", direction, ids })).resolves.toEqual(expected);
+    },
+  );
+
+  it("sorts the ignored ones by the newest when asked for their category", async () => {
+    const { owner, ids } = await categorizedScenario();
+
+    const result = await repository.search(
+      owner,
+      query({ view: "ignored", order: { key: "category", direction: "asc", ids } }),
+    );
+
+    expect(descriptionsOf(result)).toEqual(ignored);
+  });
+
+  it.each<Direction>(["asc", "desc"])(
+    "puts the newest first among the equal ones, %s",
+    async (direction) => {
+      const { owner, account } = await scenario();
+      await saveOnSuccessiveDays(owner, account.id, [{}, {}, {}]);
+      const newestFirst = ["2026-03-03", "2026-03-02", "2026-03-01"];
+      const orders: TransactionOrder[] = [
+        { key: "description", direction },
+        { key: "amount", direction },
+        { key: "account", direction, ids: [account.id] },
+        { key: "category", direction, ids: [] },
+      ];
+
+      for (const order of orders) {
+        const { items } = await repository.search(owner, query({ order }));
+        expect(items.map(({ date }) => date)).toEqual(newestFirst);
+      }
+    },
+  );
+
+  it.each(["description", "amount", "account", "category"] as const)(
+    "sorts the whole list by %s before cutting it into pages",
+    async (key) => {
+      const { owner, account } = await scenario();
+      const another = await createAccount(owner);
+      const changes = (from: number) =>
+        Array.from({ length: 6 }, (_, index) => ({
+          description: `Loja ${(from + index) % 3}`,
+          amountCents: -100 * ((from + index) % 4) - 100,
+        }));
+      await saveOnSuccessiveDays(owner, account.id, changes(0));
+      await saveOnSuccessiveDays(owner, another.id, changes(1));
+      const category = await createCategory(owner);
+      for (const { id } of (await storedTransactions(owner)).slice(0, 5)) {
+        await repository.correct(owner, id, { categoryId: category });
+      }
+      const order: TransactionOrder =
+        key === "category" || key === "account"
+          ? {
+              key,
+              direction: "asc",
+              ids: key === "account" ? [another.id, account.id] : [category],
+            }
+          : { key, direction: "asc" };
+
+      const whole = await repository.search(owner, query({ order }));
+      const pages = await Promise.all(
+        [0, 5, 10].map((offset) => repository.search(owner, query({ order, limit: 5, offset }))),
+      );
+
+      const idsOf = ({ items }: typeof whole) => items.map(({ id }) => id);
+      expect(pages.flatMap(idsOf)).toEqual(idsOf(whole));
+      expect(new Set(idsOf(whole)).size).toBe(12);
+    },
+  );
+
+  it("has no totals of the days, but still the one of the month", async () => {
+    const { owner, account } = await scenario();
+    await saveOnSuccessiveDays(owner, account.id, [{}, {}]);
+
+    const result = await repository.search(
+      owner,
+      query({ order: { key: "amount", direction: "asc" } }),
+    );
+
+    expect(result.dayTotals).toEqual([]);
+    expect(result.monthSummary).toMatchObject({ spentCents: 2000, expenses: 2 });
+    expect(result.counts.all).toBe(2);
+  });
+
+  it("does not list or sort by what belongs to another user", async () => {
+    const { owner, other, account, otherAccount } = await scenario();
+    await saveOnSuccessiveDays(owner, account.id, [{ description: "B" }, { description: "C" }]);
+    await saveOnSuccessiveDays(other, otherAccount.id, [{ description: "A", amountCents: -9999 }]);
+    const [mine, theirs] = [await createCategory(owner), await createCategory(other)];
+    await repository.correct(owner, await idOf(owner, "B"), { categoryId: mine });
+    await repository.correct(other, await idOf(other, "A"), { categoryId: theirs });
+    const orders: TransactionOrder[] = [
+      { key: "description", direction: "asc" },
+      { key: "amount", direction: "desc" },
+      { key: "account", direction: "asc", ids: [otherAccount.id, account.id] },
+      { key: "category", direction: "asc", ids: [theirs, mine] },
+    ];
+
+    for (const order of orders) {
+      const result = await repository.search(owner, query({ order }));
+      expect(descriptionsOf(result).sort()).toEqual(["B", "C"]);
+      expect(result.counts.all).toBe(2);
+    }
+    await expect(
+      sorted(owner, { key: "category", direction: "asc", ids: [theirs, mine] }),
+    ).resolves.toEqual(["B", "C"]);
   });
 });
 

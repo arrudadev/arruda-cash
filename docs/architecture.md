@@ -248,9 +248,22 @@ list, so they never disagree with it:
   as ignored. The tab of what is to review is not by month, so it does not show it.
 - `dayTotals` follows the search, the filters and the tab, and has the days of the page, each whole even when the page
   has only a part of it. A day with nothing that counts has none, so the tabs of the ignored and of the review show
-  none.
+  none. A [sorted](#sorting) list is not divided by day, so it has none either.
 
 Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
+
+### Sorting
+
+`POST /api/transactions/search` may receive a `sort`, with a `key` of `description`, `category`, `account` or `amount`
+and a `direction`. Without one, the list goes from the newest to the oldest.
+
+- The whole list is sorted in SQL, before the page is cut. The newest goes first among the equal ones, so that pages
+  do not repeat or skip any.
+- The description is the one shown, compared without accents or case. By amount, `desc` starts from the biggest
+  expense and ends with the refunds, and `asc` is the opposite.
+- The names of the categories and of the accounts belong to other modules, so their services give the IDs in the order
+  of the names that the user sees, and the repository receives them in one JSON parameter.
+- By category, what has none goes after the others in both directions, and what is ignored after that.
 
 ### Commitments
 

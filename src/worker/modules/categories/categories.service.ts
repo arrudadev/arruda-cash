@@ -27,7 +27,12 @@ export class CategoriesService {
         ...category,
         ...(counts.get(category.id) ?? { transactionCount: 0, ruleCount: 0 }),
       }))
-      .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
+      .sort(byName);
+  }
+
+  async listIdsByName(userId: string) {
+    const categories = await this.repository.listByUser(userId);
+    return categories.sort(byName).map(({ id }) => id);
   }
 
   async assertExists(userId: string, id: string) {
@@ -75,6 +80,10 @@ export class CategoriesService {
       throw new NotFoundError("Category not found");
     }
   }
+}
+
+function byName(first: Category, second: Category) {
+  return first.name.localeCompare(second.name, "pt-BR");
 }
 
 // An accented letter may arrive as one character or as two, and both are the same name.

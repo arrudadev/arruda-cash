@@ -155,6 +155,25 @@ describe("list", () => {
   });
 });
 
+describe("listIdsByName", () => {
+  it("gives the IDs in the order of the names that the user sees, of the user alone", async () => {
+    const [userId, other] = [await createUser(), await createUser()];
+    await addBank(userId, [received("Zeta"), received("Órbita", { type: "credit_card" })]);
+    await addBank(userId, [received("Aaa"), received("Poupança", { type: "savings" })]);
+    await addBank(other, [received("Bbb")]);
+    const [zeta, orbit, renamed, savings] = await Promise.all(
+      ["Zeta", "Órbita", "Aaa", "Poupança"].map((name) => accountNamed(userId, name)),
+    );
+    // Off, and still of transactions that may have been imported.
+    await serviceFor().update(userId, savings?.id ?? "", { syncEnabled: false });
+    await serviceFor().update(userId, renamed?.id ?? "", { displayName: "Reserva" });
+
+    await expect(serviceFor().listIdsByName(userId)).resolves.toEqual(
+      [orbit, savings, renamed, zeta].map((account) => account?.id),
+    );
+  });
+});
+
 describe("listToImport", () => {
   async function turnOn(userId: string) {
     for (const { id } of await repository.listAccounts(userId)) {

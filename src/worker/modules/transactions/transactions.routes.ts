@@ -1,3 +1,4 @@
+import type { AccountsService } from "@worker/modules/accounts/accounts.service";
 import type { AuthenticatedEnv } from "@worker/modules/auth/auth.middleware";
 import type { CategoriesService } from "@worker/modules/categories/categories.service";
 import type { Database } from "@worker/platform/database/database";
@@ -9,11 +10,16 @@ import { TransactionsService } from "./transactions.service";
 interface TransactionsDependencies {
   database: Database;
   categories: CategoriesService;
+  accounts: AccountsService;
 }
 
-export function createTransactionsRoutes({ database, categories }: TransactionsDependencies) {
+export function createTransactionsRoutes({
+  database,
+  categories,
+  accounts,
+}: TransactionsDependencies) {
   const controller = new TransactionsController(
-    new TransactionsService(new TransactionsRepository(database), categories),
+    new TransactionsService(new TransactionsRepository(database), categories, accounts),
   );
 
   return new Hono<AuthenticatedEnv>()
