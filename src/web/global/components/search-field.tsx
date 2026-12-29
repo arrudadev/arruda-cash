@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { Input } from "@/global/components/ui/input";
 
 interface SearchFieldProps
-  extends Pick<ComponentProps<typeof Input>, "aria-label" | "maxLength" | "className"> {
+  extends Pick<ComponentProps<typeof Input>, "aria-label" | "maxLength" | "className" | "ref"> {
   value: string;
   onChange: (value: string) => void;
 }

@@ -1,5 +1,5 @@
 import { SearchX } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { EmptyPage } from "@/global/components/empty-page";
 import { Pagination } from "@/global/components/pagination";
 import { SearchField } from "@/global/components/search-field";
@@ -25,11 +25,19 @@ export function ListFrame<Item, Key extends string>({
   children,
 }: ListFrameProps<Item, Key>) {
   const isMobile = useIsMobile();
+  const searchField = useRef<HTMLInputElement>(null);
+
+  function clearSearch() {
+    view.setText("");
+    // The button that was clicked leaves the page with the focus.
+    searchField.current?.focus();
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <search className="flex items-center gap-3">
         <SearchField
+          ref={searchField}
           value={view.text}
           onChange={view.setText}
           aria-label={searchLabel}
@@ -58,7 +66,7 @@ export function ListFrame<Item, Key extends string>({
         </>
       ) : (
         <EmptyPage icon={SearchX} title={notFoundTitle} description="Nada combina com a sua busca.">
-          <Button variant="outline" onClick={() => view.setText("")}>
+          <Button variant="outline" onClick={clearSearch}>
             Limpar busca
           </Button>
         </EmptyPage>
