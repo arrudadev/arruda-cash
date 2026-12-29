@@ -8,11 +8,10 @@ import type {
   TransactionsRepository,
 } from "./transactions.repository";
 
-const pageSize = 25;
-
 export interface TransactionSearch
   extends Pick<TransactionQuery, "view" | "month" | "accountId" | "category"> {
   page: number;
+  pageSize: number;
   text?: string | undefined;
 }
 
@@ -53,7 +52,7 @@ export class TransactionsService {
 
   async search(
     userId: string,
-    { view, month, page, accountId, category, text }: TransactionSearch,
+    { view, month, page, pageSize, accountId, category, text }: TransactionSearch,
   ): Promise<TransactionList> {
     const { items, counts, hasAny, monthSummary, dayTotals } = await this.repository.search(
       userId,
