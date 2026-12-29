@@ -34,7 +34,7 @@ export function nextSort<Key extends string>(
   return sort.direction === first ? { key, direction: otherDirection(first) } : undefined;
 }
 
-const collator = new Intl.Collator("pt-BR");
+const collator = new Intl.Collator("pt-BR", { numeric: true });
 
 /** Empty texts are last in both directions, and ties keep the order they came in. */
 export function sortBy<Item>(
