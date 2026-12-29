@@ -4,7 +4,7 @@ import { useAccounts } from "@/features/accounts/hooks/use-accounts";
 import { enabledAccountsByBank } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
-import { currentMonth, isMonth } from "../lib/dates";
+import { currentMonth, isMonth } from "@/global/lib/dates";
 import type { TransactionSearch, View } from "../lib/transactions";
 
 type Params = Partial<Record<"view" | "month" | "page" | "account" | "category", string>>;

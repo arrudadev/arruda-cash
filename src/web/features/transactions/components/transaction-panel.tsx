@@ -12,9 +12,9 @@ import { SidePanel } from "@/global/components/side-panel";
 import { SwitchField } from "@/global/components/switch-field";
 import { Button } from "@/global/components/ui/button";
 import { Spinner } from "@/global/components/ui/spinner";
+import { formatDate, formatMonthName } from "@/global/lib/dates";
 import { useCorrectTransaction } from "../hooks/use-correct-transaction";
 import { useRenameTransaction } from "../hooks/use-rename-transaction";
-import { formatDate, formatMonthName } from "../lib/dates";
 import { correctionErrorMessage, renameErrorMessage } from "../lib/error-message";
 import {
   type Correction,

@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import { useId } from "react";
-import { formatDate } from "@/features/transactions/lib/dates";
 import { formatAmount } from "@/features/transactions/lib/transactions";
 import { Checkbox } from "@/global/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/global/components/ui/field";
 import { Separator } from "@/global/components/ui/separator";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { formatDate } from "@/global/lib/dates";
 import { useRulePreview } from "../hooks/use-rule-preview";
 import type { RulePreview as Preview } from "../lib/rules";
 

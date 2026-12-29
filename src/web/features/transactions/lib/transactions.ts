@@ -1,4 +1,5 @@
 import type { PageSize } from "@/global/hooks/use-page-size";
+import { money } from "@/global/lib/money";
 import { plural } from "@/global/lib/plural";
 
 export type View = "all" | "review" | "ignored";
@@ -80,8 +81,6 @@ export function toOwnDescription(typed: string, bankDescription: string) {
   const description = typed.trim();
   return description && description !== bankDescription.trim() ? description : null;
 }
-
-const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export function formatAmount(cents: number) {
   const sign = cents < 0 ? "−" : cents > 0 ? "+" : "";

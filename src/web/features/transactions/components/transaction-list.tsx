@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/global/components/ui/table";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
-import { formatDay } from "../lib/dates";
+import { formatDay } from "@/global/lib/dates";
 import {
   type DayTotal,
   descriptionOf,

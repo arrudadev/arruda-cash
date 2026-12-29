@@ -4,7 +4,13 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } 
 import { flushSync } from "react-dom";
 import { Button } from "@/global/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/global/components/ui/popover";
-import { addMonths, currentMonth, formatMonth, monthsOfYear, shortMonthName } from "../lib/dates";
+import {
+  addMonths,
+  currentMonth,
+  formatMonth,
+  monthsOfYear,
+  shortMonthName,
+} from "@/global/lib/dates";
 
 const steps: Record<string, number> = {
   ArrowLeft: -1,
@@ -18,13 +24,14 @@ const steps: Record<string, number> = {
 interface MonthPickerProps {
   month: string;
   onChange: (month: string) => void;
+  label?: string;
   className?: string;
 }
 
-export function MonthPicker({ month, onChange, className }: MonthPickerProps) {
+export function MonthPicker({ month, onChange, label = "Mês", className }: MonthPickerProps) {
   const [open, setOpen] = useState(false);
   const focused = useRef<HTMLButtonElement>(null);
-  const label = formatMonth(month);
+  const selected = formatMonth(month);
 
   function choose(value: string) {
     setOpen(false);
@@ -39,13 +46,13 @@ export function MonthPicker({ month, onChange, className }: MonthPickerProps) {
         render={
           <Button
             variant="outline"
-            aria-label={`Mês: ${label}`}
+            aria-label={`${label}: ${selected}`}
             className={cn("font-normal", className)}
           />
         }
       >
         <CalendarIcon aria-hidden className="text-muted-foreground" />
-        {label}
+        {selected}
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Escolher mês" initialFocus={focused}>
         <Months key={month} selected={month} onChoose={choose} focused={focused} />

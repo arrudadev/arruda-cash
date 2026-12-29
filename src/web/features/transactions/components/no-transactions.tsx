@@ -2,8 +2,8 @@ import { ArrowLeftRight, CircleCheck, EyeOff, SearchX } from "lucide-react";
 import { Link } from "react-router";
 import { EmptyPage } from "@/global/components/empty-page";
 import { Button, buttonVariants } from "@/global/components/ui/button";
+import { formatMonth } from "@/global/lib/dates";
 import type { Search } from "../hooks/use-search";
-import { formatMonth } from "../lib/dates";
 
 export function NeverImported({ syncing }: { syncing: boolean }) {
   return (
