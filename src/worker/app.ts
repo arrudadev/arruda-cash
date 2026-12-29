@@ -5,6 +5,7 @@ import { createAuthRoutes } from "./modules/auth/auth.routes";
 import { CategoriesRepository } from "./modules/categories/categories.repository";
 import { createCategoriesRoutes } from "./modules/categories/categories.routes";
 import { CategoriesService } from "./modules/categories/categories.service";
+import { createCommitmentsRoutes } from "./modules/commitments/commitments.routes";
 import { createSyncRoutes } from "./modules/sync/sync.routes";
 import { CategoryUsageService } from "./modules/transactions/category-usage.service";
 import { createRulesRoutes } from "./modules/transactions/rules.routes";
@@ -31,6 +32,7 @@ export function createApp(platform: Platform) {
   app.use("/api/*", createRequireSession(auth));
   app.route("/api/accounts", createAccountsRoutes({ database, logger, pluggy }));
   app.route("/api/categories", createCategoriesRoutes(categories));
+  app.route("/api/commitments", createCommitmentsRoutes({ database }));
   app.route("/api/rules", createRulesRoutes({ database, categories }));
   app.route("/api/sync", createSyncRoutes(createSyncService(platform, pluggy)));
   app.route("/api/transactions", createTransactionsRoutes({ database, categories }));
