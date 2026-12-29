@@ -14,7 +14,6 @@ interface ListFrameProps<Item, Key extends string> {
   notFoundTitle: string;
   /** What the list has, in the singular and in the plural. */
   noun: [one: string, many: string];
-  /** The list, when the search finds something. */
   children: ReactNode;
 }
 
