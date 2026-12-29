@@ -89,24 +89,24 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
                 <SortableHead
                   direction={view.directionOf("text")}
                   onSort={() => view.toggleSort("text")}
-                  className="pr-0 xl:pr-4"
+                  className="pr-0 xl:pr-4 max-lg:[&_span]:text-left max-lg:[&_span]:whitespace-normal"
                 >
                   Quando a descrição contém
                 </SortableHead>
-                <TableHead className="w-6 px-1 xl:w-8 xl:px-2">
+                <TableHead className="w-6 px-1 max-lg:hidden xl:w-8 xl:px-2">
                   <span className="sr-only">Então</span>
                 </TableHead>
                 <SortableHead
                   direction={view.directionOf("result")}
                   onSort={() => view.toggleSort("result")}
-                  className="w-36 px-2 xl:w-40 xl:px-4"
+                  className="w-40 px-2 lg:w-36 xl:w-40 xl:px-4"
                 >
                   Resultado
                 </SortableHead>
                 <SortableHead
                   direction={view.directionOf("reason")}
                   onSort={() => view.toggleSort("reason")}
-                  className="w-40 px-2 xl:w-44 xl:px-4"
+                  className="w-40 px-2 max-lg:hidden xl:w-44 xl:px-4"
                 >
                   Motivo
                 </SortableHead>
@@ -117,7 +117,7 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
                 >
                   Lançamentos
                 </SortableHead>
-                <TableHead className="w-10 px-0 xl:w-12 xl:px-4">
+                <TableHead className="w-10 px-0 max-lg:hidden xl:w-12 xl:px-4">
                   <span className="sr-only">Abrir</span>
                 </TableHead>
               </TableRow>
@@ -132,26 +132,31 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
                         <OpenButton rule={rule} onEdit={onEdit} />
                       </div>
                     </TableCell>
-                    <TableCell className="px-1 xl:px-2">
+                    <TableCell className="px-1 max-lg:hidden xl:px-2">
                       <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
                     </TableCell>
                     <TableCell className="px-2 xl:px-4">
                       <div className="flex min-w-0 items-center gap-2">
                         <ResultIcon rule={rule} category={category} />
                         {rule.ignoredReason ? (
-                          <span className="truncate text-muted-foreground">Não contar</span>
+                          <div className="min-w-0 text-muted-foreground">
+                            <span className="block truncate">Não contar</span>
+                            <span className="block truncate text-xs lg:hidden">
+                              {ignoredReasons[rule.ignoredReason]}
+                            </span>
+                          </div>
                         ) : (
                           <span className="truncate">{category?.name}</span>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="truncate px-2 text-muted-foreground xl:px-4">
+                    <TableCell className="truncate px-2 text-muted-foreground max-lg:hidden xl:px-4">
                       {rule.ignoredReason && ignoredReasons[rule.ignoredReason]}
                     </TableCell>
                     <TableCell className="px-2 text-right text-muted-foreground tabular-nums xl:px-4">
                       {rule.transactionCount}
                     </TableCell>
-                    <TableCell className="px-0 xl:px-4">
+                    <TableCell className="px-0 max-lg:hidden xl:px-4">
                       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                     </TableCell>
                   </TableRow>

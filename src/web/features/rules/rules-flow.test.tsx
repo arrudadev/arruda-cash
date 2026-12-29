@@ -129,7 +129,7 @@ describe("rules list", () => {
     expect(cells("PAGAMENTO FATURA")).toEqual([
       "PAGAMENTO FATURA",
       "",
-      "Não contar",
+      "Não contarPagamento de fatura",
       "Pagamento de fatura",
       "12",
       "",
