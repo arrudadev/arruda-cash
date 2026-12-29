@@ -47,9 +47,10 @@ interface CommitmentPanelProps {
   month: string;
   open: boolean;
   onClose: () => void;
+  onSaved: (kind: CommitmentKind) => void;
 }
 
-export function CommitmentPanel({ opened, month, open, onClose }: CommitmentPanelProps) {
+export function CommitmentPanel({ opened, month, open, onClose, onSaved }: CommitmentPanelProps) {
   const isMobile = useIsMobile();
   const save = useSaveCommitment();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -102,6 +103,7 @@ export function CommitmentPanel({ opened, month, open, onClose }: CommitmentPane
           if (absence) {
             toast.success(absence);
           }
+          onSaved(data.kind);
           close();
         },
       },

@@ -354,6 +354,23 @@ describe("card installments", () => {
     expect(screen.queryByRole("button", { name: "Parcelas" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["Conta fixa", "?tab=fixed_bill"],
+    ["Assinatura", "?tab=subscription"],
+  ])("shows a new %s added from their tab, in the tab of its kind", async (kind, search) => {
+    const user = await withInstallment("?tab=installments");
+    await user.click(screen.getByRole("button", { name: "Novo compromisso" }));
+    await screen.findByRole("dialog", { name: "Novo compromisso" });
+
+    await user.click(screen.getByRole("button", { name: kind }));
+    await fill(user, "Academia Exemplo", "99");
+    await create(user);
+
+    await closed();
+    expect(address()).toBe(search);
+    expect(await main().findByText("Academia Exemplo")).toBeInTheDocument();
+  });
+
   it("are enough for the page, without any commitment typed", async () => {
     const user = await open([], "", [purchase]);
 
