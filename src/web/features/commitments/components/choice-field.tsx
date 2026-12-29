@@ -9,7 +9,6 @@ interface ChoiceFieldProps<Value extends string> {
   onChange: (value: Value) => void;
 }
 
-/** A choice between a few options that are all in sight. */
 export function ChoiceField<Value extends string>({
   label,
   value,

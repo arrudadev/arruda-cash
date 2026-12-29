@@ -4,9 +4,7 @@ import { Input } from "@/global/components/ui/input";
 
 interface TextFieldProps extends ComponentProps<typeof Input> {
   label: string;
-  /** Why what was typed cannot be saved. */
   error?: string | undefined;
-  /** What the value is in, such as a currency, shown inside the field. */
   unit?: ReactNode;
 }
 

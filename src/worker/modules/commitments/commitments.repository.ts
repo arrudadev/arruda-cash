@@ -18,7 +18,6 @@ export type CommitmentData = Omit<Commitment, "id">;
 export class CommitmentsRepository {
   constructor(private readonly database: Database) {}
 
-  /** The ones that count in the month. */
   listByMonth(userId: string, month: string): Promise<Commitment[]> {
     return this.database
       .select(commitmentColumns)
