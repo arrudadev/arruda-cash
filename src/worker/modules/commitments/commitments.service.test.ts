@@ -1,0 +1,126 @@
+import { env } from "cloudflare:workers";
+import { createDatabase } from "@worker/platform/database/database";
+import { NotFoundError } from "@worker/platform/http/app-error";
+import { describe, expect, it } from "vitest";
+import { createUser } from "../../../../test/worker/create-user";
+import { type CommitmentData, CommitmentsRepository } from "./commitments.repository";
+import { CommitmentsService } from "./commitments.service";
+
+const service = new CommitmentsService(new CommitmentsRepository(createDatabase(env.DB)));
+
+function commitmentData(changes: Partial<CommitmentData> = {}): CommitmentData {
+  return {
+    kind: "fixed_bill",
+    name: "Energia Exemplo",
+    amountCents: 18490,
+    dueDay: 8,
+    startMonth: "2027-01",
+    endMonth: null,
+    ...changes,
+  };
+}
+
+async function scenario() {
+  const [owner, other] = [await createUser(), await createUser()];
+  const { id } = await service.create(owner, commitmentData());
+  return { owner, other, id };
+}
+
+const namesIn = async (userId: string, month = "2027-01") =>
+  (await service.list(userId, month)).items.map(({ name }) => name);
+
+describe("list", () => {
+  it("sorts by due day, those without one last, and then by name as in Portuguese", async () => {
+    const userId = await createUser();
+    for (const [name, dueDay] of [
+      ["Zeta Exemplo", null],
+      ["Água Exemplo", null],
+      ["Condomínio Exemplo", 10],
+      ["Saúde Exemplo", 5],
+      ["Éden Exemplo", 5],
+      ["casa exemplo", 5],
+      ["Aluguel Exemplo", 31],
+    ] as const) {
+      await service.create(userId, commitmentData({ name, dueDay }));
+    }
+
+    await expect(namesIn(userId)).resolves.toEqual([
+      "casa exemplo",
+      "Éden Exemplo",
+      "Saúde Exemplo",
+      "Condomínio Exemplo",
+      "Aluguel Exemplo",
+      "Água Exemplo",
+      "Zeta Exemplo",
+    ]);
+  });
+
+  it("tells that the user has commitments when none counts in the month", async () => {
+    const { owner } = await scenario();
+
+    await expect(service.list(owner, "2026-12")).resolves.toEqual({ hasAny: true, items: [] });
+  });
+
+  it("tells that there is none, whatever another user has", async () => {
+    const { other } = await scenario();
+
+    await expect(service.list(other, "2027-01")).resolves.toEqual({ hasAny: false, items: [] });
+  });
+});
+
+describe("create", () => {
+  it("returns only the new ID", async () => {
+    const userId = await createUser();
+
+    const created = await service.create(userId, commitmentData());
+
+    expect(created).toEqual({ id: expect.any(String) });
+    await expect(service.list(userId, "2027-01")).resolves.toEqual({
+      hasAny: true,
+      items: [{ ...created, ...commitmentData() }],
+    });
+  });
+});
+
+describe("update", () => {
+  it("changes it in the past months too", async () => {
+    const { owner, id } = await scenario();
+
+    await service.update(owner, id, commitmentData({ amountCents: 20000 }));
+
+    const { items } = await service.list(owner, "2027-01");
+    expect(items.map(({ amountCents }) => amountCents)).toEqual([20000]);
+  });
+
+  it("does not tell the commitment of another user apart from a missing one", async () => {
+    const { owner, other, id } = await scenario();
+    const changes = commitmentData({ name: "Outro Exemplo" });
+
+    await expect(service.update(other, id, changes)).rejects.toThrow(NotFoundError);
+    await expect(service.update(owner, crypto.randomUUID(), changes)).rejects.toThrow(
+      NotFoundError,
+    );
+
+    await expect(namesIn(owner)).resolves.toEqual(["Energia Exemplo"]);
+  });
+});
+
+describe("delete", () => {
+  it("takes it out of every month", async () => {
+    const { owner, id } = await scenario();
+
+    await service.delete(owner, id);
+
+    await expect(service.list(owner, "2027-01")).resolves.toEqual({ hasAny: false, items: [] });
+  });
+
+  it("does not delete the commitment of another user, and finds nothing twice", async () => {
+    const { owner, other, id } = await scenario();
+
+    await expect(service.delete(other, id)).rejects.toThrow(NotFoundError);
+    await expect(namesIn(owner)).resolves.toEqual(["Energia Exemplo"]);
+
+    await service.delete(owner, id);
+    await expect(service.delete(owner, id)).rejects.toThrow(NotFoundError);
+  });
+});
