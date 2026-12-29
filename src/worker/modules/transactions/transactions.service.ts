@@ -1,9 +1,11 @@
+import type { AccountsService } from "@worker/modules/accounts/accounts.service";
 import type { CategoriesService } from "@worker/modules/categories/categories.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import type { IgnoredReason } from "./ignored-reasons";
 import { toSearchText } from "./search-text";
 import type {
   Correction,
+  TransactionOrder,
   TransactionQuery,
   TransactionsRepository,
 } from "./transactions.repository";
@@ -13,6 +15,12 @@ export interface TransactionSearch
   page: number;
   pageSize: number;
   text?: string | undefined;
+  sort?: TransactionSort | undefined;
+}
+
+export interface TransactionSort {
+  key: TransactionOrder["key"];
+  direction: TransactionOrder["direction"];
 }
 
 export interface TransactionList {
@@ -48,12 +56,14 @@ export class TransactionsService {
   constructor(
     private readonly repository: TransactionsRepository,
     private readonly categories: CategoriesService,
+    private readonly accounts: AccountsService,
   ) {}
 
   async search(
     userId: string,
-    { view, month, page, pageSize, accountId, category, text }: TransactionSearch,
+    { view, month, page, pageSize, accountId, category, text, sort }: TransactionSearch,
   ): Promise<TransactionList> {
+    const order = sort && (await this.orderOf(userId, sort));
     const { items, counts, hasAny, monthSummary, dayTotals } = await this.repository.search(
       userId,
       {
@@ -62,6 +72,7 @@ export class TransactionsService {
         accountId,
         category,
         searchText: text && toSearchText(text),
+        order,
         limit: pageSize,
         offset: (page - 1) * pageSize,
       },
@@ -82,6 +93,20 @@ export class TransactionsService {
       monthSummary: { month, ...monthSummary },
       dayTotals,
     };
+  }
+
+  private async orderOf(
+    userId: string,
+    { key, direction }: TransactionSort,
+  ): Promise<TransactionOrder> {
+    switch (key) {
+      case "category":
+        return { key, direction, ids: await this.categories.listIdsByName(userId) };
+      case "account":
+        return { key, direction, ids: await this.accounts.listIdsByName(userId) };
+      default:
+        return { key, direction };
+    }
   }
 
   async correct(userId: string, id: string, correction: Correction) {

@@ -279,6 +279,102 @@ describe("POST /api/transactions/search", () => {
   });
 });
 
+describe("POST /api/transactions/search with a sort", () => {
+  const sortedBy = async (
+    person: Person,
+    key: string,
+    direction: "asc" | "desc",
+    body: object = {},
+  ) =>
+    (await search(person, { ...body, sort: { key, direction } })).items.map(
+      ({ description }) => description,
+    );
+
+  async function idOf(description: string) {
+    const stored = await storedTransactions(ana.id);
+    return stored.find((transaction) => transaction.description === description)?.id ?? "";
+  }
+
+  it("sorts by description and by amount, without totals of the days", async () => {
+    await save(
+      { description: "Banana", amountCents: -100 },
+      { description: "Abacaxi", amountCents: 700, date: "2026-03-09" },
+      { description: "Caju", amountCents: -900, date: "2026-03-08" },
+    );
+
+    await expect(sortedBy(ana, "description", "asc")).resolves.toEqual([
+      "Abacaxi",
+      "Banana",
+      "Caju",
+    ]);
+    await expect(sortedBy(ana, "amount", "desc")).resolves.toEqual(["Caju", "Banana", "Abacaxi"]);
+    await expect(search(ana, { sort: { key: "amount", direction: "asc" } })).resolves.toMatchObject(
+      { total: 3, dayTotals: [] },
+    );
+    await expect(search(ana)).resolves.toMatchObject({
+      dayTotals: [{ date: "2026-03-10" }, { date: "2026-03-09" }, { date: "2026-03-08" }],
+    });
+  });
+
+  it("sorts by the names of the categories and of the accounts of the user", async () => {
+    const card = (await createAccount(ana.id, "credit_card")).id;
+    await env.DB.prepare("UPDATE bank_account SET display_name = ? WHERE id = ?")
+      .bind("Azul", card)
+      .run();
+    await save({ description: "Na conta" });
+    await repository.savePage(ana.id, card, "run-1", [
+      {
+        pluggyTransactionId: crypto.randomUUID(),
+        date: "2026-03-09",
+        occurredAt: new Date("2026-03-09T03:00:00Z"),
+        amountCents: -1000,
+        description: "No cartão",
+        searchText: "no cartao",
+        matchText: "no cartao",
+        installmentNumber: null,
+        installmentTotal: null,
+      },
+    ]);
+    const [last, first] = [
+      await createCategory(ana.id, `Zoológico ${crypto.randomUUID()}`),
+      await createCategory(ana.id, `Ácido ${crypto.randomUUID()}`),
+    ];
+    await call(ana, "PUT", `/${await idOf("Na conta")}/correction`, { categoryId: last });
+    await call(ana, "PUT", `/${await idOf("No cartão")}/correction`, { categoryId: first });
+    // Another user's names that would go before those of Ana.
+    await createCategory(bia.id, "Aaa");
+    await createAccount(bia.id);
+
+    await expect(sortedBy(ana, "category", "asc")).resolves.toEqual(["No cartão", "Na conta"]);
+    await expect(sortedBy(ana, "category", "desc")).resolves.toEqual(["Na conta", "No cartão"]);
+    await expect(sortedBy(ana, "account", "asc")).resolves.toEqual(["No cartão", "Na conta"]);
+    await expect(sortedBy(ana, "account", "desc")).resolves.toEqual(["Na conta", "No cartão"]);
+  });
+
+  it("does not show another user what it sorts", async () => {
+    await save({});
+
+    for (const key of ["description", "category", "account", "amount"]) {
+      await expect(sortedBy(bia, key, "asc")).resolves.toEqual([]);
+    }
+  });
+
+  it.each([
+    "amount",
+    null,
+    {},
+    { key: "amount" },
+    { direction: "asc" },
+    { key: "date", direction: "asc" },
+    { key: "amount", direction: "up" },
+    { key: "amount", direction: "asc", ids: [] },
+  ])("refuses the sort %j", async (sort) => {
+    const response = await call(ana, "POST", "/search", { ...firstPage, sort });
+
+    expect(response.status).toBe(400);
+  });
+});
+
 describe("PUT /api/transactions/:id/correction", () => {
   const correct = (person: Person, id: string, body: unknown) =>
     call(person, "PUT", `/${id}/correction`, body);

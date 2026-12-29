@@ -18,6 +18,12 @@ const searchSchema = z.object({
   accountId: z.uuid().optional(),
   category: z.union([z.uuid(), z.literal("none")]).optional(),
   text: z.string().trim().max(100).optional(),
+  sort: z
+    .strictObject({
+      key: z.enum(["description", "category", "account", "amount"]),
+      direction: z.enum(["asc", "desc"]),
+    })
+    .optional(),
 });
 
 const correctionSchema = z.union([

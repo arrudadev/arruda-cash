@@ -56,6 +56,21 @@ describe("list", () => {
   });
 });
 
+describe("listIdsByName", () => {
+  it("gives the IDs in the order of the names, as in Portuguese, of the user alone", async () => {
+    const [userId, other] = [await createUser(), await createUser()];
+    const ids = new Map<string, string>();
+    for (const name of ["Saúde", "água", "Casa", "Éden"]) {
+      ids.set(name, (await service.create(userId, { name, color: "blue" })).id);
+    }
+    await service.create(other, { name: "Bares", color: "blue" });
+
+    await expect(service.listIdsByName(userId)).resolves.toEqual(
+      ["água", "Casa", "Éden", "Saúde"].map((name) => ids.get(name)),
+    );
+  });
+});
+
 describe("create", () => {
   it("returns the new category", async () => {
     const userId = await createUser();

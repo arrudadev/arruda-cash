@@ -4,6 +4,7 @@ import { isForeignKeyViolation } from "@worker/platform/database/foreign-key";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import {
   and,
+  asc,
   between,
   count,
   desc,
@@ -20,7 +21,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
 import { applyRules } from "./rules.repository";
 import { bankTransaction, transactionCorrection, transactionRule } from "./transactions.schema";
@@ -82,9 +83,16 @@ export interface TransactionQuery {
   category?: string | undefined;
   /** In the format of `toSearchText`. */
   searchText?: string | undefined;
+  order?: TransactionOrder | undefined;
   limit: number;
   offset: number;
 }
+
+// The names of the categories and of the accounts are of other modules, which give their IDs in the order of the names.
+export type TransactionOrder = { direction: "asc" | "desc" } & (
+  | { key: "description" | "amount" }
+  | { key: "category" | "account"; ids: string[] }
+);
 
 export interface OwnName {
   description: string;
@@ -169,7 +177,7 @@ export class TransactionsRepository {
 
   async search(
     userId: string,
-    { view, month, accountId, category, searchText, limit, offset }: TransactionQuery,
+    { view, month, accountId, category, searchText, order, limit, offset }: TransactionQuery,
   ) {
     const matches = and(
       eq(bankTransaction.userId, userId),
@@ -185,14 +193,28 @@ export class TransactionsRepository {
       ignored: and(inMonth, isNotNull(transactionCorrection.ignoredReason)),
     };
     const listed = and(matches, views[view]);
+    // The newest goes first among the equal ones, so that the pages do not repeat or skip any.
+    const ordering = order ? [...sortedBy(order), ...newestFirst] : newestFirst;
     const datesOfPage = this.database
       .select({ date: bankTransaction.date })
       .from(bankTransaction)
       .leftJoin(transactionCorrection, correctionOfTransaction)
       .where(listed)
-      .orderBy(...newestFirst)
+      .orderBy(...ordering)
       .limit(limit)
       .offset(offset);
+    // Of the whole day, which the page may show only a part of. A sorted list is not divided by day.
+    const dayTotalsQueries = order
+      ? []
+      : [
+          this.database
+            .select({ date: bankTransaction.date, spentCents: spent })
+            .from(bankTransaction)
+            .leftJoin(transactionCorrection, correctionOfTransaction)
+            .where(and(listed, inTotals, inArray(bankTransaction.date, datesOfPage)))
+            .groupBy(bankTransaction.date)
+            .orderBy(desc(bankTransaction.date)),
+        ];
     const expense = and(inTotals, lt(bankTransaction.amountCents, 0));
     const refund = and(inTotals, gt(bankTransaction.amountCents, 0));
     const ignored = isNotNull(transactionCorrection.ignoredReason);
@@ -201,13 +223,13 @@ export class TransactionsRepository {
       isNull(transactionCorrection.ignoredReason),
     );
 
-    const [items, [counts], any, [summary], dayTotals] = await this.database.batch([
+    const [items, [counts], any, [summary], dayTotals = []] = await this.database.batch([
       this.database
         .select(listedColumns)
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(listed)
-        .orderBy(...newestFirst)
+        .orderBy(...ordering)
         .limit(limit)
         .offset(offset),
       this.database
@@ -236,14 +258,7 @@ export class TransactionsRepository {
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(and(eq(bankTransaction.userId, userId), inMonth)),
-      // Of the whole day, which the page may show only a part of.
-      this.database
-        .select({ date: bankTransaction.date, spentCents: spent })
-        .from(bankTransaction)
-        .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(listed, inTotals, inArray(bankTransaction.date, datesOfPage)))
-        .groupBy(bankTransaction.date)
-        .orderBy(desc(bankTransaction.date)),
+      ...dayTotalsQueries,
     ]);
 
     return {
@@ -593,6 +608,35 @@ export class TransactionsRepository {
         ),
     ]);
   }
+}
+
+function sortedBy(order: TransactionOrder): SQL[] {
+  const towards = order.direction === "asc" ? asc : desc;
+  switch (order.key) {
+    case "description":
+      return [
+        towards(sql`coalesce(${bankTransaction.ownSearchText}, ${bankTransaction.searchText})`),
+      ];
+    case "amount":
+      // Expenses are negative, so the biggest one is the lowest amount.
+      return [(order.direction === "desc" ? asc : desc)(bankTransaction.amountCents)];
+    case "account":
+      return [towards(positionIn(order.ids, bankTransaction.accountId))];
+    case "category": {
+      // What has no category goes after the others in both directions, and what is ignored after that.
+      const group = sql`CASE
+        WHEN ${transactionCorrection.ignoredReason} IS NOT NULL THEN 2
+        WHEN ${transactionCorrection.categoryId} IS NULL THEN 1
+        ELSE 0
+      END`;
+      return [asc(group), towards(positionIn(order.ids, transactionCorrection.categoryId))];
+    }
+  }
+}
+
+// One parameter for all the IDs, because D1 accepts 100 in a statement.
+function positionIn(ids: string[], column: SQLiteColumn) {
+  return sql`(SELECT key FROM json_each(${JSON.stringify(ids)}) WHERE value = ${column})`;
 }
 
 // Of a transaction without a name of its own, the second one is null, which matches nothing.
