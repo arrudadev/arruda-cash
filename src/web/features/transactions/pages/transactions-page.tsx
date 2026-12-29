@@ -11,6 +11,7 @@ import { useSync } from "@/features/sync/hooks/use-sync";
 import { LoadError } from "@/global/components/load-error";
 import { Notice } from "@/global/components/notice";
 import { Page } from "@/global/components/page";
+import { Pagination } from "@/global/components/pagination";
 import { Badge } from "@/global/components/ui/badge";
 import { Button } from "@/global/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/global/components/ui/tabs";
@@ -21,7 +22,6 @@ import { FiltersDrawer } from "../components/filters-drawer";
 import { MonthPicker } from "../components/month-picker";
 import { MonthTotal } from "../components/month-total";
 import { NeverImported, NothingFound } from "../components/no-transactions";
-import { Pagination } from "../components/pagination";
 import { ReviewPanel } from "../components/review-panel";
 import { SyncNotices } from "../components/sync-notices";
 import { TransactionList } from "../components/transaction-list";
@@ -31,6 +31,7 @@ import { type Search, useSearch } from "../hooks/use-search";
 import { useTransactions } from "../hooks/use-transactions";
 import {
   pageCount,
+  pageSize,
   type Transaction,
   type TransactionResults,
   type View,
@@ -221,7 +222,13 @@ function Results({ results, overview, categories, search, updating }: ResultsPro
                   : setEditing({ opened: { transaction }, open: true })
               }
             />
-            <Pagination page={Math.min(page, lastPage)} total={total} onChange={search.setPage} />
+            <Pagination
+              page={Math.min(page, lastPage)}
+              pageSize={pageSize}
+              total={total}
+              noun={["lançamento", "lançamentos"]}
+              onChange={search.setPage}
+            />
           </>
         )}
         {!total && (updating ? <TransactionsSkeleton /> : <NothingFound search={search} />)}
