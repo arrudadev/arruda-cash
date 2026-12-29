@@ -217,9 +217,10 @@ A rule gives a category, or a reason not to count, to the transactions whose des
   longer matches stays.
 - What a rule decided is stored, so editing or deleting one changes nothing by itself.
 - A rule can be made from the transaction being corrected: `POST /api/rules` with its `transactionId` gives it the
-  result of the rule in the same batch, even over a correction by hand or a longer rule, because the user is choosing it
-  then. Its `source` is `rule`, so a later bulk apply reaches it. Nothing is saved when the transaction cannot be
-  corrected or does not have the words.
+  result of the rule in the same batch, even over a correction by hand, because the user is choosing it then. Its
+  `source` is `rule`, so a later bulk apply reaches it. When a better rule also has the words, it is saved as a
+  correction by hand instead, or applying that rule would undo the choice. Nothing is saved when the transaction cannot
+  be corrected or does not have the words.
 - `POST /api/rules/preview` tells what a rule would find and change before it is saved. With a `transactionId`, it also
   says whether that transaction has the words, counts as changes only the others and sends no recent transactions. The text of a rule only goes in
   request bodies.

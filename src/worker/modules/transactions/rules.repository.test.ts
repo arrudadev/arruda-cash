@@ -300,10 +300,10 @@ describe("create from a transaction", () => {
     await expect(repository.listByUser(owner)).resolves.toMatchObject([{ transactionCount: 1 }]);
   });
 
-  it("replaces a correction by hand, and ignores a longer rule that takes it", async () => {
-    const { owner, centre, category } = await twoStores();
+  it("replaces a correction by hand, whatever the rules of another user are", async () => {
+    const { owner, other, centre, category } = await twoStores();
     await transactions.correct(owner, centre, { categoryId: category });
-    await add(owner, rule("loja exemplo centro"));
+    await add(other, rule("loja exemplo centro"));
     const id = crypto.randomUUID();
 
     await repository.create(owner, id, rule("loja"), false, centre);
@@ -311,6 +311,30 @@ describe("create from a transaction", () => {
     await expect(resultsOf(owner)).resolves.toEqual([
       expect.objectContaining({ source: "rule", rule_id: id, category_id: null }),
     ]);
+  });
+
+  it("keeps it as chosen by hand against a longer rule, so that applying that one does not undo it", async () => {
+    const { owner, centre, category } = await twoStores();
+    const longer = await add(owner, rule("loja exemplo centro", { categoryId: category }), true);
+    const id = crypto.randomUUID();
+    const chosen = {
+      description: "Loja Exemplo Centro",
+      source: "user",
+      rule_id: null,
+      category_id: null,
+      ignored_reason: "other",
+    };
+
+    await repository.create(owner, id, rule("loja"), false, centre);
+    await expect(resultsOf(owner)).resolves.toEqual([chosen]);
+
+    await repository.update(
+      owner,
+      longer,
+      rule("loja exemplo centro", { categoryId: category }),
+      true,
+    );
+    await expect(resultsOf(owner)).resolves.toEqual([chosen]);
   });
 
   it("lets a later bulk apply reach it", async () => {

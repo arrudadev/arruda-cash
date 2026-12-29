@@ -240,12 +240,17 @@ export class RulesRepository {
     });
   }
 
-  // The user is choosing it now, so it replaces a correction by hand and ignores which rule is the best.
+  // The user is choosing it now, so it replaces a correction by hand. Against a better rule it is kept as their own,
+  // or applying that one would undo it.
   private giveResult(userId: string, ruleId: string, transactionId: string) {
+    const wins = sql`r.id = ${bestRule(sql`transaction_rule`)}`;
+
     return this.database
       .insert(transactionCorrection)
       .select(sql`
-        SELECT t.id, t.user_id, r.category_id, r.ignored_reason, 'rule', r.id, ${now}, ${now}
+        SELECT t.id, t.user_id, r.category_id, r.ignored_reason,
+          CASE WHEN ${wins} THEN 'rule' ELSE 'user' END, CASE WHEN ${wins} THEN r.id END,
+          ${now}, ${now}
         FROM bank_transaction AS t
         JOIN transaction_rule AS r ON r.user_id = t.user_id AND r.id = ${ruleId}
         WHERE t.id = ${transactionId} AND t.user_id = ${userId}
