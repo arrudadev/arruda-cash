@@ -28,7 +28,6 @@ export function CommitmentsPage() {
   // What the header counts is not of the month being loaded.
   const counted = updating ? undefined : data;
 
-  // The installments are not added by hand.
   const addedKind = tab === "all" || tab === "installments" ? "fixed_bill" : tab;
   const add = () => setPanel({ opened: { kind: addedKind }, open: true });
   const edit = (commitment: Commitment) =>

@@ -86,7 +86,6 @@ export interface CommitmentRow {
   amountCents: number;
   dueDay: number | null;
   end: string;
-  /** What the row opens. An installment is only shown, so it has none. */
   commitment?: Commitment;
 }
 
