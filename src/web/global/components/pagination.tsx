@@ -37,6 +37,11 @@ export function Pagination({
     onChange(next);
   }
 
+  function changeSize(size: PageSize) {
+    window.scrollTo({ top: 0 });
+    onPageSizeChange?.(size);
+  }
+
   return (
     <nav
       aria-label="Paginação"
@@ -46,7 +51,7 @@ export function Pagination({
         {first} a {last} de {plural(total, ...noun)}
       </p>
       {onPageSizeChange && (
-        <Select value={pageSize} onValueChange={(size) => onPageSizeChange(size as PageSize)}>
+        <Select value={pageSize} onValueChange={(size) => changeSize(size as PageSize)}>
           <SelectTrigger aria-label="Itens por página">
             <SelectValue>{pageSize} por página</SelectValue>
           </SelectTrigger>

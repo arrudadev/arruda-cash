@@ -378,6 +378,14 @@ describe("transactions list", () => {
       expect(searches().at(-1)).toEqual({ view: "all", month: "2026-01", page: 1, pageSize: 50 });
     });
 
+    it("goes to the top when the size changes", async () => {
+      const user = await open();
+
+      await chooseSize(user, 50);
+
+      expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0 });
+    });
+
     // The API answers in the browser before the router delivers the new address, and a page asked for with the old
     // one could then be past the end and take the place of the first.
     it("asks only for the first page of the chosen size", async () => {
