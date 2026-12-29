@@ -18,7 +18,10 @@ export type Correction = { categoryId: string | null } | { ignoredReason: Ignore
 export interface Transaction {
   id: string;
   date: string;
+  /** As the bank sends it. */
   description: string;
+  /** How the user calls it, when not as the bank does. */
+  ownDescription: string | null;
   /** Negative for an expense, positive for a refund. */
   amountCents: number;
   accountId: string;
@@ -68,6 +71,18 @@ export const transactionsQueryKey = ["transactions"] as const;
 export const pageSize = 25;
 
 export const maxTextLength = 100;
+
+export const maxDescriptionLength = 100;
+
+export function descriptionOf({ description, ownDescription }: Transaction) {
+  return ownDescription ?? description;
+}
+
+/** What to save of a typed description: `null` goes back to the one of the bank. */
+export function toOwnDescription(typed: string, bankDescription: string) {
+  const description = typed.trim();
+  return description && description !== bankDescription.trim() ? description : null;
+}
 
 export function pageCount(total: number) {
   return Math.max(1, Math.ceil(total / pageSize));

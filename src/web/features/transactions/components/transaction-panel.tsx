@@ -13,6 +13,7 @@ import { SwitchField } from "@/global/components/switch-field";
 import { Button } from "@/global/components/ui/button";
 import { Spinner } from "@/global/components/ui/spinner";
 import { useCorrectTransaction } from "../hooks/use-correct-transaction";
+import { useRenameTransaction } from "../hooks/use-rename-transaction";
 import { formatDate, formatMonthName } from "../lib/dates";
 import { correctionErrorMessage } from "../lib/error-message";
 import {
@@ -20,11 +21,14 @@ import {
   formatAmount,
   type IgnoredReason,
   type Transaction,
+  toOwnDescription,
 } from "../lib/transactions";
 import { CategoryField } from "./category-field";
+import { DescriptionField } from "./description-field";
 import { ReasonField } from "./reason-field";
 
 interface Draft {
+  description: string;
   counts: boolean;
   categoryId: string | null;
   reason: IgnoredReason | null;
@@ -53,11 +57,16 @@ export function TransactionPanel({
   open,
   onClose,
 }: TransactionPanelProps) {
+  const rename = useRenameTransaction();
   const correct = useCorrectTransaction();
   const saveRule = useSaveRule();
   const [edited, setEdited] = useState<{ of: Opened; draft: Draft }>();
+  // The name may be saved while what comes after it fails.
+  const [renamed, setRenamed] = useState<{ of: Opened; ownDescription: string | null }>();
   const [creating, setCreating] = useState(false);
   const transaction = opened?.transaction;
+  const ownDescription =
+    renamed && renamed.of === opened ? renamed.ownDescription : transaction?.ownDescription;
   const saved = savedDraft(transaction);
   const draft = edited && edited.of === opened ? edited.draft : saved;
   const correction = toCorrection(draft);
@@ -72,8 +81,8 @@ export function TransactionPanel({
     hasEnoughText(draft.ruleText) &&
     (search.failed || (!search.updating && !!search.preview?.matches));
   const canSave = !!correction && (!newRule || takesIt);
-  const pending = correct.isPending || saveRule.isPending;
-  const failure = newRule ? saveRule.error : correct.error;
+  const pending = rename.isPending || correct.isPending || saveRule.isPending;
+  const failure = rename.error ?? (newRule ? saveRule.error : correct.error);
 
   function change(changes: Partial<Draft>) {
     if (opened) {
@@ -81,24 +90,48 @@ export function TransactionPanel({
     }
   }
 
-  function close() {
+  function resetFailures() {
+    rename.reset();
     correct.reset();
     saveRule.reset();
+  }
+
+  function close() {
+    resetFailures();
     setCreating(false);
     onClose();
   }
 
   function submit() {
-    if (!transaction || !correction || !canSave || pending) {
+    if (!opened || !correction || !canSave || pending) {
       return;
     }
+    resetFailures();
+    const { id, description } = opened.transaction;
+    const typed = toOwnDescription(draft.description, description);
+    if (typed === ownDescription) {
+      saveResult(id, correction);
+      return;
+    }
+    rename.mutate(
+      { id, description: typed },
+      {
+        onSuccess: () => {
+          setRenamed({ of: opened, ownDescription: typed });
+          saveResult(id, correction);
+        },
+      },
+    );
+  }
+
+  function saveResult(id: string, result: Correction) {
     // The API gives the transaction the result of the rule, so it is not corrected apart.
     if (newRule) {
       saveRule.mutate(
         {
           text: draft.ruleText.trim(),
           apply: draft.applyToOthers && search.preview?.changes !== 0,
-          transactionId: transaction.id,
+          transactionId: id,
           ...newRule,
         },
         { onSuccess: close },
@@ -106,11 +139,11 @@ export function TransactionPanel({
       return;
     }
     // Saving counts as corrected by hand, which no rule changes, so what is left as it was is not saved.
-    if (isSame(correction, toCorrection(saved))) {
+    if (isSame(result, toCorrection(saved))) {
       close();
       return;
     }
-    correct.mutate({ id: transaction.id, correction }, { onSuccess: close });
+    correct.mutate({ id, correction: result }, { onSuccess: close });
   }
 
   return (
@@ -121,7 +154,7 @@ export function TransactionPanel({
           close();
         }
       }}
-      title={transaction?.description ?? ""}
+      title={ownDescription ?? transaction?.description ?? ""}
       {...(transaction && { description: summaryOf(transaction, overview) })}
       onSubmit={submit}
       overlay={
@@ -149,6 +182,11 @@ export function TransactionPanel({
       )}
       {transaction && (
         <>
+          <DescriptionField
+            value={draft.description}
+            onChange={(description) => change({ description })}
+            bankDescription={transaction.description}
+          />
           <SwitchField
             label="Contar nos totais"
             description={
@@ -193,6 +231,7 @@ export function TransactionPanel({
 
 function savedDraft(transaction: Transaction | undefined): Draft {
   return {
+    description: transaction?.ownDescription ?? "",
     counts: !transaction?.ignoredReason,
     categoryId: transaction?.categoryId ?? null,
     reason: transaction?.ignoredReason ?? null,

@@ -88,7 +88,7 @@ export function fakeApi(initial: AccountsOverview = overview()) {
         return rules(api, method, path.slice("/api/rules".length), init?.body);
       }
       const [, id, action] =
-        path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction))?$/) ?? [];
+        path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction|description))?$/) ?? [];
       if (id) {
         transaction(api, id, action, init?.body);
         return new Response(null, { status: 204 });
@@ -106,13 +106,21 @@ function transaction(api: FakeApi, id: string, action: string | undefined, body:
     api.transactions = api.transactions.filter((item) => item.id !== id);
     return;
   }
-  const changes =
-    action === "keep"
-      ? { needsReview: false }
-      : { categoryId: null, ignoredReason: null, ...(JSON.parse(String(body)) as Correction) };
+  const changes = changesOf(action, body);
   api.transactions = api.transactions.map((item) =>
     item.id === id ? { ...item, ...changes } : item,
   );
+}
+
+function changesOf(action: string, body: unknown): Partial<Transaction> {
+  if (action === "keep") {
+    return { needsReview: false };
+  }
+  if (action === "description") {
+    const { description } = JSON.parse(String(body)) as { description: string | null };
+    return { ownDescription: description };
+  }
+  return { categoryId: null, ignoredReason: null, ...(JSON.parse(String(body)) as Correction) };
 }
 
 function categories(

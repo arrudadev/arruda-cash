@@ -80,7 +80,9 @@ describe("the choice of creating a rule", () => {
     await choose(user, "Categoria", "Lazer");
 
     expect(ruleBox()).not.toBeChecked();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Quando a descrição contém" }),
+    ).not.toBeInTheDocument();
     expect(previews()).toEqual([]);
   });
 
