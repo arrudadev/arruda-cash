@@ -252,6 +252,20 @@ list, so they never disagree with it:
 
 Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
 
+### Commitments
+
+A commitment is a fixed bill or a subscription that the user types, with an estimate of what it costs each month. It is
+planning: it has no link with transactions, categories or rules, nothing says whether it was paid, and what is committed
+in a month is never added to what was [spent](#totals).
+
+- `commitment` has one row for each one, with a `startMonth` and an optional `endMonth`, so nothing is stored by month.
+  `GET /api/commitments?month=` filters in SQL the ones that count in the month, and its `hasAny` tells a user without
+  any from a month without any.
+- Editing one changes the past months too, on purpose, as there is no history of amounts. Ending one is filling its last
+  month: there is no disabled state, nor a list of the ended ones. Deleting takes it out of every month.
+- The total of the month counts all of them, whatever the tab. The month and the tab are in the address of the page, and
+  the amounts only go in request bodies.
+
 ### Synchronizing
 
 A synchronization is a run on the server, which goes on if the browser closes. `POST /api/sync` starts one, or answers
