@@ -6,7 +6,6 @@ import { maxDescriptionLength } from "../lib/transactions";
 interface DescriptionFieldProps {
   value: string;
   onChange: (value: string) => void;
-  /** What is shown when the field is left empty. */
   bankDescription: string;
 }
 

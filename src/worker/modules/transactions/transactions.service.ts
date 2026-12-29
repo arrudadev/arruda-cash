@@ -20,7 +20,6 @@ export interface TransactionList {
   items: {
     id: string;
     date: string;
-    /** As the bank sends it. */
     description: string;
     ownDescription: string | null;
     amountCents: number;
@@ -95,7 +94,6 @@ export class TransactionsService {
     }
   }
 
-  /** `null` or an empty one goes back to the bank description. */
   async rename(userId: string, id: string, description: string | null) {
     const name = description ? { description, searchText: toSearchText(description) } : null;
     if (!(await this.repository.rename(userId, id, name))) {
