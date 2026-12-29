@@ -1,15 +1,149 @@
+import { cn } from "cn";
 import { CalendarCheck } from "lucide-react";
+import { useState } from "react";
 import { EmptyPage } from "@/global/components/empty-page";
+import { LoadError } from "@/global/components/load-error";
+import { MonthPicker } from "@/global/components/month-picker";
 import { Page } from "@/global/components/page";
+import { Badge } from "@/global/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/global/components/ui/tabs";
+import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { formatMonthName } from "@/global/lib/dates";
+import { CommitmentList } from "../components/commitment-list";
+import { CommitmentPanel, type OpenedCommitment } from "../components/commitment-panel";
+import { CommitmentsSkeleton } from "../components/commitments-skeleton";
+import { CommittedTotal } from "../components/committed-total";
+import { NewCommitmentButton } from "../components/new-commitment-button";
+import { useCommitments } from "../hooks/use-commitments";
+import { useMonthAndTab } from "../hooks/use-month-and-tab";
+import { type Commitment, type CommitmentTab, groupByKind, kinds } from "../lib/commitments";
 
 export function CommitmentsPage() {
-  return (
-    <Page title="Compromissos">
+  const isMobile = useIsMobile();
+  const { month, tab, setMonth, setTab } = useMonthAndTab();
+  const commitments = useCommitments(month);
+  const [panel, setPanel] = useState<{ opened: OpenedCommitment; open: boolean }>();
+  const { data } = commitments;
+  const updating = commitments.isPlaceholderData;
+
+  const add = () => setPanel({ opened: { kind: tab === "all" ? "fixed_bill" : tab }, open: true });
+  const edit = (commitment: Commitment) =>
+    setPanel({ opened: { commitment, kind: commitment.kind }, open: true });
+
+  const groups = groupByKind(data?.items ?? []);
+  const shown = groups.filter(({ kind, items }) => items.length && (tab === "all" || tab === kind));
+
+  function list() {
+    // An empty list of the month shown before says nothing about the one being loaded.
+    if (!data || (updating && !shown.length)) {
+      return <CommitmentsSkeleton />;
+    }
+    if (shown.length) {
+      return <CommitmentList groups={shown} month={month} onOpen={edit} />;
+    }
+    if (!data.items.length) {
+      return (
+        <EmptyPage
+          icon={CalendarCheck}
+          title={`Nenhum compromisso em ${formatMonthName(month)}`}
+          description="Escolha outro mês para ver os dele, ou cadastre um que valha neste."
+        />
+      );
+    }
+    // Every tab but the one of all, which is only empty when the month is.
+    const kind = kinds[tab === "all" ? "fixed_bill" : tab];
+    return (
       <EmptyPage
         icon={CalendarCheck}
-        title="Nenhum compromisso ainda"
-        description="Cadastre contas fixas e assinaturas para saber quanto do mês já tem destino. As parcelas do cartão entram sozinhas."
+        title={`${kind.none} em ${formatMonthName(month)}`}
+        description={kind.hint}
+      />
+    );
+  }
+
+  function body() {
+    if (data && !data.hasAny) {
+      return (
+        <EmptyPage
+          icon={CalendarCheck}
+          title="Nenhum compromisso ainda"
+          description="Cadastre contas fixas e assinaturas para saber quanto do mês já tem destino."
+        />
+      );
+    }
+    if (!data && commitments.isError) {
+      return <LoadError onRetry={() => commitments.refetch()} retrying={commitments.isFetching} />;
+    }
+    return (
+      <Tabs
+        value={tab}
+        onValueChange={(value: CommitmentTab) => setTab(value)}
+        className="flex-1 gap-4 md:gap-6"
+      >
+        <CommittedTotal month={month} items={updating ? undefined : data?.items} />
+        <TabsList className="max-md:w-full">
+          <PageTab value="all" label="Todos" count={data?.items.length} />
+          {groups.map(({ kind, items }) => (
+            <PageTab
+              key={kind}
+              value={kind}
+              // The whole names do not fit beside each other on a phone.
+              label={isMobile ? kinds[kind].shortGroup : kinds[kind].group}
+              count={data && items.length}
+            />
+          ))}
+        </TabsList>
+        <TabsContent value={tab} className="flex flex-col">
+          <div
+            aria-busy={updating}
+            className={cn("flex flex-1 flex-col transition-opacity", updating && "opacity-50")}
+          >
+            {list()}
+          </div>
+        </TabsContent>
+      </Tabs>
+    );
+  }
+
+  const monthPicker = (className?: string) => (
+    <MonthPicker month={month} onChange={setMonth} {...(className && { className })} />
+  );
+
+  return (
+    <Page
+      title="Compromissos"
+      actions={
+        <>
+          {!isMobile && monthPicker()}
+          <NewCommitmentButton iconOnly={isMobile} onClick={add} />
+        </>
+      }
+    >
+      {isMobile && monthPicker("w-full")}
+      {body()}
+      {/* Outside of the list, so that adding the first one does not remount the panel. */}
+      <CommitmentPanel
+        opened={panel?.opened}
+        month={month}
+        open={!!panel?.open}
+        onClose={() => setPanel((current) => current && { ...current, open: false })}
       />
     </Page>
+  );
+}
+
+function PageTab({
+  value,
+  label,
+  count,
+}: {
+  value: CommitmentTab;
+  label: string;
+  count?: number | undefined;
+}) {
+  return (
+    <TabsTrigger value={value} className="max-md:px-2">
+      {label} {count !== undefined && <Badge variant="secondary">{count}</Badge>}
+    </TabsTrigger>
   );
 }

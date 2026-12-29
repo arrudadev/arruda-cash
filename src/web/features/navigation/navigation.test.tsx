@@ -18,6 +18,7 @@ const session = { user: { id: "1", name: "Ana", email: "ana@example.com" }, sess
 const answers: Record<string, unknown> = {
   "/api/accounts": { canSync: true, firstChoice: false, banks: [] },
   "/api/categories": [],
+  "/api/commitments": { hasAny: false, items: [] },
   "/api/rules": [],
   "/api/sync": { state: "idle", lastCompletedAt: null, added: 0, failedAccountIds: [] },
   "/api/transactions/search": {
