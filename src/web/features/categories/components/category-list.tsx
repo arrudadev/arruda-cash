@@ -1,4 +1,5 @@
 import { ChevronRight } from "lucide-react";
+import { ListFrame } from "@/global/components/list-frame";
 import {
   Table,
   TableBody,
@@ -8,6 +9,7 @@ import {
   TableRow,
 } from "@/global/components/ui/table";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { useListView } from "@/global/hooks/use-list-view";
 import { plural } from "@/global/lib/plural";
 import type { Category } from "../lib/categories";
 import { ColorDot } from "./color-dot";
@@ -19,66 +21,73 @@ interface CategoryListProps {
 
 export function CategoryList({ categories, onEdit }: CategoryListProps) {
   const isMobile = useIsMobile();
+  const view = useListView({ items: categories, searchedTexts: ({ name }) => [name] });
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
-      {isMobile ? (
-        <ul>
-          {categories.map((category) => (
-            <li
-              key={category.id}
-              className="relative flex min-h-16 items-center gap-3 border-t px-4 py-3 first:border-t-0"
-            >
-              <ColorDot color={category.color} />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <OpenButton category={category} onEdit={onEdit} />
-                <span className="text-sm text-muted-foreground">
-                  {category.transactionCount
-                    ? plural(category.transactionCount, "lançamento", "lançamentos")
-                    : "Nenhum lançamento"}
-                </span>
-              </div>
-              <Chevron />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Table className="table-fixed">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="px-4 text-muted-foreground">Categoria</TableHead>
-              <TableHead className="w-32 px-4 text-right text-muted-foreground">
-                Lançamentos
-              </TableHead>
-              <TableHead className="w-12 px-4">
-                <span className="sr-only">Abrir</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {categories.map((category) => (
-              <TableRow key={category.id} className="relative h-13">
-                <TableCell className="px-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <ColorDot color={category.color} />
-                    <OpenButton category={category} onEdit={onEdit} />
-                  </div>
-                </TableCell>
-                <TableCell className="px-4 text-right text-muted-foreground tabular-nums">
-                  {category.transactionCount}
-                </TableCell>
-                <TableCell className="px-4">
-                  <Chevron />
-                </TableCell>
-              </TableRow>
+    <ListFrame
+      view={view}
+      searchLabel="Buscar categoria"
+      notFoundTitle="Nenhuma categoria encontrada"
+    >
+      <div className="overflow-hidden rounded-xl border bg-card">
+        {isMobile ? (
+          <ul>
+            {view.shown.map((category) => (
+              <li
+                key={category.id}
+                className="relative flex min-h-16 items-center gap-3 border-t px-4 py-3 first:border-t-0"
+              >
+                <ColorDot color={category.color} />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <OpenButton category={category} onEdit={onEdit} />
+                  <span className="text-sm text-muted-foreground">
+                    {category.transactionCount
+                      ? plural(category.transactionCount, "lançamento", "lançamentos")
+                      : "Nenhum lançamento"}
+                  </span>
+                </div>
+                <Chevron />
+              </li>
             ))}
-          </TableBody>
-        </Table>
-      )}
-      <p className="border-t px-4 py-3 text-sm text-muted-foreground">
-        {plural(categories.length, "categoria", "categorias")}
-      </p>
-    </div>
+          </ul>
+        ) : (
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="px-4 text-muted-foreground">Categoria</TableHead>
+                <TableHead className="w-32 px-4 text-right text-muted-foreground">
+                  Lançamentos
+                </TableHead>
+                <TableHead className="w-12 px-4">
+                  <span className="sr-only">Abrir</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {view.shown.map((category) => (
+                <TableRow key={category.id} className="relative h-13">
+                  <TableCell className="px-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ColorDot color={category.color} />
+                      <OpenButton category={category} onEdit={onEdit} />
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-4 text-right text-muted-foreground tabular-nums">
+                    {category.transactionCount}
+                  </TableCell>
+                  <TableCell className="px-4">
+                    <Chevron />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        <p className="border-t px-4 py-3 text-sm text-muted-foreground">
+          {plural(categories.length, "categoria", "categorias")}
+        </p>
+      </div>
+    </ListFrame>
   );
 }
 
