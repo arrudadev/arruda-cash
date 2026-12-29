@@ -753,6 +753,21 @@ describe("search sorted", () => {
     await expect(sorted(owner, { key: "description", direction })).resolves.toEqual(expected);
   });
 
+  it("sorts by description without the blanks that the screen does not show", async () => {
+    const { owner, account } = await scenario();
+    await saveOnSuccessiveDays(owner, account.id, [
+      { description: "  Caju" },
+      { description: "abacaxi" },
+      { description: "\t\n\u00a0Banana" },
+    ]);
+
+    await expect(sorted(owner, { key: "description", direction: "asc" })).resolves.toEqual([
+      "abacaxi",
+      "\t\n\u00a0Banana",
+      "  Caju",
+    ]);
+  });
+
   it.each<[Direction, string[]]>([
     ["desc", ["Big expense", "Small expense", "Small refund", "Big refund"]],
     ["asc", ["Big refund", "Small refund", "Small expense", "Big expense"]],
