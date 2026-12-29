@@ -15,7 +15,7 @@ import { Spinner } from "@/global/components/ui/spinner";
 import { useCorrectTransaction } from "../hooks/use-correct-transaction";
 import { useRenameTransaction } from "../hooks/use-rename-transaction";
 import { formatDate, formatMonthName } from "../lib/dates";
-import { correctionErrorMessage } from "../lib/error-message";
+import { correctionErrorMessage, renameErrorMessage } from "../lib/error-message";
 import {
   type Correction,
   formatAmount,
@@ -82,7 +82,7 @@ export function TransactionPanel({
     (search.failed || (!search.updating && !!search.preview?.matches));
   const canSave = !!correction && (!newRule || takesIt);
   const pending = rename.isPending || correct.isPending || saveRule.isPending;
-  const failure = rename.error ?? (newRule ? saveRule.error : correct.error);
+  const failure = newRule ? saveRule.error : correct.error;
 
   function change(changes: Partial<Draft>) {
     if (opened) {
@@ -177,8 +177,12 @@ export function TransactionPanel({
         </>
       }
     >
-      {failure && (
-        <SaveError message={correctionErrorMessage(failure) ?? ruleErrorMessage(failure)} />
+      {rename.error ? (
+        <SaveError message={renameErrorMessage(rename.error)} />
+      ) : (
+        failure && (
+          <SaveError message={correctionErrorMessage(failure) ?? ruleErrorMessage(failure)} />
+        )
       )}
       {transaction && (
         <>
