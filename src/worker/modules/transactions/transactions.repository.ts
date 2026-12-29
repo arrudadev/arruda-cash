@@ -334,9 +334,8 @@ export class TransactionsRepository {
    */
   async rename(userId: string, id: string, name: OwnName | null) {
     const description = name?.description ?? null;
-    // Compared in the statement, so that a sync cannot change the bank description in between. By default, SQLite
-    // trims only spaces, and the name also comes without tabs, line breaks and no-break spaces.
-    const differs = sql`${description} <> trim(${bankTransaction.description}, char(9, 10, 13, 32, 160))`;
+    // Compared in the statement, so that a sync cannot change the bank description in between.
+    const differs = sql`${description} <> ${withoutBlanks(bankTransaction.description)}`;
     const renamed = await this.database
       .update(bankTransaction)
       .set({
@@ -613,10 +612,10 @@ export class TransactionsRepository {
 function sortedBy(order: TransactionOrder): SQL[] {
   const towards = order.direction === "asc" ? asc : desc;
   switch (order.key) {
-    case "description":
-      return [
-        towards(sql`coalesce(${bankTransaction.ownSearchText}, ${bankTransaction.searchText})`),
-      ];
+    case "description": {
+      const shown = sql`coalesce(${bankTransaction.ownSearchText}, ${bankTransaction.searchText})`;
+      return [towards(withoutBlanks(shown))];
+    }
     case "amount":
       // Expenses are negative, so the biggest one is the lowest amount.
       return [(order.direction === "desc" ? asc : desc)(bankTransaction.amountCents)];
@@ -631,6 +630,11 @@ function sortedBy(order: TransactionOrder): SQL[] {
       return [asc(group), towards(positionIn(order.ids, transactionCorrection.categoryId))];
     }
   }
+}
+
+// By default, SQLite trims only spaces. A bank description may start with others, which the screen does not show.
+function withoutBlanks(text: SQL | SQLiteColumn) {
+  return sql`trim(${text}, char(9, 10, 13, 32, 160))`;
 }
 
 // One parameter for all the IDs, because D1 accepts 100 in a statement.

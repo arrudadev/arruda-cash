@@ -259,7 +259,8 @@ and a `direction`. Without one, the list goes from the newest to the oldest.
 
 - The whole list is sorted in SQL, before the page is cut. The newest goes first among the equal ones, so that pages
   do not repeat or skip any.
-- The description is the one shown, compared without accents or case. By amount, `desc` starts from the biggest
+- The description is the one shown, compared without accents, case or the blanks around it. Unlike in names, its
+  digits are compared one by one. By amount, `desc` starts from the biggest
   expense and ends with the refunds, and `asc` is the opposite.
 - The names of the categories and of the accounts belong to other modules, so their services give the IDs in the order
   of the names that the user sees, and the repository receives them in one JSON parameter. Numbers in a name count as
@@ -357,7 +358,8 @@ features/<feature>/
   address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
   does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.
 - A [sorted](#sorting) list of transactions has no days: it shows the date of each one, and the headers of the table,
-  or the filters on mobile, change the sort.
+  or the filters on mobile, change the sort. Between `md` and `lg` the column of the account is hidden, and its header
+  with it.
 - The API sends the categories and the rules whole, so their lists search, sort and page in the browser, with
   `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
   only in the state of the list. Text is compared without accents or case.
