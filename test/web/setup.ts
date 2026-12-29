@@ -16,4 +16,7 @@ if (typeof window !== "undefined") {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  if (typeof localStorage !== "undefined") {
+    localStorage.clear();
+  }
 });

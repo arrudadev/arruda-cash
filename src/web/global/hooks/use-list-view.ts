@@ -1,7 +1,11 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useSearchParams } from "react-router";
+import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
 import { normalizeText } from "@/global/lib/normalize-text";
+import { pageCount } from "@/global/lib/page-count";
 import { nextSort, type Sort, type SortColumn, sortBy } from "@/global/lib/sort";
+
+type Param = "page" | "sort" | "order";
 
 interface ListViewOptions<Item, Key extends string> {
   /** In the order of the list when it is not sorted. */
@@ -12,8 +16,8 @@ interface ListViewOptions<Item, Key extends string> {
 }
 
 /**
- * What a list that is all in the browser shows. The sort is in the address. The search is not, because it may be
- * personal.
+ * What a list that is all in the browser shows. The page and the sort are in the address. The search is not, because
+ * it may be personal.
  */
 export function useListView<Item, Key extends string>({
   items,
@@ -22,6 +26,7 @@ export function useListView<Item, Key extends string>({
 }: ListViewOptions<Item, Key>) {
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState("");
+  const [pageSize, setPageSize] = usePageSize();
 
   // The address may have been typed.
   const key = params.get("sort");
@@ -30,6 +35,8 @@ export function useListView<Item, Key extends string>({
     key && Object.hasOwn(columns, key) && (direction === "asc" || direction === "desc")
       ? { key: key as Key, direction }
       : undefined;
+  const asked = Number(params.get("page"));
+  const askedPage = Number.isSafeInteger(asked) && asked > 0 ? asked : 1;
 
   const query = normalizeText(text.trim());
   const found = query
@@ -37,31 +44,70 @@ export function useListView<Item, Key extends string>({
         searchedTexts(item).some((searched) => normalizeText(searched).includes(query)),
       )
     : items;
-  const shown = sort ? sortBy(found, columns[sort.key].value, sort.direction) : found;
+  const sorted = sort ? sortBy(found, columns[sort.key].value, sort.direction) : found;
+  const lastPage = pageCount(sorted.length, pageSize);
+  const page = Math.min(askedPage, lastPage);
+  const shown = sorted.slice((page - 1) * pageSize, page * pageSize);
+
+  /** Goes back to the first page, unless `changes` has one. */
+  function change(changes: Partial<Record<Param, string>>, options?: { replace: boolean }) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("page");
+      for (const [name, value] of Object.entries(changes)) {
+        if (value) {
+          next.set(name, value);
+        } else {
+          next.delete(name);
+        }
+      }
+      return next;
+    }, options);
+  }
+
+  function setPage(value: number, options?: { replace: boolean }) {
+    change({ ...(value > 1 && { page: String(value) }) }, options);
+  }
+
+  function firstPage() {
+    if (askedPage > 1) {
+      setPage(1, { replace: true });
+    }
+  }
+
+  // Only when the list itself changes: a new search or size is rendered before the address loses its page, and
+  // correcting it then would take the place of going back to the first one.
+  const correctAddress = useEffectEvent((_count: number) => {
+    if (askedPage > lastPage) {
+      setPage(lastPage, { replace: true });
+    }
+  });
+  useEffect(() => correctAddress(items.length), [items.length]);
 
   function setSort(next: Sort<Key> | undefined) {
-    setParams((current) => {
-      const changed = new URLSearchParams(current);
-      if (next) {
-        changed.set("sort", next.key);
-        changed.set("order", next.direction);
-      } else {
-        changed.delete("sort");
-        changed.delete("order");
-      }
-      return changed;
-    });
+    change({ sort: next?.key ?? "", order: next?.direction ?? "" });
   }
 
   return {
     text,
-    setText,
+    setText: (value: string) => {
+      setText(value);
+      firstPage();
+    },
     columns,
     sort,
     setSort,
     toggleSort: (column: Key) => setSort(nextSort(sort, column, columns[column])),
     directionOf: (column: Key) => (sort?.key === column ? sort.direction : undefined),
     shown,
+    total: sorted.length,
+    page,
+    setPage,
+    pageSize,
+    setPageSize: (size: PageSize) => {
+      setPageSize(size);
+      firstPage();
+    },
   };
 }
 

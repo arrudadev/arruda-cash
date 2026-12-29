@@ -1,6 +1,7 @@
 import { SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyPage } from "@/global/components/empty-page";
+import { Pagination } from "@/global/components/pagination";
 import { SearchField } from "@/global/components/search-field";
 import { SortSelect } from "@/global/components/sort-select";
 import { Button } from "@/global/components/ui/button";
@@ -11,6 +12,8 @@ interface ListFrameProps<Item, Key extends string> {
   view: ListView<Item, Key>;
   searchLabel: string;
   notFoundTitle: string;
+  /** What the list has, in the singular and in the plural. */
+  noun: [one: string, many: string];
   /** The list, when the search finds something. */
   children: ReactNode;
 }
@@ -19,6 +22,7 @@ export function ListFrame<Item, Key extends string>({
   view,
   searchLabel,
   notFoundTitle,
+  noun,
   children,
 }: ListFrameProps<Item, Key>) {
   const isMobile = useIsMobile();
@@ -41,8 +45,18 @@ export function ListFrame<Item, Key extends string>({
           />
         )}
       </search>
-      {view.shown.length ? (
-        children
+      {view.total ? (
+        <>
+          {children}
+          <Pagination
+            page={view.page}
+            pageSize={view.pageSize}
+            total={view.total}
+            noun={noun}
+            onChange={view.setPage}
+            onPageSizeChange={view.setPageSize}
+          />
+        </>
       ) : (
         <EmptyPage icon={SearchX} title={notFoundTitle} description="Nada combina com a sua busca.">
           <Button variant="outline" onClick={() => view.setText("")}>

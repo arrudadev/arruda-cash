@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -268,6 +268,184 @@ describe("sorting on mobile", () => {
     await choose(user, "Ordem padrão");
     expect(shown()).toEqual(["PADARIA EXEMPLO", "FARMACIA EXEMPLO", "PAGAMENTO FATURA"]);
     expect(router.state.location.search).toBe("?tab=rules");
+  });
+});
+
+const range = () => within(panel()).getByText(/^\d+ a \d+ de \d+/).textContent;
+const next = () => screen.getByRole("button", { name: "Próxima página" });
+const previous = () => screen.getByRole("button", { name: "Página anterior" });
+const sizeSelect = () => screen.getByRole("combobox", { name: "Itens por página" });
+async function chooseSize(user: UserEvent, size: number) {
+  await user.click(sizeSelect());
+  await user.click(await screen.findByRole("option", { name: `${size} por página` }));
+}
+const manyRules = (count: number, text = "LOJA", first = 1) =>
+  Array.from({ length: count }, (_, index) =>
+    rule({ id: `${text}-${first + index}`, text: `${text} ${first + index}` }),
+  );
+const manyCategories = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    category({ id: `category-${index + 1}`, name: `Categoria ${index + 1}` }),
+  );
+const address = () => router.state.location.search;
+
+describe.each([
+  ["desktop", () => {}],
+  ["mobile", stubMobileViewport],
+])("pagination on %s", (_, arrange) => {
+  beforeEach(() => {
+    arrange();
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    api.categories = manyCategories(64);
+    api.rules = manyRules(64);
+  });
+
+  it.each([
+    ["", "categorias", "Categoria"],
+    ["?tab=rules", "regras", "LOJA"],
+  ])("goes through the pages: %s", async (initial, noun, name) => {
+    const user = await open(initial);
+    expect(range()).toBe(`1 a 25 de 64 ${noun}`);
+    expect(shown()).toHaveLength(25);
+    expect(previous()).toBeDisabled();
+
+    await user.click(next());
+    expect(shown()[0]).toBe(`${name} 26`);
+    expect(new URLSearchParams(address()).get("page")).toBe("2");
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+
+    await user.click(next());
+    expect(range()).toBe(`51 a 64 de 64 ${noun}`);
+    expect(next()).toBeDisabled();
+
+    await user.click(previous());
+    await user.click(previous());
+    expect(shown()[0]).toBe(`${name} 1`);
+    expect(new URLSearchParams(address()).has("page")).toBe(false);
+  });
+
+  it("has the chosen size, from the first page, in both tabs and the next time", async () => {
+    const user = await open("?tab=rules&page=3");
+    expect(sizeSelect()).toHaveTextContent("25 por página");
+
+    await chooseSize(user, 50);
+
+    expect(range()).toBe("1 a 50 de 64 regras");
+    expect(shown()).toHaveLength(50);
+    expect(address()).toBe("?tab=rules");
+    expect(localStorage.getItem("pageSize")).toBe("50");
+
+    await user.click(tab(/^Categorias/));
+    expect(range()).toBe("1 a 50 de 64 categorias");
+
+    cleanup();
+    await open("?tab=rules");
+    expect(range()).toBe("1 a 50 de 64 regras");
+  });
+
+  it("goes back to the first page when the search changes", async () => {
+    api.rules = [...manyRules(40), ...manyRules(24, "PADARIA")];
+    const user = await open("?tab=rules&page=3");
+
+    await user.type(searchField("Buscar regra"), "loja");
+
+    await waitFor(() => expect(address()).toBe("?tab=rules"));
+    expect(range()).toBe("1 a 25 de 40 regras");
+
+    await user.click(next());
+    await user.clear(searchField("Buscar regra"));
+
+    await waitFor(() => expect(address()).toBe("?tab=rules"));
+    expect(range()).toBe("1 a 25 de 64 regras");
+  });
+});
+
+describe("pagination", () => {
+  beforeEach(() => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    api.rules = manyRules(120);
+  });
+
+  it("goes back to the first page when a larger size still has several", async () => {
+    const user = await open("?tab=rules&page=5");
+
+    await chooseSize(user, 50);
+
+    await waitFor(() => expect(address()).toBe("?tab=rules"));
+    expect(range()).toBe("1 a 50 de 120 regras");
+  });
+
+  it("goes back to the first page when the sort changes", async () => {
+    const user = await open("?tab=rules&page=2");
+
+    await user.click(screen.getByRole("button", { name: "Quando a descrição contém" }));
+
+    expect(address()).toBe("?tab=rules&sort=text&order=asc");
+    expect(range()).toBe("1 a 25 de 120 regras");
+  });
+
+  it("goes to the last page when the address is past it", async () => {
+    await open("?tab=rules&page=9");
+
+    expect(range()).toBe("101 a 120 de 120 regras");
+    await waitFor(() => expect(address()).toBe("?tab=rules&page=5"));
+  });
+
+  it.each(["?tab=rules&page=0", "?tab=rules&page=-1", "?tab=rules&page=1.5", "?tab=rules&page=x"])(
+    "ignores what makes no sense in the address: %s",
+    async (initial) => {
+      await open(initial);
+
+      expect(range()).toBe("1 a 25 de 120 regras");
+    },
+  );
+
+  it.each(["", "?tab=rules"])(
+    "goes to the page before when the last one empties: %s",
+    async (initial) => {
+      api.categories = manyCategories(26);
+      api.rules = manyRules(26);
+      const user = await open(initial);
+      await user.click(next());
+
+      await user.click(within(panel()).getByRole("button", { name: / 26$/ }));
+      await user.click(await screen.findByRole("button", { name: "Excluir" }));
+      await user.click(
+        await screen.findByRole("button", { name: initial ? "Excluir regra" : "Excluir" }),
+      );
+
+      await waitFor(() => expect(range()).toMatch(/^1 a 25 de 25 /));
+      await waitFor(() => expect(new URLSearchParams(address()).has("page")).toBe(false));
+    },
+  );
+
+  it.each(["10", "abc", ""])("has 25 when what was stored is not a size: %s", async (stored) => {
+    localStorage.setItem("pageSize", stored);
+
+    await open("?tab=rules");
+
+    expect(range()).toBe("1 a 25 de 120 regras");
+  });
+
+  it("can still choose a size when the storage of the browser is blocked", async () => {
+    const blocked = () => {
+      throw new DOMException("Blocked", "SecurityError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    const user = await open("?tab=rules");
+
+    await chooseSize(user, 100);
+
+    expect(range()).toBe("1 a 100 de 120 regras");
+  });
+
+  it("has none when the search finds nothing", async () => {
+    const user = await open("?tab=rules");
+
+    await user.type(searchField("Buscar regra"), "nada disso");
+
+    expect(screen.queryByRole("navigation", { name: "Paginação" })).not.toBeInTheDocument();
   });
 });
 

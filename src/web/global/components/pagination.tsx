@@ -1,5 +1,13 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/global/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/global/components/ui/select";
+import { type PageSize, pageSizes } from "@/global/hooks/use-page-size";
 import { pageCount } from "@/global/lib/page-count";
 import { plural } from "@/global/lib/plural";
 
@@ -10,9 +18,18 @@ interface PaginationProps {
   /** What is counted, in the singular and in the plural. */
   noun: [one: string, many: string];
   onChange: (page: number) => void;
+  /** Without it, the size of the page cannot be chosen. */
+  onPageSizeChange?: (size: PageSize) => void;
 }
 
-export function Pagination({ page, pageSize, total, noun, onChange }: PaginationProps) {
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  noun,
+  onChange,
+  onPageSizeChange,
+}: PaginationProps) {
   const pages = pageCount(total, pageSize);
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, total);
@@ -30,6 +47,20 @@ export function Pagination({ page, pageSize, total, noun, onChange }: Pagination
       <p>
         {first} a {last} de {plural(total, ...noun)}
       </p>
+      {onPageSizeChange && (
+        <Select value={pageSize} onValueChange={(size) => onPageSizeChange(size as PageSize)}>
+          <SelectTrigger aria-label="Itens por página">
+            <SelectValue>{pageSize} por página</SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            {pageSizes.map((size) => (
+              <SelectItem key={size} value={size}>
+                {size} por página
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       {pages > 1 && (
         <div className="flex items-center gap-3">
           <Button

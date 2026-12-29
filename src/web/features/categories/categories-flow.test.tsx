@@ -59,13 +59,13 @@ describe("categories list", () => {
     const table = screen.getByRole("table");
     expect(within(table).getByRole("button", { name: "Mercado" })).toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "Lazer" })).toBeInTheDocument();
-    expect(screen.getByText("2 categorias")).toBeInTheDocument();
+    expect(screen.getByText("1 a 2 de 2 categorias")).toBeInTheDocument();
   });
 
   it("counts a single one in the singular", async () => {
     await open([category()]);
 
-    expect(screen.getByText("1 categoria")).toBeInTheDocument();
+    expect(screen.getByText("1 a 1 de 1 categoria")).toBeInTheDocument();
   });
 
   it("invites to create the first one", async () => {
@@ -281,7 +281,7 @@ describe("delete category", () => {
       { method: "DELETE", path: "/api/categories/category-2", body: undefined },
     ]);
     expect(screen.queryByRole("button", { name: "Lazer" })).not.toBeInTheDocument();
-    expect(screen.getByText("1 categoria")).toBeInTheDocument();
+    expect(screen.getByText("1 a 1 de 1 categoria")).toBeInTheDocument();
   });
 
   it("keeps the category and the panel when cancelled", async () => {
