@@ -431,6 +431,22 @@ describe("pagination", () => {
     },
   );
 
+  it("drops from the address a page that the search no longer has after an edit", async () => {
+    api.rules = manyRules(26);
+    const user = await open("?tab=rules");
+    await user.type(searchField("Buscar regra"), "loja");
+    await user.click(next());
+
+    await user.click(within(panel()).getByRole("button", { name: "LOJA 26" }));
+    const text = await screen.findByRole("textbox", { name: "Quando a descrição contém" });
+    await user.clear(text);
+    await user.type(text, "PADARIA");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => expect(address()).toBe("?tab=rules"));
+    expect(range()).toBe("1 a 25 de 25 regras");
+  });
+
   it.each(["10", "abc", ""])("has 25 when what was stored is not a size: %s", async (stored) => {
     localStorage.setItem("pageSize", stored);
 
