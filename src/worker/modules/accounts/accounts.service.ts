@@ -38,6 +38,9 @@ const typeOrder: Record<BankAccount["type"], number> = {
   savings: 2,
 };
 
+// Numbers in a name count as numbers, as in the lists that the web app sorts.
+const names = new Intl.Collator("pt-BR", { numeric: true });
+
 export function isFirstChoice(accounts: BankAccount[]) {
   return accounts.length > 0 && accounts.every((account) => !account.reviewedAt);
 }
@@ -84,7 +87,13 @@ export class AccountsService {
   // With the accounts that are off, which may still have transactions.
   async listIdsByName(userId: string) {
     const accounts = await this.repository.listAccounts(userId);
-    return accounts.sort(byName).map(({ id }) => id);
+    // By ID among equal names, so that each page of a sorted list is cut from the same order.
+    return accounts
+      .sort(
+        (first, second) =>
+          names.compare(nameOf(first), nameOf(second)) || first.id.localeCompare(second.id),
+      )
+      .map(({ id }) => id);
   }
 
   async listToImport(userId: string): Promise<AccountToImport[]> {
@@ -122,11 +131,13 @@ export class AccountsService {
   }
 }
 
-function byName(first: BankAccount, second: BankAccount) {
-  const nameOf = (account: BankAccount) => account.displayName ?? account.originalName;
-  return nameOf(first).localeCompare(nameOf(second), "pt-BR");
+function nameOf(account: BankAccount) {
+  return account.displayName ?? account.originalName;
 }
 
 function byTypeThenName(first: BankAccount, second: BankAccount) {
-  return typeOrder[first.type] - typeOrder[second.type] || byName(first, second);
+  return (
+    typeOrder[first.type] - typeOrder[second.type] ||
+    nameOf(first).localeCompare(nameOf(second), "pt-BR")
+  );
 }

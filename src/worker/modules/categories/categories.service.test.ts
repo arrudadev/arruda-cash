@@ -71,6 +71,17 @@ describe("listIdsByName", () => {
   });
 });
 
+describe("listIdsByName, of names that are alike", () => {
+  it("compares their numbers as numbers, and orders the equal ones by ID", async () => {
+    const userId = await createUser();
+    const idOf = async (name: string) => (await service.create(userId, { name, color: "blue" })).id;
+    const ten = await idOf("Meta 10");
+    const twos = [await idOf("Meta 2"), await idOf("Meta 02")].toSorted();
+
+    await expect(service.listIdsByName(userId)).resolves.toEqual([...twos, ten]);
+  });
+});
+
 describe("create", () => {
   it("returns the new category", async () => {
     const userId = await createUser();

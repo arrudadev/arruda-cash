@@ -11,6 +11,9 @@ export type CategoryInput = Pick<CategoryData, "name" | "color">;
 
 export type ListedCategory = Category & { transactionCount: number; ruleCount: number };
 
+// Numbers in a name count as numbers, as in the lists that the web app sorts.
+const names = new Intl.Collator("pt-BR", { numeric: true });
+
 export class CategoriesService {
   constructor(
     private readonly repository: CategoriesRepository,
@@ -27,12 +30,18 @@ export class CategoriesService {
         ...category,
         ...(counts.get(category.id) ?? { transactionCount: 0, ruleCount: 0 }),
       }))
-      .sort(byName);
+      .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
   }
 
   async listIdsByName(userId: string) {
     const categories = await this.repository.listByUser(userId);
-    return categories.sort(byName).map(({ id }) => id);
+    // By ID among equal names, so that each page of a sorted list is cut from the same order.
+    return categories
+      .sort(
+        (first, second) =>
+          names.compare(first.name, second.name) || first.id.localeCompare(second.id),
+      )
+      .map(({ id }) => id);
   }
 
   async assertExists(userId: string, id: string) {
@@ -80,10 +89,6 @@ export class CategoriesService {
       throw new NotFoundError("Category not found");
     }
   }
-}
-
-function byName(first: Category, second: Category) {
-  return first.name.localeCompare(second.name, "pt-BR");
 }
 
 // An accented letter may arrive as one character or as two, and both are the same name.

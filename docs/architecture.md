@@ -262,7 +262,8 @@ and a `direction`. Without one, the list goes from the newest to the oldest.
 - The description is the one shown, compared without accents or case. By amount, `desc` starts from the biggest
   expense and ends with the refunds, and `asc` is the opposite.
 - The names of the categories and of the accounts belong to other modules, so their services give the IDs in the order
-  of the names that the user sees, and the repository receives them in one JSON parameter.
+  of the names that the user sees, and the repository receives them in one JSON parameter. Numbers in a name count as
+  numbers, and equal names are ordered by ID, so that every page is cut from the same order.
 - By category, what has none goes after the others in both directions, and what is ignored after that.
 
 ### Commitments
