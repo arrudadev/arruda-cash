@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { createApp } from "@worker/app";
 import { createPlatform } from "@worker/platform/platform";
 import { beforeAll, describe, expect, it } from "vitest";
+import { createInstallment } from "../../../../test/worker/create-installment";
 import { type Person, signIn } from "../../../../test/worker/sign-in";
 import type { CommitmentData } from "./commitments.repository";
 import type { MonthCommitments } from "./commitments.service";
@@ -71,8 +72,16 @@ describe("GET /api/commitments", () => {
   it("returns only what belongs to who asks, with the fields that are shown", async () => {
     const mine = await add(ana, { name: "Só da Ana" });
 
-    await expect(listOf(ana)).resolves.toEqual({ hasAny: true, items: [mine] });
-    await expect(listOf(bia, "2027-01")).resolves.toEqual({ hasAny: false, items: [] });
+    await expect(listOf(ana)).resolves.toEqual({
+      hasAny: true,
+      items: [mine],
+      installments: [],
+    });
+    await expect(listOf(bia, "2027-01")).resolves.toEqual({
+      hasAny: false,
+      items: [],
+      installments: [],
+    });
   });
 
   it("returns only what counts in the month", async () => {
@@ -82,6 +91,22 @@ describe("GET /api/commitments", () => {
     await expect(ids("2028-03")).resolves.toContain(id);
     await expect(ids("2028-02")).resolves.not.toContain(id);
     await expect(ids("2028-04")).resolves.not.toContain(id);
+  });
+
+  it("returns the installments of who asks, with the fields that are shown", async () => {
+    const id = await createInstallment(ana.id, { date: "2031-05-14" });
+
+    expect((await listOf(ana, "2031-05")).installments).toEqual([
+      {
+        id,
+        description: "Loja Exemplo",
+        date: "2031-05-14",
+        amountCents: 8990,
+        number: 3,
+        total: 10,
+      },
+    ]);
+    expect((await listOf(bia, "2031-05")).installments).toEqual([]);
   });
 
   it.each(["", "?month=2027-13", "?month=2027-1", "?month=2027-01-15", "?month=janeiro"])(

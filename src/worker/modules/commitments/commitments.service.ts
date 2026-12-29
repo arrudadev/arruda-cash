@@ -1,20 +1,29 @@
+import type {
+  Installment,
+  InstallmentsService,
+} from "@worker/modules/transactions/installments.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import type { Commitment, CommitmentData, CommitmentsRepository } from "./commitments.repository";
 
 export interface MonthCommitments {
   hasAny: boolean;
   items: Commitment[];
+  installments: Installment[];
 }
 
 export class CommitmentsService {
-  constructor(private readonly repository: CommitmentsRepository) {}
+  constructor(
+    private readonly repository: CommitmentsRepository,
+    private readonly installments: InstallmentsService,
+  ) {}
 
   async list(userId: string, month: string): Promise<MonthCommitments> {
-    const [hasAny, items] = await Promise.all([
+    const [hasAny, items, installments] = await Promise.all([
       this.repository.hasAny(userId),
       this.repository.listByMonth(userId, month),
+      this.installments.listByMonth(userId, month),
     ]);
-    return { hasAny, items: items.sort(byDueDayAndName) };
+    return { hasAny, items: items.sort(byDueDayAndName), installments };
   }
 
   async create(userId: string, data: CommitmentData) {

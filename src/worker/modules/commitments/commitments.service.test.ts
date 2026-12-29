@@ -1,12 +1,19 @@
 import { env } from "cloudflare:workers";
+import { InstallmentsService } from "@worker/modules/transactions/installments.service";
+import { TransactionsRepository } from "@worker/modules/transactions/transactions.repository";
 import { createDatabase } from "@worker/platform/database/database";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import { describe, expect, it } from "vitest";
+import { createInstallment } from "../../../../test/worker/create-installment";
 import { createUser } from "../../../../test/worker/create-user";
 import { type CommitmentData, CommitmentsRepository } from "./commitments.repository";
 import { CommitmentsService } from "./commitments.service";
 
-const service = new CommitmentsService(new CommitmentsRepository(createDatabase(env.DB)));
+const database = createDatabase(env.DB);
+const service = new CommitmentsService(
+  new CommitmentsRepository(database),
+  new InstallmentsService(new TransactionsRepository(database)),
+);
 
 function commitmentData(changes: Partial<CommitmentData> = {}): CommitmentData {
   return {
@@ -58,13 +65,35 @@ describe("list", () => {
   it("tells that the user has commitments when none counts in the month", async () => {
     const { owner } = await scenario();
 
-    await expect(service.list(owner, "2026-12")).resolves.toEqual({ hasAny: true, items: [] });
+    await expect(service.list(owner, "2026-12")).resolves.toEqual({
+      hasAny: true,
+      items: [],
+      installments: [],
+    });
   });
 
   it("tells that there is none, whatever another user has", async () => {
     const { other } = await scenario();
 
-    await expect(service.list(other, "2027-01")).resolves.toEqual({ hasAny: false, items: [] });
+    await expect(service.list(other, "2027-01")).resolves.toEqual({
+      hasAny: false,
+      items: [],
+      installments: [],
+    });
+  });
+});
+
+describe("list installments", () => {
+  it("returns those of the month, without counting them as commitments", async () => {
+    const [owner, other] = [await createUser(), await createUser()];
+    const id = await createInstallment(owner);
+
+    const list = await service.list(owner, "2027-01");
+
+    expect(list.hasAny).toBe(false);
+    expect(list.items).toEqual([]);
+    expect(list.installments.map((installment) => installment.id)).toEqual([id]);
+    await expect(service.list(other, "2027-01")).resolves.toMatchObject({ installments: [] });
   });
 });
 
@@ -78,6 +107,7 @@ describe("create", () => {
     await expect(service.list(userId, "2027-01")).resolves.toEqual({
       hasAny: true,
       items: [{ ...created, ...commitmentData() }],
+      installments: [],
     });
   });
 });
@@ -111,7 +141,11 @@ describe("delete", () => {
 
     await service.delete(owner, id);
 
-    await expect(service.list(owner, "2027-01")).resolves.toEqual({ hasAny: false, items: [] });
+    await expect(service.list(owner, "2027-01")).resolves.toEqual({
+      hasAny: false,
+      items: [],
+      installments: [],
+    });
   });
 
   it("does not delete the commitment of another user, and finds nothing twice", async () => {
