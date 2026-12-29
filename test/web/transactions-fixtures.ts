@@ -11,6 +11,7 @@ export function transaction(changes: Partial<Transaction> = {}): Transaction {
     id: "transaction-1",
     date: "2026-01-15",
     description: "Mercado Exemplo",
+    ownDescription: null,
     amountCents: -34117,
     accountId: "account-2",
     installment: null,
@@ -34,7 +35,10 @@ export function search(
   const matching = all.filter(
     (item) =>
       (!accountId || item.accountId === accountId) &&
-      (!text || item.description.toLowerCase().includes(text.toLowerCase())),
+      (!text ||
+        [item.description, item.ownDescription].some((description) =>
+          description?.toLowerCase().includes(text.toLowerCase()),
+        )),
   );
   const categorized = matching.filter(
     (item) =>

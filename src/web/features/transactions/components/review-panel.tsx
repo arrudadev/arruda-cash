@@ -8,7 +8,7 @@ import { Spinner } from "@/global/components/ui/spinner";
 import { useKeepTransaction } from "../hooks/use-review-transaction";
 import { formatDay } from "../lib/dates";
 import { reviewErrorMessage } from "../lib/error-message";
-import { formatAmount, type Transaction } from "../lib/transactions";
+import { descriptionOf, formatAmount, type Transaction } from "../lib/transactions";
 import { RemoveDialog } from "./remove-dialog";
 
 interface ReviewPanelProps {
@@ -38,7 +38,7 @@ export function ReviewPanel({ transaction, overview, open, onClose }: ReviewPane
           close();
         }
       }}
-      title={transaction?.description ?? ""}
+      title={transaction ? descriptionOf(transaction) : ""}
       {...(transaction && {
         description: [formatDay(transaction.date), account && nameOf(account)]
           .filter(Boolean)
@@ -80,6 +80,11 @@ export function ReviewPanel({ transaction, overview, open, onClose }: ReviewPane
           <p className="text-2xl font-semibold tracking-tight tabular-nums">
             {formatAmount(transaction.amountCents)}
           </p>
+          {transaction.ownDescription && (
+            <p className="wrap-anywhere text-muted-foreground">
+              No banco: {transaction.description}
+            </p>
+          )}
           <div className="flex items-start gap-3 rounded-lg border bg-card px-4 py-3">
             <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
             <p>O banco não mostra mais este lançamento. Ele pode ter sido cancelado.</p>

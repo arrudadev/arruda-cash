@@ -15,6 +15,7 @@ import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { formatDay } from "../lib/dates";
 import {
   type DayTotal,
+  descriptionOf,
   formatAmount,
   formatSpent,
   groupByDay,
@@ -168,7 +169,7 @@ interface DescriptionProps {
 }
 
 function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
-  const { description, installment, amountCents, needsReview } = transaction;
+  const { installment, amountCents, needsReview } = transaction;
 
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
@@ -179,7 +180,7 @@ function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
           onClick={() => onOpen(transaction)}
           className="truncate text-left font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
-          {description}
+          {descriptionOf(transaction)}
         </button>
         {installment && (
           <Badge variant="secondary">
