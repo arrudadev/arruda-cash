@@ -174,6 +174,34 @@ describe("listIdsByName", () => {
   });
 });
 
+describe("listIdsByName, of names that are alike", () => {
+  async function idsByOriginalName(userId: string) {
+    const accounts = await repository.listAccounts(userId);
+    return new Map(accounts.map(({ originalName, id }) => [originalName, id]));
+  }
+
+  it("compares their numbers as numbers", async () => {
+    const userId = await createUser();
+    await addBank(userId, [received("Cartão 10"), received("Cartão 2")]);
+    const ids = await idsByOriginalName(userId);
+
+    await expect(serviceFor().listIdsByName(userId)).resolves.toEqual([
+      ids.get("Cartão 2"),
+      ids.get("Cartão 10"),
+    ]);
+  });
+
+  it("orders the equal ones by ID, whatever the order that they are read in", async () => {
+    const userId = await createUser();
+    for (let index = 0; index < 6; index++) {
+      await addBank(userId, [received("Conta corrente")]);
+    }
+    const ids = (await repository.listAccounts(userId)).map(({ id }) => id);
+
+    await expect(serviceFor().listIdsByName(userId)).resolves.toEqual(ids.toSorted());
+  });
+});
+
 describe("listToImport", () => {
   async function turnOn(userId: string) {
     for (const { id } of await repository.listAccounts(userId)) {
