@@ -67,8 +67,7 @@ export function CommitmentsPage() {
   }
 
   function body() {
-    // The installments are of one month, so having none in the month shown before says nothing about this one.
-    if (data && !updating && !data.hasAny && !data.installments.length) {
+    if (data && !data.hasAny && !data.installments.length) {
       return (
         <EmptyPage
           icon={CalendarCheck}
