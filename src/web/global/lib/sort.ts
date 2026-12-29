@@ -6,6 +6,8 @@ export interface Sort<Key extends string = string> {
 export interface SortOption {
   label: string;
   numeric?: boolean;
+  /** For when "A a Z" or "Mais ..." do not fit what the column holds. */
+  labels?: Record<Sort["direction"], string>;
 }
 
 export interface SortColumn<Item> extends SortOption {

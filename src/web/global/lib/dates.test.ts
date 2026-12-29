@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, currentMonth, formatDay, formatMonth, isMonth, monthsOfYear } from "./dates";
+import {
+  addMonths,
+  currentMonth,
+  formatDay,
+  formatMonth,
+  formatShortDate,
+  isMonth,
+  monthsOfYear,
+} from "./dates";
 
 const now = new Date(2026, 0, 31, 12);
 
@@ -11,6 +19,15 @@ describe("formatDay", () => {
     ["2025-12-31", "31 de dezembro de 2025, quarta"],
   ])("describes %s", (day, text) => {
     expect(formatDay(day, now)).toBe(text);
+  });
+});
+
+describe("formatShortDate", () => {
+  it.each([
+    ["2026-01-05", "05/01"],
+    ["2025-12-31", "31/12/2025"],
+  ])("shortens %s", (day, text) => {
+    expect(formatShortDate(day, now)).toBe(text);
   });
 });
 

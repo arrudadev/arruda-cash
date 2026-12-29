@@ -29,7 +29,7 @@ export function transactions(count: number, changes: Partial<Transaction> = {}) 
 
 export function search(
   all: Transaction[],
-  { view, month, page, pageSize, accountId, category, text }: TransactionSearch,
+  { view, month, page, pageSize, accountId, category, text, sort }: TransactionSearch,
 ): TransactionResults {
   const matching = all.filter(
     (item) =>
@@ -49,11 +49,19 @@ export function search(
   const ofMonth = categorized.filter((item) => item.date.startsWith(month));
   const toReview = categorized.filter((item) => item.needsReview);
   const ignored = matching.filter((item) => item.date.startsWith(month) && item.ignoredReason);
-  const shown = { all: ofMonth, review: toReview, ignored }[view];
+  const inView = { all: ofMonth, review: toReview, ignored }[view];
+  // Only by amount: the order is the job of the API, which has its own tests.
+  const shown =
+    sort?.key === "amount"
+      ? inView.toSorted(
+          (first, second) =>
+            (sort.direction === "desc" ? 1 : -1) * (first.amountCents - second.amountCents),
+        )
+      : inView;
   const wholeMonth = all.filter((item) => item.date.startsWith(month));
 
   const items = shown.slice((page - 1) * pageSize, page * pageSize);
-  const dayTotals = [...new Set(items.map(({ date }) => date))].flatMap((date) => {
+  const dayTotals = [...new Set(sort ? [] : items.map(({ date }) => date))].flatMap((date) => {
     const counted = shown.filter((item) => item.date === date && counts(item));
     return counted.length ? [{ date, spentCents: spentIn(counted) }] : [];
   });

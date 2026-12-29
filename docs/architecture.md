@@ -352,9 +352,11 @@ features/<feature>/
   `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
   it ends, it loads the accounts, the transactions, the categories and the rules again and tells the result with a
   toast, on any page.
-- `useSearch`, in `transactions`, keeps the month, the page, the tab, the category and the account in the address,
-  and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
+- `useSearch`, in `transactions`, keeps the month, the page, the tab, the category, the account and the sort in the
+  address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
   does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.
+- A [sorted](#sorting) list of transactions has no days: it shows the date of each one, and the headers of the table,
+  or the filters on mobile, change the sort.
 - The API sends the categories and the rules whole, so their lists search, sort and page in the browser, with
   `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
   only in the state of the list. Text is compared without accents or case.

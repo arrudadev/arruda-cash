@@ -19,6 +19,11 @@ export function formatDate(day: string, now = new Date()) {
   return `${dayAndMonth(date)}${year}`;
 }
 
+export function formatShortDate(day: string, now = new Date()) {
+  const [year, month, date] = day.split("-");
+  return year === String(now.getFullYear()) ? `${date}/${month}` : `${date}/${month}/${year}`;
+}
+
 export function formatDay(day: string, now = new Date()) {
   return `${formatDate(day, now)}, ${weekday(parseDay(day)).replace("-feira", "")}`;
 }

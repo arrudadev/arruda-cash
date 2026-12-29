@@ -3,13 +3,14 @@ import { useId, useState } from "react";
 import type { Bank } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
 import { SidePanel } from "@/global/components/side-panel";
+import { SortSelect } from "@/global/components/sort-select";
 import { Badge } from "@/global/components/ui/badge";
 import { Button } from "@/global/components/ui/button";
 import { Field, FieldLabel } from "@/global/components/ui/field";
 import { Input } from "@/global/components/ui/input";
 import { plural } from "@/global/lib/plural";
 import type { Search } from "../hooks/use-search";
-import { maxTextLength } from "../lib/transactions";
+import { maxTextLength, sortColumns } from "../lib/transactions";
 import { AccountSelect } from "./account-select";
 import { CategorySelect } from "./category-select";
 
@@ -26,8 +27,10 @@ export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawe
   const textId = useId();
   const categoryId = useId();
   const accountId = useId();
-  const { view, category, accountId: filteredAccount } = search.search;
+  const sortId = useId();
+  const { view, category, accountId: filteredAccount, sort } = search.search;
   const byCategory = view !== "ignored";
+  const { category: categorySort, ...otherSorts } = sortColumns;
   const active = [search.text.trim(), byCategory && category, filteredAccount].filter(
     Boolean,
   ).length;
@@ -94,6 +97,18 @@ export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawe
             banks={banks}
             accountId={filteredAccount}
             onChange={search.setAccountId}
+            className="w-full"
+          />
+        </Field>
+        {/* Not a filter, so it is not counted nor cleared. */}
+        <Field>
+          <FieldLabel htmlFor={sortId}>Ordenar</FieldLabel>
+          <SortSelect
+            id={sortId}
+            columns={byCategory ? sortColumns : otherSorts}
+            sort={sort}
+            onChange={search.setSort}
+            defaultLabel="Mais recentes"
             className="w-full"
           />
         </Field>
