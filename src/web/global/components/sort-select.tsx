@@ -17,7 +17,6 @@ interface SortSelectProps<Key extends string> {
   className?: string;
 }
 
-/** The same sorting as the headers of a table, for where there are none. */
 export function SortSelect<Key extends string>({
   columns,
   sort,

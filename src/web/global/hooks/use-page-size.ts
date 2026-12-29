@@ -22,7 +22,6 @@ function storePageSize(size: PageSize) {
   } catch {}
 }
 
-/** One choice for all the lists that offer it, remembered on the device. */
 export function usePageSize() {
   const [pageSize, setPageSize] = useState(storedPageSize);
 
