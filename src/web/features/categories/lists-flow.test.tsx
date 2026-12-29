@@ -111,6 +111,7 @@ describe.each([
       await user.click(screen.getByRole("button", { name: "Limpar busca" }));
 
       expect(searchField(field)).toHaveValue("");
+      expect(searchField(field)).toHaveFocus();
       expect(shown()).toHaveLength(all);
     },
   );
