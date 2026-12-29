@@ -17,10 +17,6 @@ interface ListViewOptions<Item, Key extends string> {
   columns: Record<Key, SortColumn<Item>>;
 }
 
-/**
- * What a list that is all in the browser shows. The page and the sort are in the address. The search is not, because
- * it may be personal.
- */
 export function useListView<Item, Key extends string>({
   items,
   searchedTexts,
