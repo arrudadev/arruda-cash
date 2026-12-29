@@ -459,6 +459,17 @@ describe("pagination", () => {
     expect(shown()).toEqual(["LOJA 64"]);
   });
 
+  it("stays on the page when what was typed does not change the search", async () => {
+    const user = await open("?tab=rules");
+    await user.type(searchField("Buscar regra"), "loja");
+    await user.click(next());
+
+    await user.type(searchField("Buscar regra"), " ");
+
+    expect(address()).toBe("?tab=rules&page=2");
+    expect(range()).toBe("26 a 50 de 120 regras");
+  });
+
   it.each(["10", "abc", ""])("has 25 when what was stored is not a size: %s", async (stored) => {
     localStorage.setItem("pageSize", stored);
 

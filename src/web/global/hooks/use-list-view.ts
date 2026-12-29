@@ -7,6 +7,10 @@ import { nextSort, type Sort, type SortColumn, sortBy } from "@/global/lib/sort"
 
 type Param = "page" | "sort" | "order";
 
+function toQuery(text: string) {
+  return normalizeText(text.trim());
+}
+
 interface ListViewOptions<Item, Key extends string> {
   /** In the order of the list when it is not sorted. */
   items: Item[];
@@ -37,7 +41,7 @@ export function useListView<Item, Key extends string>({
   const asked = Number(params.get("page"));
   const askedPage = Number.isSafeInteger(asked) && asked > 0 ? asked : 1;
 
-  const query = normalizeText(text.trim());
+  const query = toQuery(text);
   const found = query
     ? items.filter((item) =>
         searchedTexts(item).some((searched) => normalizeText(searched).includes(query)),
@@ -96,7 +100,9 @@ export function useListView<Item, Key extends string>({
     text,
     setText: (value: string) => {
       setText(value);
-      firstPage();
+      if (toQuery(value) !== query) {
+        firstPage();
+      }
     },
     columns,
     sort,
