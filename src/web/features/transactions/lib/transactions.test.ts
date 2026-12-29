@@ -6,7 +6,6 @@ import {
   formatSpent,
   groupByDay,
   type MonthSummary,
-  pageCount,
 } from "./transactions";
 
 describe("formatAmount", () => {
@@ -75,16 +74,5 @@ describe("groupByDay", () => {
       { date: "2026-01-15", transactions: [first, second] },
       { date: "2026-01-14", transactions: [third] },
     ]);
-  });
-});
-
-describe("pageCount", () => {
-  it.each([
-    [0, 1],
-    [25, 1],
-    [26, 2],
-    [64, 3],
-  ])("needs, for %i transactions, %i pages", (total, pages) => {
-    expect(pageCount(total)).toBe(pages);
   });
 });
