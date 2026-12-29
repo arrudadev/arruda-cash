@@ -526,3 +526,67 @@ describe("edit commitment", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Este compromisso não existe mais.");
   });
 });
+
+describe("delete commitment", () => {
+  async function openDelete() {
+    const user = await openEdit();
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    return {
+      user,
+      dialog: await screen.findByRole("dialog", { name: "Excluir Aluguel Exemplo?" }),
+    };
+  }
+
+  it("asks first, then removes it and closes both", async () => {
+    const { user, dialog } = await openDelete();
+    expect(dialog).toHaveTextContent(
+      "Sai de todos os meses, inclusive dos anteriores. Para parar só daqui em diante, escolha o último mês.",
+    );
+    expect(saves()).toEqual([]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    await closed();
+    expect(saves()).toEqual([
+      { method: "DELETE", path: "/api/commitments/commitment-1", body: undefined },
+    ]);
+    expect(main().queryByRole("button", { name: "Aluguel Exemplo" })).not.toBeInTheDocument();
+    expect(total()).toHaveTextContent("R$ 300,80");
+  });
+
+  it("keeps it and the panel when cancelled", async () => {
+    const { user, dialog } = await openDelete();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Excluir Aluguel Exemplo?" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("dialog", { name: "Aluguel Exemplo" })).toBeInTheDocument();
+    expect(saves()).toEqual([]);
+  });
+
+  it.each([
+    ["NOT_FOUND", 404, "Este compromisso não existe mais. Feche e confira a lista."],
+    ["INTERNAL_ERROR", 500, "Não foi possível concluir a operação. Tente novamente."],
+  ])("explains %s and stays open", async (code, status, message) => {
+    api.fail("DELETE /api/commitments/commitment-1", status, code);
+    const { user, dialog } = await openDelete();
+
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("is asked in a drawer on mobile", async () => {
+    stubMobileViewport();
+    const { user, dialog } = await openDelete();
+
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    await closed();
+    expect(main().queryByRole("button", { name: "Aluguel Exemplo" })).not.toBeInTheDocument();
+  });
+});

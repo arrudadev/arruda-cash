@@ -165,6 +165,10 @@ function commitments(api: FakeApi, method: string, id: string, month: string, bo
     );
     return Response.json({ hasAny: api.commitments.length > 0, items });
   }
+  if (method === "DELETE") {
+    api.commitments = api.commitments.filter((item) => item.id !== id);
+    return new Response(null, { status: 204 });
+  }
   const data = JSON.parse(String(body)) as CommitmentData;
   if (method === "POST") {
     const created = { ...data, id: crypto.randomUUID() };

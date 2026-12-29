@@ -4,6 +4,7 @@ import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { Button } from "@/global/components/ui/button";
 import { FieldError } from "@/global/components/ui/field";
+import { Separator } from "@/global/components/ui/separator";
 import { Spinner } from "@/global/components/ui/spinner";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { formatMonth } from "@/global/lib/dates";
@@ -21,6 +22,7 @@ import {
 } from "../lib/commitments";
 import { commitmentErrorMessage } from "../lib/error-message";
 import { ChoiceField } from "./choice-field";
+import { DeleteCommitmentDialog } from "./delete-commitment-dialog";
 import { MonthField } from "./month-field";
 import { TextField } from "./text-field";
 
@@ -58,6 +60,7 @@ export function CommitmentPanel({ opened, month, open, onClose }: CommitmentPane
   const [edited, setEdited] = useState<{ of: OpenedCommitment; draft: Draft }>();
   // What is missing is only told after trying to save.
   const [tried, setTried] = useState<OpenedCommitment>();
+  const [deleting, setDeleting] = useState(false);
   const commitment = opened?.commitment;
   const draft = edited && edited.of === opened ? edited.draft : initialDraft(opened, month);
   const endMonth = draft.endMonth ?? (month > draft.startMonth ? month : draft.startMonth);
@@ -75,6 +78,7 @@ export function CommitmentPanel({ opened, month, open, onClose }: CommitmentPane
 
   function close() {
     save.reset();
+    setDeleting(false);
     setTried(undefined);
     onClose();
   }
@@ -200,6 +204,28 @@ export function CommitmentPanel({ opened, month, open, onClose }: CommitmentPane
           </FieldError>
         )}
       </div>
+      {commitment && (
+        <>
+          <Separator />
+          <Button
+            variant="destructive"
+            className="md:self-start"
+            disabled={save.isPending}
+            onClick={() => {
+              save.reset();
+              setDeleting(true);
+            }}
+          >
+            Excluir
+          </Button>
+          <DeleteCommitmentDialog
+            commitment={commitment}
+            open={deleting}
+            onOpenChange={setDeleting}
+            onDeleted={close}
+          />
+        </>
+      )}
     </SidePanel>
   );
 }
