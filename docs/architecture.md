@@ -271,15 +271,24 @@ and a `direction`. Without one, the list goes from the newest to the oldest.
 
 A commitment is a fixed bill or a subscription that the user types, with an estimate of what it costs each month. It is
 planning: it has no link with transactions, categories or rules, nothing says whether it was paid, and what is committed
-in a month is never added to what was [spent](#totals).
+in a month is never added to what was [spent](#totals). The card installments of the month, which come from the bank,
+count in what is committed too.
 
 - `commitment` has one row for each one, with a `startMonth` and an optional `endMonth`, so nothing is stored by month.
   `GET /api/commitments?month=` filters in SQL the ones that count in the month, and its `hasAny` tells a user without
   any from a month without any.
 - Editing one changes the past months too, on purpose, as there is no history of amounts. Ending one is filling its last
   month: there is no disabled state, nor a list of the ended ones. Deleting takes it out of every month.
-- The total of the month counts all of them, whatever the tab. The month and the tab are in the address of the page, and
-  the amounts only go in request bodies.
+- The installments of a month are its expenses with an `installmentTotal`, without those [ignored](#corrections) or
+  waiting for review. `InstallmentsService`, of `transactions`, lists them, and `app.ts` passes it to the commitments,
+  so `transactions` does not know `commitments`. The same request answers with them in `installments`, apart from
+  `hasAny`.
+- Nothing is projected: the bank sends the future installments, and [importing](#importing-transactions) puts each in
+  its own month. The last month of one is worked out from its number. They are only shown, so they cannot be edited or
+  ended.
+- The total of the month counts every commitment and installment, whatever the tab. The month and the tab are in the
+  address of the page, and the amounts of the commitments only go in request bodies.
+- A change in the transactions also invalidates the commitments in the web app, through `refresh.ts`, of `transactions`.
 
 ### Synchronizing
 
