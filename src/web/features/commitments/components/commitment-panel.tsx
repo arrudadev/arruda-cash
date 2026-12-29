@@ -27,9 +27,7 @@ import { MonthField } from "./month-field";
 import { TextField } from "./text-field";
 
 export interface OpenedCommitment {
-  /** `undefined` to add one. */
   commitment?: Commitment;
-  /** The one that a new one starts with. */
   kind: CommitmentKind;
 }
 
@@ -40,14 +38,12 @@ interface Draft {
   dueDay: string;
   startMonth: string;
   ends: boolean;
-  /** Until one is chosen, it follows the open month and the start. */
   endMonth: string | undefined;
 }
 
 interface CommitmentPanelProps {
   /** A new object each time one is opened, so that the fields start from what is saved. Kept while it closes. */
   opened: OpenedCommitment | undefined;
-  /** The one of the page. */
   month: string;
   open: boolean;
   onClose: () => void;
@@ -58,7 +54,6 @@ export function CommitmentPanel({ opened, month, open, onClose }: CommitmentPane
   const save = useSaveCommitment();
   const nameRef = useRef<HTMLInputElement>(null);
   const [edited, setEdited] = useState<{ of: OpenedCommitment; draft: Draft }>();
-  // What is missing is only told after trying to save.
   const [tried, setTried] = useState<OpenedCommitment>();
   const [deleting, setDeleting] = useState(false);
   const commitment = opened?.commitment;
@@ -243,7 +238,6 @@ function initialDraft(opened: OpenedCommitment | undefined, month: string): Draf
   };
 }
 
-/** `null` when it is left empty, and `undefined` when it is not a day. */
 function parseDueDay(text: string) {
   const typed = text.trim();
   if (!typed) {

@@ -3,7 +3,6 @@ import { apiRequest } from "@/global/lib/api-client";
 import { type CommitmentData, commitmentsQueryKey } from "../lib/commitments";
 
 interface CommitmentForm extends CommitmentData {
-  /** Without one, it is created. */
   id?: string | undefined;
 }
 

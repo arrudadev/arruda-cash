@@ -2,7 +2,6 @@ import { useSearchParams } from "react-router";
 import { currentMonth, isMonth } from "@/global/lib/dates";
 import { type CommitmentTab, commitmentKinds } from "../lib/commitments";
 
-/** The month and the tab of the page, which are in the address. */
 export function useMonthAndTab() {
   const [params, setParams] = useSearchParams();
   const month = params.get("month");

@@ -2,7 +2,6 @@ import { NotFoundError } from "@worker/platform/http/app-error";
 import type { Commitment, CommitmentData, CommitmentsRepository } from "./commitments.repository";
 
 export interface MonthCommitments {
-  /** Whether the user has any commitment, in this month or in another. */
   hasAny: boolean;
   items: Commitment[];
 }
@@ -37,7 +36,6 @@ export class CommitmentsService {
   }
 }
 
-// What has no due day comes after the others.
 function byDueDayAndName(first: Commitment, second: Commitment) {
   const afterAnyDay = 32;
   return (

@@ -5,7 +5,6 @@ import { type Commitment, describeSums, groupByKind, sumOf } from "../lib/commit
 
 interface CommittedTotalProps {
   month: string;
-  /** Everything that counts in the month, whatever the tab, or `undefined` while it loads. */
   items: Commitment[] | undefined;
 }
 

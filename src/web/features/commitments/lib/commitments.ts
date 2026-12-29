@@ -1,7 +1,7 @@
 import { formatMonth } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 
-/** What each kind is called, in the order they are shown. */
+// The order of the keys is the one in which the kinds are shown.
 export const kinds = {
   fixed_bill: {
     name: "Conta fixa",
@@ -31,7 +31,6 @@ export interface Commitment {
   id: string;
   kind: CommitmentKind;
   name: string;
-  /** An estimate of what it costs each month. */
   amountCents: number;
   dueDay: number | null;
   startMonth: string;
@@ -78,7 +77,6 @@ export function describeEnd(endMonth: string | null) {
   return endMonth ? `Até ${formatMonth(endMonth)}` : "Sem fim";
 }
 
-/** As `describeEnd`, seen from a month in which it counts. */
 export function describeEndIn(endMonth: string | null, month: string) {
   return endMonth === month ? "Último mês" : describeEnd(endMonth);
 }
@@ -92,7 +90,6 @@ export function describeSchedule({ dueDay, endMonth }: Commitment, month: string
   return dueDay ? `${describeDueDay(dueDay)}, ${end.toLowerCase()}` : end;
 }
 
-/** Why what was saved does not show in the month, or `undefined` when it does. */
 export function describeAbsence({ name, startMonth, endMonth }: CommitmentData, month: string) {
   if (startMonth > month) {
     return `${name} começa em ${formatMonth(startMonth)}.`;
