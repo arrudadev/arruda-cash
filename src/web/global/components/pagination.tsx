@@ -1,16 +1,19 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/global/components/ui/button";
+import { pageCount } from "@/global/lib/page-count";
 import { plural } from "@/global/lib/plural";
-import { pageCount, pageSize } from "../lib/transactions";
 
 interface PaginationProps {
   page: number;
+  pageSize: number;
   total: number;
+  /** What is counted, in the singular and in the plural. */
+  noun: [one: string, many: string];
   onChange: (page: number) => void;
 }
 
-export function Pagination({ page, total, onChange }: PaginationProps) {
-  const pages = pageCount(total);
+export function Pagination({ page, pageSize, total, noun, onChange }: PaginationProps) {
+  const pages = pageCount(total, pageSize);
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, total);
 
@@ -25,7 +28,7 @@ export function Pagination({ page, total, onChange }: PaginationProps) {
       className="flex flex-col items-center justify-between gap-3 text-sm text-muted-foreground md:flex-row"
     >
       <p>
-        {first} a {last} de {plural(total, "lançamento", "lançamentos")}
+        {first} a {last} de {plural(total, ...noun)}
       </p>
       {pages > 1 && (
         <div className="flex items-center gap-3">
