@@ -91,7 +91,7 @@ function summaryOf(preview: ReturnType<typeof useRulePreview>["preview"], failed
     return failed ? "Não foi possível ver o que a regra encontra." : "Procurando lançamentos…";
   }
   if (!preview.matches) {
-    return "Este lançamento não tem essas palavras. Use parte da descrição dele.";
+    return "Este lançamento não tem essas palavras. Use parte da descrição do banco.";
   }
   const more = preview.found - 1;
   return more ? `Encontra este lançamento e mais ${more}.` : "Encontra só este lançamento.";
