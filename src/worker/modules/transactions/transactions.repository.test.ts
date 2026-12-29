@@ -1804,3 +1804,89 @@ describe("listReplacements and closeRun", () => {
     await expect(storedTransactions(other)).resolves.toHaveLength(1);
   });
 });
+
+describe("listInstallments", () => {
+  const installment = (changes: Partial<TransactionData> = {}) =>
+    received({ installmentNumber: 2, installmentTotal: 10, ...changes });
+
+  const describedIn = async (userId: string, month = "2026-03") =>
+    (await repository.listInstallments(userId, month)).map(({ description }) => description).sort();
+
+  it("returns the fields that the commitments show", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      installment({ description: "PARCELA LOJA", amountCents: -8990 }),
+    ]);
+    const { id } = await onlyStored(owner);
+    await repository.rename(owner, id, ownName("Geladeira"));
+
+    await expect(repository.listInstallments(owner, "2026-03")).resolves.toEqual([
+      {
+        id,
+        date: "2026-03-10",
+        description: "PARCELA LOJA",
+        ownDescription: "Geladeira",
+        amountCents: -8990,
+        number: 2,
+        total: 10,
+      },
+    ]);
+  });
+
+  it("returns those of the month, current or future, also across the turn of the year", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(
+      owner,
+      account.id,
+      "run-1",
+      ["2026-11-30", "2026-12-01", "2026-12-31", "2027-01-01", "2027-02-01"].map((date) =>
+        installment({ date, description: date }),
+      ),
+    );
+
+    await expect(describedIn(owner, "2026-12")).resolves.toEqual(["2026-12-01", "2026-12-31"]);
+    await expect(describedIn(owner, "2027-01")).resolves.toEqual(["2027-01-01"]);
+    await expect(describedIn(owner, "2027-03")).resolves.toEqual([]);
+  });
+
+  it("leaves out refunds and what is not paid in installments", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      installment({ description: "Parcela" }),
+      installment({ description: "Estorno", amountCents: 1000 }),
+      received({ description: "À vista" }),
+    ]);
+
+    await expect(describedIn(owner)).resolves.toEqual(["Parcela"]);
+  });
+
+  it("leaves out what is ignored or waits for review, and keeps what was categorized", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      installment({ description: "Categorizada" }),
+      installment({ description: "Ignorada" }),
+      installment({ description: "Em revisão" }),
+    ]);
+    const stored = await storedTransactions(owner);
+    const idOf = (description: string) =>
+      stored.find((item) => item.description === description)?.id ?? "";
+    await repository.correct(owner, idOf("Categorizada"), {
+      categoryId: await createCategory(owner),
+    });
+    await repository.correct(owner, idOf("Ignorada"), { ignoredReason: "other" });
+    await change(idOf("Em revisão"), "missing_since", 1000);
+
+    await expect(describedIn(owner)).resolves.toEqual(["Categorizada"]);
+  });
+
+  it("never returns the installments of another user", async () => {
+    const { owner, other, account, otherAccount } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [installment({ description: "Minha" })]);
+    await repository.savePage(other, otherAccount.id, "run-1", [
+      installment({ description: "Alheia" }),
+    ]);
+
+    await expect(describedIn(owner)).resolves.toEqual(["Minha"]);
+    await expect(describedIn(other)).resolves.toEqual(["Alheia"]);
+  });
+});

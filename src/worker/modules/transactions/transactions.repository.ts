@@ -184,7 +184,7 @@ export class TransactionsRepository {
       accountId ? eq(bankTransaction.accountId, accountId) : undefined,
       searchText ? described(searchText) : undefined,
     );
-    const inMonth = between(bankTransaction.date, `${month}-01`, `${month}-31`);
+    const inMonth = datedIn(month);
     const categorized = category ? inCategory(category) : undefined;
     const views = {
       all: and(inMonth, categorized),
@@ -275,6 +275,30 @@ export class TransactionsRepository {
       },
       dayTotals,
     };
+  }
+
+  listInstallments(userId: string, month: string) {
+    return this.database
+      .select({
+        id: bankTransaction.id,
+        date: bankTransaction.date,
+        description: bankTransaction.description,
+        ownDescription: bankTransaction.ownDescription,
+        amountCents: bankTransaction.amountCents,
+        number: sql<number>`${bankTransaction.installmentNumber}`,
+        total: sql<number>`${bankTransaction.installmentTotal}`,
+      })
+      .from(bankTransaction)
+      .leftJoin(transactionCorrection, correctionOfTransaction)
+      .where(
+        and(
+          eq(bankTransaction.userId, userId),
+          datedIn(month),
+          isNotNull(bankTransaction.installmentTotal),
+          lt(bankTransaction.amountCents, 0),
+          inTotals,
+        ),
+      );
   }
 
   async keep(userId: string, id: string) {
@@ -640,6 +664,10 @@ function withoutBlanks(text: SQL | SQLiteColumn) {
 // One parameter for all the IDs, because D1 accepts 100 in a statement.
 function positionIn(ids: string[], column: SQLiteColumn) {
   return sql`(SELECT key FROM json_each(${JSON.stringify(ids)}) WHERE value = ${column})`;
+}
+
+function datedIn(month: string) {
+  return between(bankTransaction.date, `${month}-01`, `${month}-31`);
 }
 
 // Of a transaction without a name of its own, the second one is null, which matches nothing.
