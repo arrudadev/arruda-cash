@@ -18,9 +18,7 @@ export type Correction = { categoryId: string | null } | { ignoredReason: Ignore
 export interface Transaction {
   id: string;
   date: string;
-  /** As the bank sends it. */
   description: string;
-  /** How the user calls it, when not as the bank does. */
   ownDescription: string | null;
   /** Negative for an expense, positive for a refund. */
   amountCents: number;
@@ -78,7 +76,6 @@ export function descriptionOf({ description, ownDescription }: Transaction) {
   return ownDescription ?? description;
 }
 
-/** What to save of a typed description: `null` goes back to the one of the bank. */
 export function toOwnDescription(typed: string, bankDescription: string) {
   const description = typed.trim();
   return description && description !== bankDescription.trim() ? description : null;
