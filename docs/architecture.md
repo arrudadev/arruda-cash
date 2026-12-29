@@ -178,8 +178,9 @@ step does little, and any of them can be repeated without changing the result.
   read. One that is equal to another first saved after the last run that found it only changed its ID, and keeps its
   record. That run may have stopped before its `finish`. A correction by hand on the other record goes to the one that
   is kept, over what a rule said there, unless that one already has its own by hand. What a rule said on the other
-  record goes with it. The others are marked with `missingSince`, which puts them in review: the user removes or keeps
-  them, and the mark clears itself if they come back.
+  record goes with it. The [own description](#own-description) of the other record moves to the one that is kept, unless
+  that one already has its own. The others are marked with `missingSince`, which puts them in review: the user removes
+  or keeps them, and the mark clears itself if they come back.
 - Nothing is marked before the oldest transaction received, nor when none was, because a bank may send less than it
   was asked for.
 
@@ -200,6 +201,17 @@ Moving and deleting are two writes: if the second fails, the category is left em
 
 Requests may overlap, so a category may be used or deleted after it was checked. The foreign key refuses the write
 then, and the repository answers as if the service had seen it.
+
+### Own description
+
+The user may call a transaction something else than its `description`, which stays as Pluggy sends it because
+`finish` compares it. `ownDescription` is shown in its place and `ownSearchText` is searched along with `searchText`.
+Both are in `bank_transaction`, which importing updates without touching them, and not in the correction: a row there
+with source `user` blocks the rules, and the rows of the rules are deleted with their category or on a new connection,
+which would take the name with them. Rules compare only with the bank description, so renaming changes no category.
+
+`PUT /api/transactions/:id/description` saves it, and `null`, an empty one or one equal to the bank description goes
+back to that one. The web app sends the name apart from the correction, and only what changed.
 
 ### Rules
 
