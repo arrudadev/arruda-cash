@@ -4,14 +4,14 @@ import type { Category } from "@/features/categories/lib/categories";
 import { CategoryField } from "@/features/transactions/components/category-field";
 import { ReasonField } from "@/features/transactions/components/reason-field";
 import type { IgnoredReason } from "@/features/transactions/lib/transactions";
+import { ChoiceField } from "@/global/components/choice-field";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { Button } from "@/global/components/ui/button";
-import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/global/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/global/components/ui/field";
 import { Input } from "@/global/components/ui/input";
 import { Separator } from "@/global/components/ui/separator";
 import { Spinner } from "@/global/components/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@/global/components/ui/toggle-group";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { plural } from "@/global/lib/plural";
 import { useRules } from "../hooks/use-rules";
@@ -49,7 +49,6 @@ export function RulePanel({ opened, categories, open, onClose }: RulePanelProps)
   const textRef = useRef<HTMLInputElement>(null);
   const textId = useId();
   const textHintId = useId();
-  const kindId = useId();
   const [edited, setEdited] = useState<{ of: OpenedRule; draft: Draft }>();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -131,19 +130,15 @@ export function RulePanel({ opened, categories, open, onClose }: RulePanelProps)
           <FieldDescription id={textHintId}>Pelo menos 2 letras ou números.</FieldDescription>
         )}
       </Field>
-      <Field>
-        <FieldTitle id={kindId}>O que fazer</FieldTitle>
-        <ToggleGroup
-          aria-labelledby={kindId}
-          value={[draft.kind]}
-          onValueChange={([kind]) => kind && change({ kind: kind as Draft["kind"] })}
-          spacing={1}
-          className="w-full bg-muted p-[3px]"
-        >
-          <KindItem value="category" label="Categorizar" />
-          <KindItem value="ignore" label="Não contar" />
-        </ToggleGroup>
-      </Field>
+      <ChoiceField
+        label="O que fazer"
+        value={draft.kind}
+        options={[
+          { value: "category", label: "Categorizar" },
+          { value: "ignore", label: "Não contar" },
+        ]}
+        onChange={(kind) => change({ kind })}
+      />
       {draft.kind === "category" ? (
         <CategoryField
           required
@@ -188,17 +183,6 @@ export function RulePanel({ opened, categories, open, onClose }: RulePanelProps)
         </>
       )}
     </SidePanel>
-  );
-}
-
-function KindItem({ value, label }: { value: Draft["kind"]; label: string }) {
-  return (
-    <ToggleGroupItem
-      value={value}
-      className="h-9.5 flex-1 rounded-md border border-transparent text-muted-foreground hover:bg-transparent aria-pressed:border-input aria-pressed:bg-input/30 aria-pressed:text-foreground md:h-7.5"
-    >
-      {label}
-    </ToggleGroupItem>
   );
 }
 
