@@ -319,8 +319,9 @@ export class TransactionsRepository {
    */
   async rename(userId: string, id: string, name: OwnName | null) {
     const description = name?.description ?? null;
-    // Compared in the statement, so that a sync cannot change the bank description in between.
-    const differs = sql`${description} <> trim(${bankTransaction.description})`;
+    // Compared in the statement, so that a sync cannot change the bank description in between. By default, SQLite
+    // trims only spaces, and the name also comes without tabs, line breaks and no-break spaces.
+    const differs = sql`${description} <> trim(${bankTransaction.description}, char(9, 10, 13, 32, 160))`;
     const renamed = await this.database
       .update(bankTransaction)
       .set({
