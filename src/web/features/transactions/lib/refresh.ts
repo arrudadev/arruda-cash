@@ -1,13 +1,21 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { categoriesQueryKey } from "@/features/categories/lib/categories";
+import { commitmentsQueryKey } from "@/features/commitments/lib/commitments";
 import { rulesQueryKey } from "@/features/rules/lib/rules";
 import { transactionsQueryKey } from "./transactions";
 
-/** A correction or a rule changes the list and how much each category and rule are used. */
-export function refreshTransactionsCategoriesAndRules(queryClient: QueryClient) {
-  return Promise.all(
-    [transactionsQueryKey, categoriesQueryKey, rulesQueryKey].map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey }),
-    ),
-  );
+// The card installments of the commitments are transactions too.
+const shownFromTransactions = [transactionsQueryKey, commitmentsQueryKey];
+
+export function refreshTransactions(queryClient: QueryClient) {
+  return refresh(queryClient, shownFromTransactions);
+}
+
+/** A correction or a rule also changes how much each category and rule are used. */
+export function refreshTransactionsAndUsage(queryClient: QueryClient) {
+  return refresh(queryClient, [...shownFromTransactions, categoriesQueryKey, rulesQueryKey]);
+}
+
+function refresh(queryClient: QueryClient, queryKeys: (readonly string[])[]) {
+  return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }

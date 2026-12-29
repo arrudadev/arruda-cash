@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/global/lib/api-client";
-import { refreshTransactionsCategoriesAndRules } from "../lib/refresh";
+import { refreshTransactionsAndUsage } from "../lib/refresh";
 
 export function useKeepTransaction() {
   return useReview((id) => apiRequest(`/api/transactions/${id}/keep`, { method: "POST" }));
@@ -16,6 +16,6 @@ function useReview(mutationFn: (id: string) => Promise<void>) {
   return useMutation({
     mutationFn,
     // Also after a failure, because the transaction may have left the review in the meantime.
-    onSettled: () => refreshTransactionsCategoriesAndRules(queryClient),
+    onSettled: () => refreshTransactionsAndUsage(queryClient),
   });
 }
