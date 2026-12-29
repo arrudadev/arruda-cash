@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -96,7 +96,7 @@ describe("transactions list", () => {
   it("asks for the first page of the current month", async () => {
     await open();
 
-    expect(searches()).toEqual([{ view: "all", month: "2026-01", page: 1 }]);
+    expect(searches()).toEqual([{ view: "all", month: "2026-01", page: 1, pageSize: 25 }]);
     expect(main().getByText("Sincronizado hoje às 12h00")).toBeInTheDocument();
     expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
@@ -168,7 +168,7 @@ describe("transactions list", () => {
       expect(monthButton()).toHaveAccessibleName("Mês: dezembro de 2025");
       expect(monthButton()).toHaveFocus();
       expect(address()).toBe("?month=2025-12");
-      expect(searches().at(-1)).toEqual({ view: "all", month: "2025-12", page: 1 });
+      expect(searches().at(-1)).toEqual({ view: "all", month: "2025-12", page: 1, pageSize: 25 });
     });
 
     it("tells the current month from the selected one and goes back to it", async () => {
@@ -268,7 +268,7 @@ describe("transactions list", () => {
     await open(wrong);
 
     await waitFor(() =>
-      expect(searches().at(-1)).toEqual({ view: "all", month: "2026-01", page: 1 }),
+      expect(searches().at(-1)).toEqual({ view: "all", month: "2026-01", page: 1, pageSize: 25 }),
     );
     expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
   });
@@ -318,6 +318,19 @@ describe("transactions list", () => {
       expect(address()).toBe("?page=3");
     });
 
+    it("keeps a page of the address while the total shown is of another answer", async () => {
+      const user = await open("?account=account-1");
+      await choose(user, "Conta", "Todas as contas");
+      await loaded();
+      await choose(user, "Conta", "Conta corrente");
+      await loaded();
+
+      await act(() => router.navigate("/transactions?page=3"));
+
+      expect(await screen.findByText("Página 3 de 3")).toBeInTheDocument();
+      expect(address()).toBe("?page=3");
+    });
+
     it("goes back to the first page when a filter changes", async () => {
       const user = await open("?page=3");
 
@@ -325,6 +338,133 @@ describe("transactions list", () => {
 
       expect(await screen.findByText("Página 1 de 3")).toBeInTheDocument();
       expect(address()).toBe("?account=account-2");
+    });
+  });
+
+  describe.each([
+    ["desktop", () => {}],
+    ["mobile", stubMobileViewport],
+  ])("page size on %s", (_, arrange) => {
+    const sizeSelect = () => main().getByRole("combobox", { name: "Itens por página" });
+    const range = () => main().getByText(/ a \d+ de \d+ /).textContent;
+    const next = () => main().getByRole("button", { name: "Próxima página" });
+    const chooseSize = async (user: UserEvent, size: number) => {
+      await choose(user, "Itens por página", `${size} por página`);
+      await loaded();
+    };
+    const goTo = async (user: UserEvent, page: number) => {
+      for (let current = 1; current < page; current++) {
+        await user.click(next());
+        await loaded();
+      }
+    };
+
+    beforeEach(() => {
+      arrange();
+      vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      api.transactions = transactions(120);
+    });
+
+    it("asks for the chosen size, from the first page", async () => {
+      const user = await open();
+      expect(sizeSelect()).toHaveTextContent("25 por página");
+      await goTo(user, 3);
+
+      await chooseSize(user, 50);
+
+      expect(range()).toBe("1 a 50 de 120 lançamentos");
+      expect(sizeSelect()).toHaveTextContent("50 por página");
+      expect(address()).toBe("");
+      expect(searches().at(-1)).toEqual({ view: "all", month: "2026-01", page: 1, pageSize: 50 });
+    });
+
+    // The API answers in the browser before the router delivers the new address, and a page asked for with the old
+    // one could then be past the end and take the place of the first.
+    it("asks only for the first page of the chosen size", async () => {
+      const user = await open();
+      await goTo(user, 3);
+      const before = searches().length;
+
+      await chooseSize(user, 50);
+
+      expect(searches().slice(before)).toEqual([
+        { view: "all", month: "2026-01", page: 1, pageSize: 50 },
+      ]);
+    });
+
+    it("remembers the size the next time", async () => {
+      const user = await open();
+      await chooseSize(user, 100);
+      expect(localStorage.getItem("pageSize")).toBe("100");
+
+      cleanup();
+      api.requests.length = 0;
+      await open();
+
+      expect(range()).toBe("1 a 100 de 120 lançamentos");
+      expect(searches()).toEqual([{ view: "all", month: "2026-01", page: 1, pageSize: 100 }]);
+    });
+
+    it.each([
+      ["ignored", { ignoredReason: "other" }],
+      ["review", { needsReview: true }],
+    ] as const)("applies the size to the tab of %s", async (view, changes) => {
+      api.transactions = transactions(64, changes);
+      const user = await open(`?view=${view}&page=2`);
+
+      await chooseSize(user, 50);
+
+      expect(range()).toBe("1 a 50 de 64 lançamentos");
+      expect(address()).toBe(`?view=${view}`);
+      expect(searches().at(-1)).toMatchObject({ view, page: 1, pageSize: 50 });
+    });
+
+    it("keeps what is shown until the answer comes", async () => {
+      const user = await open();
+      api.respond("POST /api/transactions/search", () => new Promise<Response>(() => {}));
+
+      await choose(user, "Itens por página", "50 por página");
+
+      expect(main().getByText("Compra 25")).toBeInTheDocument();
+      expect(document.querySelector("[aria-busy=true]")).toBeInTheDocument();
+      expect(main().queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument();
+    });
+
+    it("goes to the first page, not to the last one of an answer kept in memory", async () => {
+      localStorage.setItem("pageSize", "50");
+      api.transactions = transactions(64);
+      // Keeps the answer for a third page of 50, which 64 transactions do not have.
+      const user = await open("?page=3");
+      await waitFor(() => expect(address()).toBe("?page=2"));
+      await loaded();
+      await chooseSize(user, 25);
+      await goTo(user, 3);
+
+      await chooseSize(user, 50);
+
+      expect(range()).toBe("1 a 50 de 64 lançamentos");
+      expect(address()).toBe("");
+    });
+
+    it("goes to the last page of the chosen size when the address is past it", async () => {
+      localStorage.setItem("pageSize", "50");
+
+      await open("?page=9");
+
+      expect(await screen.findByText("Página 3 de 3")).toBeInTheDocument();
+      expect(address()).toBe("?page=3");
+    });
+
+    it("does not go back to a page that the chosen size does not have", async () => {
+      const user = await open();
+      await goTo(user, 5);
+      await chooseSize(user, 100);
+
+      await act(() => router.navigate(-1));
+      await loaded();
+
+      await waitFor(() => expect(address()).toBe("?page=2"));
+      expect(range()).toBe("101 a 120 de 120 lançamentos");
     });
   });
 
@@ -347,6 +487,7 @@ describe("transactions list", () => {
         view: "all",
         month: "2026-01",
         page: 1,
+        pageSize: 25,
         text: "padaria",
       });
       expect(searches().filter((body) => JSON.stringify(body).includes("text"))).toHaveLength(1);

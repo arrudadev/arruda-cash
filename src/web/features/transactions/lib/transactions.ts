@@ -1,3 +1,4 @@
+import type { PageSize } from "@/global/hooks/use-page-size";
 import { plural } from "@/global/lib/plural";
 
 export type View = "all" | "review" | "ignored";
@@ -33,6 +34,7 @@ export interface TransactionSearch {
   view: View;
   month: string;
   page: number;
+  pageSize: PageSize;
   accountId?: string;
   /** An ID, or `none` for what has no category and counts. */
   category?: string;
@@ -65,8 +67,6 @@ export interface TransactionResults {
 }
 
 export const transactionsQueryKey = ["transactions"] as const;
-
-export const pageSize = 25;
 
 export const maxTextLength = 100;
 
