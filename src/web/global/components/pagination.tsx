@@ -15,10 +15,8 @@ interface PaginationProps {
   page: number;
   pageSize: number;
   total: number;
-  /** What is counted, in the singular and in the plural. */
   noun: [one: string, many: string];
   onChange: (page: number) => void;
-  /** Without it, the size of the page cannot be chosen. */
   onPageSizeChange?: (size: PageSize) => void;
 }
 

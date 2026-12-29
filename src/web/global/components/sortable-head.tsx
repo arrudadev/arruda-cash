@@ -5,7 +5,6 @@ import { TableHead } from "@/global/components/ui/table";
 import type { Sort } from "@/global/lib/sort";
 
 interface SortableHeadProps extends ComponentProps<typeof TableHead> {
-  /** `undefined` when the table is not sorted by this column. */
   direction: Sort["direction"] | undefined;
   onSort: () => void;
 }

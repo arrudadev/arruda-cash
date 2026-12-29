@@ -12,7 +12,6 @@ interface ListFrameProps<Item, Key extends string> {
   view: ListView<Item, Key>;
   searchLabel: string;
   notFoundTitle: string;
-  /** What the list has, in the singular and in the plural. */
   noun: [one: string, many: string];
   children: ReactNode;
 }
