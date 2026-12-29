@@ -23,6 +23,10 @@ const correctionSchema = z.union([
   z.strictObject({ ignoredReason: z.enum(ignoredReasons) }),
 ]);
 
+const descriptionSchema = z.strictObject({
+  description: z.string().trim().max(100).nullable(),
+});
+
 export class TransactionsController {
   constructor(private readonly service: TransactionsService) {}
 
@@ -35,6 +39,16 @@ export class TransactionsController {
     validate("json", correctionSchema),
     async (c) => {
       await this.service.correct(c.var.user.id, c.req.valid("param").id, c.req.valid("json"));
+      return c.body(null, 204);
+    },
+  );
+
+  rename = factory.createHandlers(
+    validate("param", idParam),
+    validate("json", descriptionSchema),
+    async (c) => {
+      const { description } = c.req.valid("json");
+      await this.service.rename(c.var.user.id, c.req.valid("param").id, description);
       return c.body(null, 204);
     },
   );

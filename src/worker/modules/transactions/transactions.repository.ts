@@ -43,6 +43,7 @@ const listedColumns = {
   id: bankTransaction.id,
   date: bankTransaction.date,
   description: bankTransaction.description,
+  ownDescription: bankTransaction.ownDescription,
   amountCents: bankTransaction.amountCents,
   accountId: bankTransaction.accountId,
   installmentNumber: bankTransaction.installmentNumber,
@@ -82,6 +83,12 @@ export interface TransactionQuery {
   searchText?: string | undefined;
   limit: number;
   offset: number;
+}
+
+export interface OwnName {
+  description: string;
+  /** In the format of `toSearchText`. */
+  searchText: string;
 }
 
 export interface ReadPeriod {
@@ -126,7 +133,7 @@ export class TransactionsRepository {
           SELECT
             value ->> 'id', ${userId}, ${accountId}, value ->> 'pluggyTransactionId',
             value ->> 'date', value ->> 'occurredAt', value ->> 'amountCents',
-            value ->> 'description', value ->> 'searchText', value ->> 'matchText',
+            value ->> 'description', value ->> 'searchText', value ->> 'matchText', NULL, NULL,
             value ->> 'installmentNumber', value ->> 'installmentTotal', ${runId}, ${runId}, ${now},
             NULL, NULL, ${now}, ${now}
           FROM json_each(${rows})
@@ -303,6 +310,31 @@ export class TransactionsRepository {
       }
       throw error;
     }
+  }
+
+  /**
+   * `null`, or the same as the bank description, goes back to that one. `false` when the user has no such
+   * transaction, or still has to review it.
+   */
+  async rename(userId: string, id: string, name: OwnName | null) {
+    const description = name?.description ?? null;
+    // Compared in the statement, so that a sync cannot change the bank description in between.
+    const differs = sql`${description} <> trim(${bankTransaction.description})`;
+    const renamed = await this.database
+      .update(bankTransaction)
+      .set({
+        ownDescription: sql`CASE WHEN ${differs} THEN ${description} END`,
+        ownSearchText: sql`CASE WHEN ${differs} THEN ${name?.searchText ?? null} END`,
+      })
+      .where(
+        and(
+          eq(bankTransaction.id, id),
+          eq(bankTransaction.userId, userId),
+          isNull(bankTransaction.missingSince),
+        ),
+      )
+      .returning({ id: bankTransaction.id });
+    return renamed.length > 0;
   }
 
   countByCategory(userId: string) {
@@ -489,6 +521,27 @@ export class TransactionsRepository {
                 .from(own)
                 .where(and(eq(own.userId, userId), sql`${own.transactionId} = replacement.id`)),
             ),
+          ),
+        ),
+      // Also before the delete. A name that the record that stays already has wins.
+      this.database
+        .update(bankTransaction)
+        .set({
+          ownDescription: sql`replacement.own_description`,
+          ownSearchText: sql`replacement.own_search_text`,
+        })
+        .from(sql`(
+          SELECT DISTINCT pair.value ->> 'id' AS id, duplicate.own_description, duplicate.own_search_text
+          FROM json_each(${replaced}) AS pair
+          JOIN bank_transaction AS duplicate ON duplicate.id = pair.value ->> 'duplicateId'
+          WHERE duplicate.user_id = ${userId} AND duplicate.account_id = ${accountId}
+            AND duplicate.own_description IS NOT NULL
+        ) AS replacement`)
+        .where(
+          and(
+            inAccount,
+            isNull(bankTransaction.ownDescription),
+            sql`${bankTransaction.id} = replacement.id`,
           ),
         ),
       // Before the update, because both would have the same Pluggy ID.

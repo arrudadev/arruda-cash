@@ -34,6 +34,10 @@ export const bankTransaction = sqliteTable(
     searchText: text("search_text").notNull(),
     /** The words of the description, in the format of `toMatchText`, which the rules are compared with. */
     matchText: text("match_text").notNull().default(""),
+    /** How the user calls it, apart from `description`, which Pluggy sends and the sync and the rules compare. */
+    ownDescription: text("own_description"),
+    /** `ownDescription` in the format of `toSearchText`. */
+    ownSearchText: text("own_search_text"),
     installmentNumber: integer("installment_number"),
     installmentTotal: integer("installment_total"),
     firstSeenRunId: text("first_seen_run_id").notNull(),

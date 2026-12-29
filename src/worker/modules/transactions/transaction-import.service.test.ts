@@ -362,6 +362,46 @@ describe("finish", () => {
     ]);
   });
 
+  const padaria = { description: "Padaria", searchText: "padaria" };
+
+  it("keeps the name through another read, a new bank description and a change of ID", async () => {
+    bankSends(on("2026-03-01", "old"));
+    await run("run-1");
+    const [{ id } = { id: "" }] = await storedTransactions(owner);
+    await repository.rename(owner, id, padaria);
+
+    bankSends(on("2026-03-01", "old", { description: "Outra Loja" }));
+    await run("run-2");
+    bankSends(on("2026-03-01", "new", { description: "Outra Loja" }));
+    await run("run-3");
+
+    await expect(storedTransactions(owner)).resolves.toMatchObject([
+      {
+        id,
+        pluggy_transaction_id: "new",
+        description: "Outra Loja",
+        own_description: "Padaria",
+        own_search_text: "padaria",
+      },
+    ]);
+  });
+
+  it("keeps the name given to what came with a new ID before the run ended", async () => {
+    bankSends(on("2026-03-01", "old"));
+    await run("run-1");
+    const [{ id } = { id: "" }] = await storedTransactions(owner);
+    bankSends(on("2026-03-01", "new"));
+    await readPages("run-2");
+    const duplicate = (await storedTransactions(owner)).find((stored) => stored.id !== id);
+    await repository.rename(owner, duplicate?.id ?? "", padaria);
+
+    await service.finish(owner, account, { runId: "run-2", from });
+
+    await expect(storedTransactions(owner)).resolves.toMatchObject([
+      { id, pluggy_transaction_id: "new", own_description: "Padaria" },
+    ]);
+  });
+
   it("pairs one to one equal transactions of the same day", async () => {
     bankSends(on("2026-03-01", "a"), on("2026-03-01", "b"));
     await run("run-1");
