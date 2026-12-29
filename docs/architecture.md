@@ -362,7 +362,8 @@ features/<feature>/
   with it.
 - The API sends the categories and the rules whole, so their lists search, sort and page in the browser, with
   `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
-  only in the state of the list. Text is compared without accents or case.
+  only in the state of the list. Text is compared without accents or case. Between `md` and `lg` the table of the rules
+  has no column of the reason, which goes under the result.
 - The size of a page is a preference of the device, one for these lists and the transactions, in `localStorage`
   through `usePageSize`. It is not data of the user, so signing out keeps it.
 - `ErrorPage` replaces any page that throws while rendering.
