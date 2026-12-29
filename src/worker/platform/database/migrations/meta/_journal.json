@@ -57,6 +57,13 @@
       "when": 1798560901503,
       "tag": "0007_own_description",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798564786371,
+      "tag": "0008_commitments",
+      "breakpoints": true
     }
   ]
 }
