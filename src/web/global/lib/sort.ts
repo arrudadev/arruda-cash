@@ -21,7 +21,6 @@ export function otherDirection(direction: Sort["direction"]): Sort["direction"] 
   return direction === "asc" ? "desc" : "asc";
 }
 
-/** What a click on a column does: sorts by it, then inverts, then goes back to the order of the list. */
 export function nextSort<Key extends string>(
   sort: Sort<Key> | undefined,
   key: Key,

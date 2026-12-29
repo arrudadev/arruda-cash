@@ -10,7 +10,6 @@ type Param = "page" | "sort" | "order";
 interface ListViewOptions<Item, Key extends string> {
   /** In the order of the list when it is not sorted. */
   items: Item[];
-  /** What the search looks into. */
   searchedTexts: (item: Item) => string[];
   columns: Record<Key, SortColumn<Item>>;
 }
@@ -49,7 +48,6 @@ export function useListView<Item, Key extends string>({
   const page = Math.min(askedPage, lastPage);
   const shown = sorted.slice((page - 1) * pageSize, page * pageSize);
 
-  /** Goes back to the first page, unless `changes` has one. */
   function change(changes: Partial<Record<Param, string>>, options?: { replace: boolean }) {
     setParams((current) => {
       const next = new URLSearchParams(current);

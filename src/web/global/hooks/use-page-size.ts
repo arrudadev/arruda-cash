@@ -6,7 +6,7 @@ export type PageSize = (typeof pageSizes)[number];
 
 const storageKey = "pageSize";
 
-// The storage of the browser throws when it is blocked or full. The choice then lasts only while the page is open.
+// The storage of the browser throws when it is blocked or full. The choice then lasts only while its list is shown.
 function storedPageSize(): PageSize {
   try {
     const stored = localStorage.getItem(storageKey);
@@ -22,7 +22,7 @@ function storePageSize(size: PageSize) {
   } catch {}
 }
 
-/** How many items a page of a list has, which is one choice for the whole app, remembered on the device. */
+/** One choice for all the lists that offer it, remembered on the device. */
 export function usePageSize() {
   const [pageSize, setPageSize] = useState(storedPageSize);
 
