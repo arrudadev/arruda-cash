@@ -5,7 +5,6 @@ export interface Sort<Key extends string = string> {
 
 export interface SortOption {
   label: string;
-  /** Starts from the highest, and is named as more or less of the label. */
   numeric?: boolean;
 }
 

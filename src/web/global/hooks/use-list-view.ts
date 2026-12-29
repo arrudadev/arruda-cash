@@ -12,7 +12,6 @@ function toQuery(text: string) {
 }
 
 interface ListViewOptions<Item, Key extends string> {
-  /** In the order of the list when it is not sorted. */
   items: Item[];
   searchedTexts: (item: Item) => string[];
   columns: Record<Key, SortColumn<Item>>;
