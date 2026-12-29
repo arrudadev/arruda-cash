@@ -243,7 +243,7 @@ describe("saving with a rule", () => {
     [
       "words that it does not have",
       "mercado",
-      "Este lançamento não tem essas palavras. Use parte da descrição dele.",
+      "Este lançamento não tem essas palavras. Use parte da descrição do banco.",
     ],
   ])("cannot with %s, and says why", async (_, text, explanation) => {
     const user = await openRule();
@@ -279,7 +279,7 @@ describe("saving with a rule", () => {
     [
       400,
       "RULE_TEXT_MISMATCH",
-      "Este lançamento não tem essas palavras. Use parte da descrição dele.",
+      "Este lançamento não tem essas palavras. Use parte da descrição do banco.",
     ],
     [404, "NOT_FOUND", "Este lançamento ou a categoria não existe mais. Feche e confira a lista."],
     [500, "INTERNAL_ERROR", "O que você digitou continua aqui. Tente de novo."],
