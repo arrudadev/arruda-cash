@@ -1,7 +1,11 @@
 import { type Mock, vi } from "vitest";
 import type { AccountsOverview } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
-import type { Commitment, CommitmentData } from "@/features/commitments/lib/commitments";
+import type {
+  Commitment,
+  CommitmentData,
+  Installment,
+} from "@/features/commitments/lib/commitments";
 import type { Rule, RulePreview, RuleResult } from "@/features/rules/lib/rules";
 import type { SyncStatus } from "@/features/sync/lib/sync";
 import type { Correction, Transaction } from "@/features/transactions/lib/transactions";
@@ -24,6 +28,7 @@ interface FakeApi {
   transactions: Transaction[];
   categories: Category[];
   commitments: Commitment[];
+  installments: Installment[];
   rules: Rule[];
   preview: RulePreview;
   requests: ApiRequest[];
@@ -36,7 +41,7 @@ interface FakeApi {
 /**
  * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
  * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories`, `commitments` and
- * `rules`, in the order they were added. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
+ * `rules`, in the order they were added. The `installments` of a month come with its commitments. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
  * made from. `respond` replaces the answer of one
  * `"METHOD /path"`.
  */
@@ -47,6 +52,7 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     transactions: [],
     categories: [],
     commitments: [],
+    installments: [],
     rules: [],
     preview: preview(),
     requests: [],
@@ -163,7 +169,8 @@ function commitments(api: FakeApi, method: string, id: string, month: string, bo
     const items = api.commitments.filter(
       ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
     );
-    return Response.json({ hasAny: api.commitments.length > 0, items });
+    const installments = api.installments.filter(({ date }) => date.startsWith(month));
+    return Response.json({ hasAny: api.commitments.length > 0, items, installments });
   }
   if (method === "DELETE") {
     api.commitments = api.commitments.filter((item) => item.id !== id);

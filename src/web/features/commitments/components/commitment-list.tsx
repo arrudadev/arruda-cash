@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import {
   Table,
@@ -13,45 +14,48 @@ import { plural } from "@/global/lib/plural";
 import {
   type Commitment,
   type CommitmentGroup,
+  type CommitmentRow,
   describeDueDay,
-  describeEndIn,
   describeSchedule,
-  kinds,
+  sections,
   sumOf,
 } from "../lib/commitments";
 
 interface CommitmentListProps {
   /** None of them empty. */
   groups: CommitmentGroup[];
-  month: string;
   onOpen: (commitment: Commitment) => void;
 }
 
-export function CommitmentList({ groups, month, onOpen }: CommitmentListProps) {
+export function CommitmentList({ groups, onOpen }: CommitmentListProps) {
   const isMobile = useIsMobile();
 
   if (isMobile) {
     return (
       <div className="overflow-hidden rounded-xl border bg-card">
-        {groups.map(({ kind, items }) => (
-          <section key={kind} aria-label={kinds[kind].group} className="border-t first:border-t-0">
+        {groups.map(({ key, rows }) => (
+          <section
+            key={key}
+            aria-label={sections[key].heading}
+            className="border-t first:border-t-0"
+          >
             <div className="flex justify-between gap-3 bg-muted/50 px-4 py-2 font-medium text-muted-foreground">
-              <h2>{kinds[kind].group}</h2>
-              <span className="tabular-nums">{money.format(sumOf(items) / 100)}</span>
+              <h2>{sections[key].heading}</h2>
+              <span className="whitespace-nowrap tabular-nums">
+                {money.format(sumOf(rows) / 100)}
+              </span>
             </div>
             <ul>
-              {items.map((commitment) => (
+              {rows.map((row) => (
                 <li
-                  key={commitment.id}
+                  key={row.id}
                   className="relative flex min-h-16 items-center gap-3 border-t px-4 py-3"
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <OpenButton commitment={commitment} onOpen={onOpen} />
-                    <span className="truncate text-muted-foreground">
-                      {describeSchedule(commitment, month)}
-                    </span>
+                    <Name row={row} onOpen={onOpen} />
+                    <span className="text-muted-foreground">{describeSchedule(row)}</span>
                   </div>
-                  <Amount commitment={commitment} />
+                  <Amount cents={row.amountCents} />
                 </li>
               ))}
             </ul>
@@ -62,9 +66,9 @@ export function CommitmentList({ groups, month, onOpen }: CommitmentListProps) {
   }
 
   const [first] = groups;
-  const count = groups.reduce((sum, { items }) => sum + items.length, 0);
+  const count = groups.reduce((sum, { rows }) => sum + rows.length, 0);
   const noun: readonly [string, string] =
-    groups.length === 1 && first ? kinds[first.kind].noun : ["compromisso", "compromissos"];
+    groups.length === 1 && first ? sections[first.key].noun : ["compromisso", "compromissos"];
 
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
@@ -76,7 +80,7 @@ export function CommitmentList({ groups, month, onOpen }: CommitmentListProps) {
             <TableHead className="w-0 px-0 text-muted-foreground lg:w-24 lg:px-4">
               <span className="hidden lg:inline">Vence</span>
             </TableHead>
-            <TableHead className="w-0 px-0 text-muted-foreground lg:w-48 lg:px-4">
+            <TableHead className="w-0 px-0 text-muted-foreground lg:w-64 lg:px-4">
               <span className="hidden lg:inline">Termina</span>
             </TableHead>
             <TableHead className="w-32 px-4 text-right text-muted-foreground xl:w-40">
@@ -87,41 +91,42 @@ export function CommitmentList({ groups, month, onOpen }: CommitmentListProps) {
             </TableHead>
           </TableRow>
         </TableHeader>
-        {groups.map(({ kind, items }) => (
-          <TableBody key={kind} className="border-t first-of-type:border-t-0">
+        {groups.map(({ key, rows }) => (
+          <TableBody key={key} className="border-t first-of-type:border-t-0">
             <TableRow className="bg-muted/50 hover:bg-muted/50">
               <TableHead scope="rowgroup" colSpan={3} className="px-4 text-muted-foreground">
-                {kinds[kind].group}
+                {sections[key].heading}
               </TableHead>
               <TableCell className="px-4 text-right font-medium text-muted-foreground tabular-nums">
-                {money.format(sumOf(items) / 100)}
+                {money.format(sumOf(rows) / 100)}
               </TableCell>
               <TableCell className="px-0" />
             </TableRow>
-            {items.map((commitment) => (
-              <TableRow key={commitment.id} className="relative h-12">
+            {rows.map((row) => (
+              <TableRow
+                key={row.id}
+                className={cn("relative h-12", !row.commitment && "hover:bg-transparent")}
+              >
                 <TableCell className="px-4">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <OpenButton commitment={commitment} onOpen={onOpen} />
+                    <Name row={row} onOpen={onOpen} />
                     {/* Between `md` and `lg` there is no room for the columns of the day and the end. */}
-                    <span className="truncate text-muted-foreground lg:hidden">
-                      {describeSchedule(commitment, month)}
-                    </span>
+                    <span className="text-muted-foreground lg:hidden">{describeSchedule(row)}</span>
                   </div>
                 </TableCell>
                 <TableCell className="px-0 text-muted-foreground lg:px-4">
-                  <span className="hidden lg:inline">{describeDueDay(commitment.dueDay)}</span>
+                  <span className="hidden lg:inline">{describeDueDay(row.dueDay)}</span>
                 </TableCell>
                 <TableCell className="px-0 text-muted-foreground lg:px-4">
-                  <span className="hidden truncate lg:block">
-                    {describeEndIn(commitment.endMonth, month)}
-                  </span>
+                  <span className="hidden truncate lg:block">{row.end}</span>
                 </TableCell>
                 <TableCell className="px-4 text-right">
-                  <Amount commitment={commitment} />
+                  <Amount cents={row.amountCents} />
                 </TableCell>
                 <TableCell className="px-0">
-                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                  {row.commitment && (
+                    <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -133,10 +138,13 @@ export function CommitmentList({ groups, month, onOpen }: CommitmentListProps) {
   );
 }
 
-function OpenButton({
-  commitment,
+function Name({
+  row: { name, commitment },
   onOpen,
-}: Pick<CommitmentListProps, "onOpen"> & { commitment: Commitment }) {
+}: Pick<CommitmentListProps, "onOpen"> & { row: CommitmentRow }) {
+  if (!commitment) {
+    return <span className="truncate font-medium">{name}</span>;
+  }
   return (
     // Its `after` covers the whole row.
     <button
@@ -144,15 +152,13 @@ function OpenButton({
       onClick={() => onOpen(commitment)}
       className="truncate text-left font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
     >
-      {commitment.name}
+      {name}
     </button>
   );
 }
 
-function Amount({ commitment }: { commitment: Commitment }) {
+function Amount({ cents }: { cents: number }) {
   return (
-    <span className="font-medium whitespace-nowrap tabular-nums">
-      {money.format(commitment.amountCents / 100)}
-    </span>
+    <span className="font-medium whitespace-nowrap tabular-nums">{money.format(cents / 100)}</span>
   );
 }

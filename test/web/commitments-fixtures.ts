@@ -1,4 +1,4 @@
-import type { Commitment } from "@/features/commitments/lib/commitments";
+import type { Commitment, Installment } from "@/features/commitments/lib/commitments";
 
 export function commitment(changes: Partial<Commitment> = {}): Commitment {
   return {
@@ -9,6 +9,18 @@ export function commitment(changes: Partial<Commitment> = {}): Commitment {
     dueDay: 5,
     startMonth: "2026-01",
     endMonth: null,
+    ...changes,
+  };
+}
+
+export function installment(changes: Partial<Installment> = {}): Installment {
+  return {
+    id: "installment-1",
+    description: "Loja Exemplo",
+    date: "2026-01-14",
+    amountCents: 8990,
+    number: 3,
+    total: 10,
     ...changes,
   };
 }
