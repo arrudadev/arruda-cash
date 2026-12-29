@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "@/routes";
@@ -101,6 +102,173 @@ describe.each([
       expect(shown()).toHaveLength(all);
     },
   );
+});
+
+describe("sorting on desktop", () => {
+  const header = (name: string) => screen.getByRole("columnheader", { name });
+  const sortBy = (name: string) => screen.getByRole("button", { name });
+  const inListOrder = ["Mercado", "Ônibus", "água", "Pets"];
+
+  beforeEach(() => {
+    api.categories = [
+      category({ name: "Mercado", transactionCount: 5 }),
+      category({ id: "category-2", name: "Ônibus", transactionCount: 9 }),
+      category({ id: "category-3", name: "água", transactionCount: 5 }),
+      category({ id: "category-4", name: "Pets", transactionCount: 0 }),
+    ];
+  });
+
+  it("sorts, inverts and goes back to the order of the list", async () => {
+    const user = await open();
+    expect(header("Categoria")).not.toHaveAttribute("aria-sort");
+
+    await user.click(sortBy("Categoria"));
+    expect(shown()).toEqual(["água", "Mercado", "Ônibus", "Pets"]);
+    expect(header("Categoria")).toHaveAttribute("aria-sort", "ascending");
+    expect(router.state.location.search).toBe("?sort=name&order=asc");
+
+    await user.click(sortBy("Categoria"));
+    expect(shown()).toEqual(["Pets", "Ônibus", "Mercado", "água"]);
+    expect(header("Categoria")).toHaveAttribute("aria-sort", "descending");
+
+    await user.click(sortBy("Categoria"));
+    expect(shown()).toEqual(inListOrder);
+    expect(header("Categoria")).not.toHaveAttribute("aria-sort");
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("puts the highest number first, and keeps the order of the list on a tie", async () => {
+    const user = await open();
+
+    await user.click(sortBy("Lançamentos"));
+    expect(shown()).toEqual(["Ônibus", "Mercado", "água", "Pets"]);
+    expect(header("Lançamentos")).toHaveAttribute("aria-sort", "descending");
+
+    await user.click(sortBy("Lançamentos"));
+    expect(shown()).toEqual(["Pets", "Mercado", "água", "Ônibus"]);
+    expect(header("Lançamentos")).toHaveAttribute("aria-sort", "ascending");
+  });
+
+  it.each([
+    [
+      "Quando a descrição contém",
+      ["FARMACIA EXEMPLO", "PADARIA EXEMPLO", "PAGAMENTO FATURA"],
+      ["PAGAMENTO FATURA", "PADARIA EXEMPLO", "FARMACIA EXEMPLO"],
+    ],
+    [
+      "Resultado",
+      ["PADARIA EXEMPLO", "PAGAMENTO FATURA", "FARMACIA EXEMPLO"],
+      ["FARMACIA EXEMPLO", "PAGAMENTO FATURA", "PADARIA EXEMPLO"],
+    ],
+  ])("sorts the rules by %s", async (column, ascending, descending) => {
+    const user = await open("?tab=rules");
+
+    await user.click(sortBy(column));
+    expect(shown()).toEqual(ascending);
+
+    await user.click(sortBy(column));
+    expect(shown()).toEqual(descending);
+  });
+
+  it("keeps the rules without a reason last, both ways", async () => {
+    api.rules = [
+      ...api.rules,
+      rule({ id: "rule-4", text: "PIX EXEMPLO", categoryId: null, ignoredReason: "returned" }),
+    ];
+    const user = await open("?tab=rules");
+    const withoutReason = ["PADARIA EXEMPLO", "FARMACIA EXEMPLO"];
+
+    await user.click(sortBy("Motivo"));
+    expect(shown()).toEqual(["PIX EXEMPLO", "PAGAMENTO FATURA", ...withoutReason]);
+
+    await user.click(sortBy("Motivo"));
+    expect(shown()).toEqual(["PAGAMENTO FATURA", "PIX EXEMPLO", ...withoutReason]);
+  });
+
+  it("sorts what the search finds", async () => {
+    const user = await open("?tab=rules&sort=text&order=desc");
+
+    await user.type(searchField("Buscar regra"), "exemplo");
+
+    expect(shown()).toEqual(["PADARIA EXEMPLO", "FARMACIA EXEMPLO"]);
+  });
+
+  it("is read from the address, and dropped by changing the tab", async () => {
+    const user = await open("?sort=name&order=desc");
+    expect(shown()).toEqual(["Pets", "Ônibus", "Mercado", "água"]);
+
+    await user.click(tab(/^Regras/));
+
+    expect(router.state.location.search).toBe("?tab=rules");
+    expect(header("Quando a descrição contém")).not.toHaveAttribute("aria-sort");
+  });
+
+  it.each([
+    "?sort=color&order=asc",
+    "?sort=toString&order=asc",
+    "?sort=name&order=up",
+    "?sort=name",
+  ])("ignores what makes no sense in the address: %s", async (address) => {
+    await open(address);
+
+    expect(shown()).toEqual(inListOrder);
+  });
+});
+
+describe("sorting on mobile", () => {
+  beforeEach(stubMobileViewport);
+
+  const order = () => screen.getByRole("combobox", { name: "Ordenar" });
+  async function choose(user: UserEvent, option: string) {
+    await user.click(order());
+    await user.click(await screen.findByRole("option", { name: option }));
+  }
+  const options = async (user: UserEvent) => {
+    await user.click(order());
+    return (await screen.findAllByRole("option")).map((option) => option.textContent);
+  };
+
+  it("offers the same orders as the headers of the categories", async () => {
+    const user = await open();
+    expect(order()).toHaveTextContent("Ordem padrão");
+
+    expect(await options(user)).toEqual([
+      "Ordem padrão",
+      "Nome: A a Z",
+      "Nome: Z a A",
+      "Mais lançamentos",
+      "Menos lançamentos",
+    ]);
+  });
+
+  it("offers the same orders as the headers of the rules", async () => {
+    const user = await open("?tab=rules");
+
+    expect(await options(user)).toEqual([
+      "Ordem padrão",
+      "Texto: A a Z",
+      "Texto: Z a A",
+      "Resultado: A a Z",
+      "Resultado: Z a A",
+      "Motivo: A a Z",
+      "Motivo: Z a A",
+      "Mais lançamentos",
+      "Menos lançamentos",
+    ]);
+  });
+
+  it("sorts, and goes back to the order of the list", async () => {
+    const user = await open("?tab=rules");
+
+    await choose(user, "Texto: A a Z");
+    expect(shown()).toEqual(["FARMACIA EXEMPLO", "PADARIA EXEMPLO", "PAGAMENTO FATURA"]);
+    expect(order()).toHaveTextContent("Texto: A a Z");
+    expect(router.state.location.search).toBe("?tab=rules&sort=text&order=asc");
+
+    await choose(user, "Ordem padrão");
+    expect(shown()).toEqual(["PADARIA EXEMPLO", "FARMACIA EXEMPLO", "PAGAMENTO FATURA"]);
+    expect(router.state.location.search).toBe("?tab=rules");
+  });
 });
 
 describe("the text of the search", () => {

@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { ListFrame } from "@/global/components/list-frame";
+import { SortableHead } from "@/global/components/sortable-head";
 import {
   Table,
   TableBody,
@@ -11,6 +12,7 @@ import {
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useListView } from "@/global/hooks/use-list-view";
 import { plural } from "@/global/lib/plural";
+import type { SortColumn } from "@/global/lib/sort";
 import type { Category } from "../lib/categories";
 import { ColorDot } from "./color-dot";
 
@@ -19,9 +21,22 @@ interface CategoryListProps {
   onEdit: (category: Category) => void;
 }
 
+const columns = {
+  name: { label: "Nome", value: ({ name }) => name },
+  transactions: {
+    label: "Lançamentos",
+    numeric: true,
+    value: ({ transactionCount }) => transactionCount,
+  },
+} satisfies Record<string, SortColumn<Category>>;
+
 export function CategoryList({ categories, onEdit }: CategoryListProps) {
   const isMobile = useIsMobile();
-  const view = useListView({ items: categories, searchedTexts: ({ name }) => [name] });
+  const view = useListView({
+    items: categories,
+    searchedTexts: ({ name }) => [name],
+    columns,
+  });
 
   return (
     <ListFrame
@@ -54,10 +69,19 @@ export function CategoryList({ categories, onEdit }: CategoryListProps) {
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="px-4 text-muted-foreground">Categoria</TableHead>
-                <TableHead className="w-32 px-4 text-right text-muted-foreground">
+                <SortableHead
+                  direction={view.directionOf("name")}
+                  onSort={() => view.toggleSort("name")}
+                >
+                  Categoria
+                </SortableHead>
+                <SortableHead
+                  direction={view.directionOf("transactions")}
+                  onSort={() => view.toggleSort("transactions")}
+                  className="w-36 text-right"
+                >
                   Lançamentos
-                </TableHead>
+                </SortableHead>
                 <TableHead className="w-12 px-4">
                   <span className="sr-only">Abrir</span>
                 </TableHead>
