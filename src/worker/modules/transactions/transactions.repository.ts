@@ -623,7 +623,6 @@ function sortedBy(order: TransactionOrder): SQL[] {
     case "account":
       return [towards(positionIn(order.ids, bankTransaction.accountId))];
     case "category": {
-      // What has no category goes after the others in both directions, and what is ignored after that.
       const group = sql`CASE
         WHEN ${transactionCorrection.ignoredReason} IS NOT NULL THEN 2
         WHEN ${transactionCorrection.categoryId} IS NULL THEN 1
