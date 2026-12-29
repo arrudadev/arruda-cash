@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -445,6 +445,18 @@ describe("pagination", () => {
 
     await waitFor(() => expect(address()).toBe("?tab=rules"));
     expect(range()).toBe("1 a 25 de 25 regras");
+  });
+
+  it("corrects the address of a page reached by going back", async () => {
+    const user = await open("?tab=rules");
+    await user.click(next());
+    await user.click(next());
+    await user.type(searchField("Buscar regra"), "loja 64");
+
+    await act(() => router.navigate(-1));
+
+    await waitFor(() => expect(address()).toBe("?tab=rules"));
+    expect(shown()).toEqual(["LOJA 64"]);
   });
 
   it.each(["10", "abc", ""])("has 25 when what was stored is not a size: %s", async (stored) => {
