@@ -326,12 +326,13 @@ features/<feature>/
   it ends, it loads the accounts, the transactions, the categories and the rules again and tells the result with a
   toast, on any page.
 - `useSearch`, in `transactions`, keeps the month, the page, the tab, the category and the account in the address,
-  and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body.
+  and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
+  does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.
 - The API sends the categories and the rules whole, so their lists search, sort and page in the browser, with
   `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
   only in the state of the list. Text is compared without accents or case.
-- The size of a page of these lists is a preference of the device, one for all of them, in `localStorage` through
-  `usePageSize`. It is not data of the user, so signing out keeps it. The transactions still have a fixed size.
+- The size of a page is a preference of the device, one for these lists and the transactions, in `localStorage`
+  through `usePageSize`. It is not data of the user, so signing out keeps it.
 - `ErrorPage` replaces any page that throws while rendering.
 - A feature may use hooks and components of another feature. `global` never imports from `features`, and
   the web app never imports from the worker. Biome enforces both.

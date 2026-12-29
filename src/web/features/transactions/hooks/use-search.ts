@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
 import { enabledAccountsByBank } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
+import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
 import { currentMonth, isMonth } from "../lib/dates";
 import type { TransactionSearch, View } from "../lib/transactions";
 
@@ -18,6 +19,7 @@ export function useSearch() {
   const categories = useCategories();
   const [text, setText] = useState("");
   const [searchedText, setSearchedText] = useState("");
+  const [pageSize, setPageSize] = usePageSize();
 
   useEffect(() => {
     const timeout = setTimeout(() => setSearchedText(text.trim()), 300);
@@ -42,6 +44,7 @@ export function useSearch() {
     view: view === "review" || view === "ignored" ? view : "all",
     month: isMonth(month) ? month : currentMonth(),
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    pageSize,
     ...(accountId && canFilterAccount && { accountId }),
     ...(category && canFilterCategory && { category }),
     ...(searchedText && { text: searchedText }),
@@ -62,6 +65,12 @@ export function useSearch() {
     }, options);
   }
 
+  function firstPage() {
+    if (search.page > 1) {
+      change({}, { replace: true });
+    }
+  }
+
   function clearText() {
     setText("");
     setSearchedText("");
@@ -72,9 +81,7 @@ export function useSearch() {
     text,
     setText: (value: string) => {
       setText(value);
-      if (search.page > 1) {
-        change({}, { replace: true });
-      }
+      firstPage();
     },
     clearText,
     setView: (value: View) => change({ view: value === "all" ? "" : value }),
@@ -83,6 +90,13 @@ export function useSearch() {
     setCategory: (value: string | undefined) => change({ category: value ?? "" }),
     setPage: (value: number, options?: { replace: boolean }) =>
       change({ page: value > 1 ? String(value) : "" }, options),
+    // The router delivers the new address in a transition. Out of it, the new size would be rendered first, with the
+    // old page.
+    setPageSize: (size: PageSize) =>
+      startTransition(() => {
+        setPageSize(size);
+        firstPage();
+      }),
     clearFilters: () => {
       clearText();
       change({ account: "", category: "" });

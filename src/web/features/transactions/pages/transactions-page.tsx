@@ -30,12 +30,7 @@ import { type Opened, TransactionPanel } from "../components/transaction-panel";
 import { TransactionsSkeleton } from "../components/transactions-skeleton";
 import { type Search, useSearch } from "../hooks/use-search";
 import { useTransactions } from "../hooks/use-transactions";
-import {
-  pageSize,
-  type Transaction,
-  type TransactionResults,
-  type View,
-} from "../lib/transactions";
+import type { Transaction, TransactionResults, View } from "../lib/transactions";
 
 export function TransactionsPage() {
   const isMobile = useIsMobile();
@@ -188,7 +183,7 @@ function Results({ results, overview, categories, search, updating }: ResultsPro
   const [reviewing, setReviewing] = useState<{ transaction: Transaction; open: boolean }>();
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
   const { items, total, dayTotals } = results;
-  const { page } = search.search;
+  const { page, pageSize } = search.search;
   const lastPage = pageCount(total, pageSize);
   const isPastTheEnd = !updating && page > lastPage;
 
@@ -228,6 +223,7 @@ function Results({ results, overview, categories, search, updating }: ResultsPro
               total={total}
               noun={["lançamento", "lançamentos"]}
               onChange={search.setPage}
+              onPageSizeChange={search.setPageSize}
             />
           </>
         )}

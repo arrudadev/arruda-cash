@@ -1,9 +1,8 @@
-import {
-  type MonthSummary,
-  pageSize,
-  type Transaction,
-  type TransactionResults,
-  type TransactionSearch,
+import type {
+  MonthSummary,
+  Transaction,
+  TransactionResults,
+  TransactionSearch,
 } from "@/features/transactions/lib/transactions";
 
 export function transaction(changes: Partial<Transaction> = {}): Transaction {
@@ -30,7 +29,7 @@ export function transactions(count: number, changes: Partial<Transaction> = {}) 
 
 export function search(
   all: Transaction[],
-  { view, month, page, accountId, category, text }: TransactionSearch,
+  { view, month, page, pageSize, accountId, category, text }: TransactionSearch,
 ): TransactionResults {
   const matching = all.filter(
     (item) =>
