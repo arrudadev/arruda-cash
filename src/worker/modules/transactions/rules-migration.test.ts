@@ -99,6 +99,9 @@ describe("the migration of the rules", () => {
       transactionsBefore.map((transaction) => ({
         ...(transaction as object),
         match_text: toMatchText((transaction as { description: string }).description),
+        // Of the migrations after this one.
+        own_description: null,
+        own_search_text: null,
       })),
     );
     expect(transactionsBefore).toHaveLength(descriptions.length);

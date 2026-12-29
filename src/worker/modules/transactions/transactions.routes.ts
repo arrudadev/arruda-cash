@@ -19,6 +19,7 @@ export function createTransactionsRoutes({ database, categories }: TransactionsD
   return new Hono<AuthenticatedEnv>()
     .post("/search", ...controller.search)
     .put("/:id/correction", ...controller.correct)
+    .put("/:id/description", ...controller.rename)
     .post("/:id/keep", ...controller.keep)
     .delete("/:id", ...controller.remove);
 }

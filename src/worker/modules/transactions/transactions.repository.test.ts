@@ -68,6 +68,13 @@ async function sourcesOf(userId: string) {
   return results;
 }
 
+async function correctionRows(userId: string) {
+  const { results } = await env.DB.prepare("SELECT * FROM transaction_correction WHERE user_id = ?")
+    .bind(userId)
+    .all();
+  return results;
+}
+
 function change(id: string, column: "missing_since" | "kept_at" | "last_seen_at", value: number) {
   return env.DB.prepare(`UPDATE bank_transaction SET ${column} = ? WHERE id = ?`)
     .bind(value, id)
@@ -111,6 +118,8 @@ describe("savePage", () => {
       first_seen_run_id: "run-1",
       last_seen_run_id: "run-1",
       last_seen_at: expect.any(Number),
+      own_description: null,
+      own_search_text: null,
       missing_since: null,
       kept_at: null,
       created_at: expect.any(Number),
@@ -356,6 +365,7 @@ describe("search", () => {
         id: expect.any(String),
         date: "2026-03-10",
         description: "Loja Fictícia",
+        ownDescription: null,
         amountCents: -1000,
         accountId: account.id,
         installmentNumber: 1,
@@ -918,6 +928,127 @@ describe("correct", () => {
   });
 });
 
+const ownName = (description: string) => ({
+  description,
+  searchText: toSearchText(description),
+});
+
+async function namedScenario() {
+  const people = await scenario();
+  await repository.savePage(people.owner, people.account.id, "run-1", [
+    received({ description: "PAG*Exemplo Ficticio" }),
+  ]);
+  const stored = await onlyStored(people.owner);
+  return { ...people, id: stored.id, pluggyTransactionId: stored.pluggy_transaction_id };
+}
+
+const namesOf = async (userId: string) =>
+  (await storedTransactions(userId)).map(({ own_description }) => own_description);
+
+describe("rename", () => {
+  it("keeps the name apart from the bank description, with its search text", async () => {
+    const { owner, id } = await namedScenario();
+    const before = await onlyStored(owner);
+
+    await expect(repository.rename(owner, id, ownName("Padaria do João"))).resolves.toBe(true);
+
+    await expect(onlyStored(owner)).resolves.toEqual({
+      ...before,
+      own_description: "Padaria do João",
+      own_search_text: "padaria do joao",
+      updated_at: expect.any(Number),
+    });
+    await expect(repository.search(owner, query())).resolves.toMatchObject({
+      items: [{ description: "PAG*Exemplo Ficticio", ownDescription: "Padaria do João" }],
+    });
+  });
+
+  it.each([
+    ["nothing", null],
+    ["the bank description", ownName("PAG*Exemplo Ficticio")],
+  ])("goes back to the bank one with %s", async (_, name) => {
+    const { owner, id } = await namedScenario();
+    await repository.rename(owner, id, ownName("Padaria"));
+
+    await expect(repository.rename(owner, id, name)).resolves.toBe(true);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({
+      own_description: null,
+      own_search_text: null,
+    });
+  });
+
+  it("compares with the bank description without the spaces around it", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [received({ description: " Loja " })]);
+    const { id } = await onlyStored(owner);
+
+    await repository.rename(owner, id, ownName("Loja"));
+
+    await expect(namesOf(owner)).resolves.toEqual([null]);
+  });
+
+  it("stays when it is imported again, which still updates the bank description", async () => {
+    const { owner, account, id, pluggyTransactionId } = await namedScenario();
+    await repository.rename(owner, id, ownName("Padaria"));
+
+    await repository.savePage(owner, account.id, "run-2", [
+      received({ pluggyTransactionId, description: "Exemplo Renomeado" }),
+    ]);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({
+      description: "Exemplo Renomeado",
+      search_text: "exemplo renomeado",
+      own_description: "Padaria",
+      own_search_text: "padaria",
+    });
+  });
+
+  it.each<[string, RuleResult | undefined, boolean]>([
+    ["no correction", undefined, false],
+    ["the category of a rule", undefined, true],
+    ["a correction by hand", { ignoredReason: "other" }, false],
+  ])("leaves %s as it was", async (_, byHand, byRule) => {
+    const { owner, id } = await namedScenario();
+    if (byRule) {
+      await addRule(owner, "exemplo", { categoryId: await createCategory(owner) }, true);
+    }
+    if (byHand) {
+      await repository.correct(owner, id, byHand);
+    }
+    const before = await correctionRows(owner);
+
+    await repository.rename(owner, id, ownName("Padaria"));
+    await repository.rename(owner, id, null);
+
+    await expect(correctionRows(owner)).resolves.toEqual(before);
+  });
+
+  it("does not change what is in review, or take back its name", async () => {
+    const { owner, id } = await namedScenario();
+    await repository.rename(owner, id, ownName("Padaria"));
+    await change(id, "missing_since", 1000);
+
+    for (const name of [ownName("Outro nome"), null]) {
+      await expect(repository.rename(owner, id, name)).resolves.toBe(false);
+    }
+
+    await expect(namesOf(owner)).resolves.toEqual(["Padaria"]);
+  });
+
+  it("does not change the transaction of another user, or take back its name", async () => {
+    const { owner, other, id } = await namedScenario();
+    await repository.rename(owner, id, ownName("Padaria"));
+    const before = await onlyStored(owner);
+
+    for (const name of [ownName("Outro nome"), null]) {
+      await expect(repository.rename(other, id, name)).resolves.toBe(false);
+    }
+
+    await expect(onlyStored(owner)).resolves.toEqual(before);
+  });
+});
+
 describe("countByCategory and moveCategory", () => {
   /** Two transactions in one category, one in another and one that does not count. */
   async function usedScenario() {
@@ -1253,6 +1384,39 @@ describe("listReplacements and closeRun", () => {
     await expect(storedCorrections(owner)).resolves.toEqual([
       { transaction_id: kept.id, category_id: null, ignored_reason: reason },
     ]);
+  });
+
+  it.each([
+    ["keeps the name of the record that stays", ["kept"], "Antigo"],
+    ["moves the name of the duplicate to the record that stays", ["duplicate"], "Novo"],
+    ["prefers the name of the record that stays", ["kept", "duplicate"], "Antigo"],
+  ] as const)("%s", async (_, named, expected) => {
+    const { owner, account, kept, duplicate } = await replacedScenario();
+    const names = { kept: [kept.id, "Antigo"], duplicate: [duplicate.id, "Novo"] } as const;
+    for (const record of named) {
+      const [id, description] = names[record];
+      await repository.rename(owner, id, ownName(description));
+    }
+
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    await repository.closeRun(owner, account.id, period, replacements);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({
+      id: kept.id,
+      own_description: expected,
+      own_search_text: toSearchText(expected),
+    });
+  });
+
+  it("does not let another user move a name", async () => {
+    const { owner, other, account, duplicate } = await replacedScenario();
+    await repository.rename(owner, duplicate.id, ownName("Novo"));
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    const before = await storedTransactions(owner);
+
+    await repository.closeRun(other, account.id, period, replacements);
+
+    await expect(storedTransactions(owner)).resolves.toEqual(before);
   });
 
   /** A record saved in `run-1` and its duplicate in `run-2`, each with what `kept` and `duplicate` say. */

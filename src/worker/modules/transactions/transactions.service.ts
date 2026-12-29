@@ -20,7 +20,9 @@ export interface TransactionList {
   items: {
     id: string;
     date: string;
+    /** As the bank sends it. */
     description: string;
+    ownDescription: string | null;
     amountCents: number;
     accountId: string;
     installment: { number: number; total: number } | null;
@@ -89,6 +91,14 @@ export class TransactionsService {
       await this.categories.assertExists(userId, correction.categoryId);
     }
     if (!(await this.repository.correct(userId, id, correction))) {
+      throw new NotFoundError("Transaction not found");
+    }
+  }
+
+  /** `null` or an empty one goes back to the bank description. */
+  async rename(userId: string, id: string, description: string | null) {
+    const name = description ? { description, searchText: toSearchText(description) } : null;
+    if (!(await this.repository.rename(userId, id, name))) {
       throw new NotFoundError("Transaction not found");
     }
   }

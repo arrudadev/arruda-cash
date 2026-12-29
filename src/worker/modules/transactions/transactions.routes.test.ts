@@ -107,6 +107,7 @@ describe("POST /api/transactions/search", () => {
           id: expect.any(String),
           date: "2026-03-10",
           description: "Loja Fictícia",
+          ownDescription: null,
           amountCents: -1000,
           accountId,
           installment: { number: 3, total: 10 },
@@ -314,6 +315,74 @@ describe("PUT /api/transactions/:id/correction", () => {
   });
 });
 
+describe("PUT /api/transactions/:id/description", () => {
+  const rename = (person: Person, id: string, body: unknown) =>
+    call(person, "PUT", `/${id}/description`, body);
+
+  it("saves the name without the spaces around it, apart from the bank description", async () => {
+    const id = await saveOne();
+
+    expect((await rename(ana, id, { description: "  Padaria do João " })).status).toBe(204);
+
+    await expect(search(ana)).resolves.toMatchObject({
+      items: [{ id, description: "Loja Fictícia", ownDescription: "Padaria do João" }],
+    });
+  });
+
+  it.each([null, "", "   ", " Loja Fictícia "])(
+    "goes back to the bank description with %j",
+    async (description) => {
+      const id = await saveOne();
+      await rename(ana, id, { description: "Padaria" });
+
+      expect((await rename(ana, id, { description })).status).toBe(204);
+
+      await expect(search(ana)).resolves.toMatchObject({ items: [{ ownDescription: null }] });
+    },
+  );
+
+  it("accepts 100 characters", async () => {
+    const response = await rename(ana, await saveOne(), { description: ` ${"a".repeat(100)} ` });
+
+    expect(response.status).toBe(204);
+  });
+
+  it("answers the same for a transaction of another user, in review or that does not exist", async () => {
+    const id = await saveOne();
+    await rename(ana, id, { description: "Padaria" });
+    const inReview = await saveInReview();
+    const before = await storedTransactions(ana.id);
+    const body = { description: "Outro nome" };
+
+    const responses = [
+      await rename(bia, id, body),
+      await rename(bia, id, { description: null }),
+      await rename(ana, inReview, body),
+      await rename(ana, crypto.randomUUID(), body),
+    ];
+
+    expect(responses.map(({ status }) => status)).toEqual([404, 404, 404, 404]);
+    const [first, ...others] = await Promise.all(responses.map(errorOf));
+    expect(others).toEqual([first, first, first]);
+    await expect(storedTransactions(ana.id)).resolves.toEqual(before);
+  });
+
+  it.each([
+    ["nothing", {}],
+    ["more than 100 characters", { description: "a".repeat(101) }],
+    ["a number", { description: 1 }],
+    ["a user", { description: "Padaria", userId: "someone" }],
+  ])("refuses %s", async (_, body) => {
+    const response = await rename(ana, await saveOne(), body);
+
+    expect(response.status).toBe(400);
+  });
+
+  it("refuses an ID in another format", async () => {
+    expect((await rename(ana, "1", { description: "Padaria" })).status).toBe(400);
+  });
+});
+
 describe("POST /api/transactions/:id/keep", () => {
   it("takes the transaction out of review", async () => {
     const id = await saveInReview();
@@ -370,6 +439,7 @@ it.each([
   ["POST", "/search"],
   ["POST", `/${crypto.randomUUID()}/keep`],
   ["PUT", `/${crypto.randomUUID()}/correction`],
+  ["PUT", `/${crypto.randomUUID()}/description`],
   ["DELETE", `/${crypto.randomUUID()}`],
 ])("needs a session for %s %s", async (method, path) => {
   const response = await call({ id: "", cookie: "" }, method, path, firstPage);

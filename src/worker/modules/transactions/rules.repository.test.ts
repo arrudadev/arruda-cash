@@ -138,6 +138,45 @@ describe("which transactions a rule takes", () => {
   });
 });
 
+describe("a transaction with a name of its own", () => {
+  async function renamed() {
+    const people = await scenario();
+    const { owner, save, idOf } = people;
+    await save(owner, received("PAG Exemplo"), received("Posto Modelo"));
+    const [toStore, fromStation] = [
+      await idOf(owner, "PAG Exemplo"),
+      await idOf(owner, "Posto Modelo"),
+    ];
+    await transactions.rename(owner, toStore, { description: "Posto", searchText: "posto" });
+    await transactions.rename(owner, fromStation, { description: "Loja", searchText: "loja" });
+    return { ...people, toStore, fromStation };
+  }
+
+  it("is matched by the words of the bank description, not by those of the name", async () => {
+    const { owner, toStore, fromStation } = await renamed();
+
+    const id = await add(owner, rule("posto"), true);
+
+    await expect(descriptionsOfRule(owner, id)).resolves.toEqual(["Posto Modelo"]);
+    await expect(repository.preview(owner, "posto")).resolves.toMatchObject({
+      found: 1,
+      latest: [{ id: fromStation }],
+    });
+    await expect(repository.takesTransaction(owner, toStore, "posto")).resolves.toBe(false);
+    await expect(repository.takesTransaction(owner, fromStation, "posto")).resolves.toBe(true);
+  });
+
+  it("cannot have a rule made from it with the words of the name", async () => {
+    const { owner, toStore } = await renamed();
+
+    await expect(
+      repository.create(owner, crypto.randomUUID(), rule("posto"), false, toStore),
+    ).resolves.toBe(false);
+
+    await expect(repository.listByUser(owner)).resolves.toEqual([]);
+  });
+});
+
 describe("create", () => {
   it("saves it without changing what is already imported", async () => {
     const { owner, category, save } = await scenario();
