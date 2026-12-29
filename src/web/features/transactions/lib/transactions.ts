@@ -81,10 +81,6 @@ export function toOwnDescription(typed: string, bankDescription: string) {
   return description && description !== bankDescription.trim() ? description : null;
 }
 
-export function pageCount(total: number) {
-  return Math.max(1, Math.ceil(total / pageSize));
-}
-
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export function formatAmount(cents: number) {

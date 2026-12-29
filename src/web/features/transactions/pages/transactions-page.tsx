@@ -16,6 +16,7 @@ import { Badge } from "@/global/components/ui/badge";
 import { Button } from "@/global/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/global/components/ui/tabs";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { pageCount } from "@/global/lib/page-count";
 import { plural } from "@/global/lib/plural";
 import { Filters } from "../components/filters";
 import { FiltersDrawer } from "../components/filters-drawer";
@@ -30,7 +31,6 @@ import { TransactionsSkeleton } from "../components/transactions-skeleton";
 import { type Search, useSearch } from "../hooks/use-search";
 import { useTransactions } from "../hooks/use-transactions";
 import {
-  pageCount,
   pageSize,
   type Transaction,
   type TransactionResults,
@@ -189,7 +189,7 @@ function Results({ results, overview, categories, search, updating }: ResultsPro
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
   const { items, total, dayTotals } = results;
   const { page } = search.search;
-  const lastPage = pageCount(total);
+  const lastPage = pageCount(total, pageSize);
   const isPastTheEnd = !updating && page > lastPage;
 
   // The last page empties when its only transaction is removed.
