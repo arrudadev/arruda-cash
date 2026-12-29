@@ -76,14 +76,17 @@ export function useListView<Item, Key extends string>({
   // A new search or size is rendered before the address loses its page, and correcting it then would take the place
   // of going back to the first one.
   const corrected = useRef<string>(undefined);
-  const correctAddress = useEffectEvent((last: number, chosen: string) => {
+  const correctAddress = useEffectEvent((asked: number, last: number, chosen: string) => {
     const isNewChoice = corrected.current !== undefined && corrected.current !== chosen;
     corrected.current = chosen;
-    if (!isNewChoice && askedPage > last) {
+    if (!isNewChoice && asked > last) {
       setPage(last, { replace: true });
     }
   });
-  useEffect(() => correctAddress(lastPage, `${pageSize} ${query}`), [lastPage, pageSize, query]);
+  useEffect(
+    () => correctAddress(askedPage, lastPage, `${pageSize} ${query}`),
+    [askedPage, lastPage, pageSize, query],
+  );
 
   function setSort(next: Sort<Key> | undefined) {
     change({ sort: next?.key ?? "", order: next?.direction ?? "" });
