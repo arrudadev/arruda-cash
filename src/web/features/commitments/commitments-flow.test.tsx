@@ -233,6 +233,16 @@ describe("month and tab", () => {
     expect(tab(/^Contas fixas/)).toHaveTextContent(/^Contas fixas$/);
   });
 
+  it("keeps the labels of the month before while another loads", async () => {
+    const user = await open([rent, course], "?month=2026-06");
+    api.respond("GET /api/commitments", () => new Promise<Response>(() => {}));
+
+    await chooseMonth(user, "Mês", "julho de 2026");
+
+    expect(main().getByRole("table").closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+    expect(within(rowOf("Curso Exemplo")).getAllByText("Último mês")[0]).toBeInTheDocument();
+  });
+
   it.each([
     ["fixed_bill", "Nenhuma conta fixa em janeiro", streaming],
     ["subscription", "Nenhuma assinatura em janeiro", rent],

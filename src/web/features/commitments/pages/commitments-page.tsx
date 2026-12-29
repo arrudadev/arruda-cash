@@ -41,7 +41,7 @@ export function CommitmentsPage() {
       return <CommitmentsSkeleton />;
     }
     if (shown.length) {
-      return <CommitmentList groups={shown} month={month} onOpen={edit} />;
+      return <CommitmentList groups={shown} month={data.month} onOpen={edit} />;
     }
     if (!data.items.length) {
       return (
