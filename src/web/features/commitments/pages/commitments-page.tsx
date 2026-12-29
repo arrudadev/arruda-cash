@@ -133,6 +133,11 @@ export function CommitmentsPage() {
         month={month}
         open={!!panel?.open}
         onClose={() => setPanel((current) => current && { ...current, open: false })}
+        onSaved={(kind) => {
+          if (tab === "installments") {
+            setTab(kind);
+          }
+        }}
       />
     </Page>
   );
