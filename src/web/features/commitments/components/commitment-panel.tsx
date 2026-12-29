@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ChoiceField } from "@/global/components/choice-field";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { Button } from "@/global/components/ui/button";
@@ -21,7 +22,6 @@ import {
   maxNameLength,
 } from "../lib/commitments";
 import { commitmentErrorMessage } from "../lib/error-message";
-import { ChoiceField } from "./choice-field";
 import { DeleteCommitmentDialog } from "./delete-commitment-dialog";
 import { MonthField } from "./month-field";
 import { TextField } from "./text-field";
