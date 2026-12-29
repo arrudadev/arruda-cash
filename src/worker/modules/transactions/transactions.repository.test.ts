@@ -978,9 +978,13 @@ describe("rename", () => {
     });
   });
 
-  it("compares with the bank description without the spaces around it", async () => {
+  it.each([
+    ["spaces", " Loja "],
+    ["a tab and a line break", "\tLoja\r\n"],
+    ["a no-break space", "Loja\u00a0"],
+  ])("compares with the bank description without %s around it", async (_, description) => {
     const { owner, account } = await scenario();
-    await repository.savePage(owner, account.id, "run-1", [received({ description: " Loja " })]);
+    await repository.savePage(owner, account.id, "run-1", [received({ description })]);
     const { id } = await onlyStored(owner);
 
     await repository.rename(owner, id, ownName("Loja"));
