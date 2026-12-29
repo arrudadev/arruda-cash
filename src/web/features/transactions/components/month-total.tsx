@@ -1,5 +1,5 @@
 import { Skeleton } from "@/global/components/ui/skeleton";
-import { formatMonthName } from "../lib/dates";
+import { formatMonthName } from "@/global/lib/dates";
 import { describeMonth, formatSpent, type MonthSummary } from "../lib/transactions";
 
 interface MonthTotalProps {
