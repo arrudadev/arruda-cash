@@ -25,6 +25,8 @@ export function CommitmentsPage() {
   const [panel, setPanel] = useState<{ opened: OpenedCommitment; open: boolean }>();
   const { data } = commitments;
   const updating = commitments.isPlaceholderData;
+  // What the header counts is not of the month being loaded.
+  const counted = updating ? undefined : data;
 
   const add = () => setPanel({ opened: { kind: tab === "all" ? "fixed_bill" : tab }, open: true });
   const edit = (commitment: Commitment) =>
@@ -80,16 +82,16 @@ export function CommitmentsPage() {
         onValueChange={(value: CommitmentTab) => setTab(value)}
         className="flex-1 gap-4 md:gap-6"
       >
-        <CommittedTotal month={month} items={updating ? undefined : data?.items} />
+        <CommittedTotal month={month} items={counted?.items} />
         <TabsList className="max-md:w-full">
-          <PageTab value="all" label="Todos" count={data?.items.length} />
+          <PageTab value="all" label="Todos" count={counted?.items.length} />
           {groups.map(({ kind, items }) => (
             <PageTab
               key={kind}
               value={kind}
               // The whole names do not fit beside each other on a phone.
               label={isMobile ? kinds[kind].shortGroup : kinds[kind].group}
-              count={data && items.length}
+              count={counted && items.length}
             />
           ))}
         </TabsList>

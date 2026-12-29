@@ -222,13 +222,15 @@ describe("month and tab", () => {
     expect(address()).toBe("");
   });
 
-  it("does not show the total of the month before while another loads", async () => {
+  it("does not show the total and the counts of the month before while another loads", async () => {
     const user = await open();
     api.respond("GET /api/commitments", () => new Promise<Response>(() => {}));
 
     await chooseMonth(user, "Mês", "julho de 2026");
 
     expect(total("julho")).not.toHaveTextContent("R$");
+    expect(tab(/^Todos/)).toHaveTextContent(/^Todos$/);
+    expect(tab(/^Contas fixas/)).toHaveTextContent(/^Contas fixas$/);
   });
 
   it.each([
