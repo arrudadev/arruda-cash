@@ -137,6 +137,18 @@ describe("sorting on desktop", () => {
     expect(router.state.location.search).toBe("");
   });
 
+  it("compares the numbers in a text as numbers", async () => {
+    api.categories = [
+      category({ name: "Casa 10" }),
+      category({ id: "category-2", name: "Casa 2" }),
+    ];
+    const user = await open();
+
+    await user.click(sortBy("Categoria"));
+
+    expect(shown()).toEqual(["Casa 2", "Casa 10"]);
+  });
+
   it("puts the highest number first, and keeps the order of the list on a tie", async () => {
     const user = await open();
 
