@@ -7,10 +7,9 @@ import { SortSelect } from "@/global/components/sort-select";
 import { Badge } from "@/global/components/ui/badge";
 import { Button } from "@/global/components/ui/button";
 import { Field, FieldLabel } from "@/global/components/ui/field";
-import { Input } from "@/global/components/ui/input";
 import { plural } from "@/global/lib/plural";
 import type { Search } from "../hooks/use-search";
-import { maxTextLength, sortColumns } from "../lib/transactions";
+import { sortColumns } from "../lib/transactions";
 import { AccountSelect } from "./account-select";
 import { CategorySelect } from "./category-select";
 
@@ -24,21 +23,18 @@ interface FiltersDrawerProps {
 
 export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawerProps) {
   const [open, setOpen] = useState(false);
-  const textId = useId();
   const categoryId = useId();
   const accountId = useId();
   const sortId = useId();
   const { view, category, accountId: filteredAccount, sort } = search.search;
   const byCategory = view !== "ignored";
   const { category: categorySort, ...otherSorts } = sortColumns;
-  const active = [search.text.trim(), byCategory && category, filteredAccount].filter(
-    Boolean,
-  ).length;
+  const active = [byCategory && category, filteredAccount].filter(Boolean).length;
 
   return (
     <>
-      <Button variant={active ? "outline" : "ghost"} size="icon" onClick={() => setOpen(true)}>
-        {/* The number takes the place of the icon because the header has no space for both. */}
+      <Button variant="outline" size="icon" onClick={() => setOpen(true)}>
+        {/* The number takes the place of the icon, so that the button keeps the width of the others beside a search. */}
         {active ? (
           <Badge aria-hidden variant="secondary">
             {active}
@@ -66,18 +62,6 @@ export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawe
           </>
         }
       >
-        <Field>
-          <FieldLabel htmlFor={textId}>Descrição</FieldLabel>
-          <Input
-            id={textId}
-            type="search"
-            value={search.text}
-            onChange={(event) => search.setText(event.target.value)}
-            maxLength={maxTextLength}
-            placeholder="Buscar"
-            autoComplete="off"
-          />
-        </Field>
         {byCategory && (
           <Field>
             <FieldLabel htmlFor={categoryId}>Categoria</FieldLabel>
