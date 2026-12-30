@@ -20,7 +20,7 @@ export function Filters({ search, banks, categories }: FiltersProps) {
           reason={search.search.reviewReason}
           onChange={search.setReviewReason}
           aria-label="Motivo"
-          className="w-44"
+          className="w-40"
         />
       )}
       {search.search.view !== "ignored" && (
@@ -29,14 +29,14 @@ export function Filters({ search, banks, categories }: FiltersProps) {
             type={search.search.type}
             onChange={search.setType}
             aria-label="Tipo"
-            className="w-40"
+            className="w-36"
           />
           <CategorySelect
             categories={categories}
             category={search.search.category}
             onChange={search.setCategory}
             aria-label="Categoria"
-            className="w-48"
+            className="w-44"
           />
         </>
       )}

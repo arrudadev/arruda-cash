@@ -84,7 +84,7 @@ export function TransactionList({
       </SortableHead>
     );
   };
-  const categoryWidth = "w-36 px-2 lg:px-4 xl:w-48";
+  const categoryWidth = "w-36 px-2 xl:w-48 xl:px-4";
 
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
@@ -125,7 +125,7 @@ export function TransactionList({
                   {accountName(transaction)}
                 </span>
               </TableCell>
-              <TableCell className="px-2 lg:px-4">
+              <TableCell className="px-2 xl:px-4">
                 <CategoryLabel transaction={transaction} category={categoryOf(transaction)} />
               </TableCell>
               <TableCell className="hidden text-muted-foreground lg:table-cell lg:px-4">
@@ -196,7 +196,7 @@ function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
 
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <div className="flex min-w-0 items-center gap-x-2 gap-y-1 md:max-lg:flex-wrap">
+      <div className="flex min-w-0 items-center gap-x-2 gap-y-1 md:max-xl:flex-wrap">
         {/* Its `after` covers the whole row. */}
         <button
           type="button"
@@ -221,7 +221,7 @@ function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
       {needsReview && (
         <span className="flex items-center gap-1.5 text-destructive">
           <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">Não aparece mais no banco</span>
+          <span className="truncate md:max-xl:whitespace-normal">Não aparece mais no banco</span>
         </span>
       )}
     </div>
