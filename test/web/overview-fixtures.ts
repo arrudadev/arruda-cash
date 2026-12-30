@@ -2,7 +2,7 @@ import type { Overview } from "@/features/overview/lib/overview";
 import type { Transaction } from "@/features/transactions/lib/transactions";
 import { addMonths } from "@/global/lib/dates";
 
-export function monthOverview(all: Transaction[], month: string): Overview {
+export function monthOverview(all: Transaction[], month: string, until = month): Overview {
   const countedIn = (of: string) =>
     all.filter((item) => item.date.startsWith(of) && !item.needsReview && !item.ignoredReason);
   const current = countedIn(month);
@@ -24,5 +24,10 @@ export function monthOverview(all: Transaction[], month: string): Overview {
     })),
     uncategorized: current.filter(of(null)).length,
     review: all.filter(({ needsReview }) => needsReview).length,
+    months: Array.from({ length: 12 }, (_, index) => {
+      const shown = addMonths(until, index - 11);
+      const counted = countedIn(shown);
+      return { month: shown, spentCents: spentIn(counted), count: counted.length };
+    }),
   };
 }

@@ -25,6 +25,7 @@ import { formatMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 import { CategoryBreakdown } from "../components/category-breakdown";
 import { Invitation } from "../components/invitation";
+import { MonthlyHistory } from "../components/monthly-history";
 import { OverviewSkeleton } from "../components/overview-skeleton";
 import { PendingNotice } from "../components/pending-notice";
 import { TotalCard } from "../components/total-card";
@@ -147,6 +148,7 @@ function Results({ overview, commitments, categories, updating }: ResultsProps) 
         <>
           <PendingNotice month={month} uncategorized={uncategorized} review={review} />
           <CategoryBreakdown month={month} rows={categoryRows(overview.categories, categories)} />
+          <MonthlyHistory month={month} months={overview.months} />
         </>
       ) : (
         <EmptyPage

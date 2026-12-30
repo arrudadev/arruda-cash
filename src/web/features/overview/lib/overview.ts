@@ -11,6 +11,13 @@ export interface CategorySpent {
   previousSpentCents: number;
 }
 
+export interface MonthSpent {
+  month: string;
+  spentCents: number;
+  /** Of the transactions that count. */
+  count: number;
+}
+
 export interface Overview {
   hasAny: boolean;
   /** Expenses less refunds, so it is negative when more came back than was spent. */
@@ -21,6 +28,8 @@ export interface Overview {
   categories: CategorySpent[];
   uncategorized: number;
   review: number;
+  /** The twelve months up to the end of the history, the oldest first. */
+  months: MonthSpent[];
 }
 
 export interface ShownOverview extends Overview {
@@ -31,9 +40,44 @@ export const overviewQueryKey = ["overview"] as const;
 
 export const categoriesAtFirst = 8;
 
+export function capitalize(text: string) {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
 export function monthTitle(month: string) {
-  const name = formatMonthName(month);
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  return capitalize(formatMonthName(month));
+}
+
+/**
+ * The history ends in the current month, so that its bars do not move when one is clicked, or in the open month
+ * when that one is not among its twelve.
+ */
+export function historyEnd(month: string, today = currentMonth()) {
+  return month <= today && month >= addMonths(today, -11) ? today : month;
+}
+
+export interface HistoryBar extends MonthSpent {
+  /** From 0 to 100, in relation to the biggest month. */
+  height: number;
+}
+
+export function historyBars(months: MonthSpent[]): HistoryBar[] {
+  const first = months.findIndex(({ count }) => count > 0);
+  const shown = first < 0 ? [] : months.slice(first);
+  const biggest = Math.max(0, ...shown.map(({ spentCents }) => spentCents));
+
+  return shown.map((total) => ({
+    ...total,
+    height: total.spentCents > 0 ? (total.spentCents / biggest) * 100 : 0,
+  }));
+}
+
+const wholeReais = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+
+/** Without "R$" and cents, which do not fit above a bar, and with the `+` of a refund when more came back. */
+export function formatBarValue(cents: number) {
+  const value = wholeReais.format(Math.abs(cents) / 100);
+  return cents < 0 ? `+${value}` : value;
 }
 
 export function describeComparison(
@@ -105,6 +149,10 @@ export function describePending(uncategorized: number, review: number) {
   }
   const uncategorizedOnes = `${transactions(uncategorized)} sem categoria`;
   return review ? `${uncategorizedOnes} e ${review} para revisar` : uncategorizedOnes;
+}
+
+export function overviewPath(month: string, today = currentMonth()) {
+  return month === today ? "/" : `/?${new URLSearchParams({ month })}`;
 }
 
 /** Only IDs and enums may go in an address. */

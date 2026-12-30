@@ -5,7 +5,11 @@ import {
   describeComparison,
   describePending,
   describeShare,
+  formatBarValue,
+  historyBars,
+  historyEnd,
   monthTitle,
+  overviewPath,
   type ShownOverview,
   transactionsPath,
 } from "./overview";
@@ -21,6 +25,7 @@ const month = (changes: Partial<ShownOverview> = {}): ShownOverview => ({
   categories: [],
   uncategorized: 0,
   review: 0,
+  months: [],
   ...changes,
 });
 
@@ -140,5 +145,63 @@ describe("transactionsPath", () => {
     expect(transactionsPath({ month: "2026-01", category: "none" })).toBe(
       "/transactions?month=2026-01&category=none",
     );
+  });
+});
+
+describe("historyEnd", () => {
+  it.each([
+    ["the current month", "2026-01", "2026-01"],
+    ["a month among the last twelve", "2025-02", "2026-01"],
+    ["a month before them", "2025-01", "2025-01"],
+    ["a month to come", "2026-02", "2026-02"],
+  ])("ends the history of %s", (_, open, end) => {
+    expect(historyEnd(open, "2026-01")).toBe(end);
+  });
+});
+
+describe("historyBars", () => {
+  const total = (month: string, spentCents: number, count = 1) => ({ month, spentCents, count });
+
+  it("starts at the first month with something, in relation to the biggest", () => {
+    const bars = historyBars([
+      total("2025-10", 0, 0),
+      total("2025-11", 500),
+      total("2025-12", 0, 0),
+      total("2026-01", -100),
+      total("2026-02", 2000),
+    ]);
+
+    expect(bars.map(({ month, height }) => [month, height])).toEqual([
+      ["2025-11", 25],
+      ["2025-12", 0],
+      ["2026-01", 0],
+      ["2026-02", 100],
+    ]);
+  });
+
+  it("has no bar when nothing counts in any month", () => {
+    expect(historyBars([total("2026-01", 0, 0)])).toEqual([]);
+  });
+
+  it("starts at a month that adds up to nothing but has transactions", () => {
+    expect(historyBars([total("2026-01", 0, 2)])).toMatchObject([{ height: 0 }]);
+  });
+});
+
+describe("formatBarValue", () => {
+  it.each([
+    [448620, "4.486"],
+    [99950, "1.000"],
+    [0, "0"],
+    [-2500, "+25"],
+  ])("writes %i cents as whole reais", (cents, value) => {
+    expect(formatBarValue(cents)).toBe(value);
+  });
+});
+
+describe("overviewPath", () => {
+  it("leaves the current month out of the address", () => {
+    expect(overviewPath("2026-01", "2026-01")).toBe("/");
+    expect(overviewPath("2025-12", "2026-01")).toBe("/?month=2025-12");
   });
 });
