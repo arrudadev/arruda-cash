@@ -207,7 +207,7 @@ describe("overview page", () => {
     expect(rows()).toHaveLength(8);
     await user.click(categories().getByRole("button", { name: "Mostrar todas (10)" }));
     expect(rows()).toHaveLength(10);
-    await user.click(categories().getByRole("button", { name: "Mostrar só 8" }));
+    await user.click(categories().getByRole("button", { name: "Mostrar menos" }));
     expect(rows()).toHaveLength(8);
   });
 
