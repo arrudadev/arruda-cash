@@ -201,14 +201,21 @@ what they can still change during the month.
   and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on this same page. On
   mobile only the open month has its value written. Which months are empty does not depend on "Tudo" or "Dia a dia", so
   that the switch does not move the bars.
-- "Por conta e cartão" has the cards and then the accounts, each group with its sum. A row opens the list of the month in
-  that account. An account that is off and has something in the month is there, because it counts in the total, but
-  opens nothing, as the filter of the list does not take it.
+- "Por conta e cartão" has the cards and then the accounts, each group with its sum. An account that is off and has
+  something in the month is there, because it counts in the total, but opens nothing, as the filter of the list does
+  not take it.
+- A row of the categories or of the accounts opens a panel over the overview, with the total of the row and the
+  transactions that it sums, from the newest. The page does not change, because leaving it at each click gets in the way
+  of understanding where the money went. A link in the panel leads to the same list in Lançamentos.
+- A transaction of that panel opens over it, where it can be corrected. One that leaves the category or the account
+  leaves the panel too, which stays open even when nothing is left.
+- What waits for review is not in that panel, because it is not in the total. The panel says how many it left out. It
+  loads 100 transactions at a time, and says when there are more.
 - "Maiores gastos" has the 5 biggest expenses of the month, and no refund. A purchase that was refunded stays, because
   matching the two would be a guess, and each installment has its own amount. A row opens the panel of the transaction,
   and "Ver todos" the list of the month from the biggest amount.
-- "Sem categoria", there and in the notice, counts what is in the totals of the month. The list that it opens may also
-  show one that waits for review, and that difference is accepted.
+- "Sem categoria", among the categories and in the notice, counts what is in the totals of the month. The list of
+  Lançamentos that they lead to may also show one that waits for review, and that difference is accepted.
 - What is to review is of every month, like its tab.
 - Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
   nothing keeps the three totals, and says so instead of the panels. It has no notice of what is pending, even when

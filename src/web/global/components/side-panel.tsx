@@ -16,7 +16,7 @@ interface SidePanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   onSubmit: (fields: FormData) => void;
   initialFocus?: RefObject<HTMLElement | null>;
   /** Where the focus goes on closing, when what opened the panel may be gone by then. */

@@ -373,6 +373,9 @@ count in what is committed too.
 - It sends the IDs of the categories, not their names or colors, which the web app already has.
 - What is committed comes from [`GET /api/commitments`](#commitments), and the web app puts the two side by side, so
   `transactions` still does not know `commitments`. The page dims while either one loads another month.
+- The panel of a category or of an account lists with `POST /api/transactions/search`, in pages of 100 that add up, and
+  takes its total from the row, so it has no endpoint of its own. The list also has what waits for review, which the web
+  app leaves out. Its query is under the key of the transactions, so a correction loads it again.
 - The bars are HTML elements with the colors of the theme, as a chart library would weigh on the start page. Each amount
   is also written, so the bars are hidden from screen readers.
 - The three totals, the rows of the categories, and the pair of the accounts and the biggest expenses, change with a

@@ -1,7 +1,6 @@
 import { cn } from "cn";
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
 import { ColorDot } from "@/features/categories/components/color-dot";
 import { colors } from "@/features/categories/lib/categories";
 import { formatSpent } from "@/features/transactions/lib/transactions";
@@ -9,12 +8,11 @@ import { Button } from "@/global/components/ui/button";
 import { Card } from "@/global/components/ui/card";
 import { addMonths } from "@/global/lib/dates";
 import {
+  type Breakdown,
   type CategoryRow,
   categoriesAtFirst,
   describeShare,
   monthTitle,
-  type OverviewType,
-  transactionsPath,
 } from "../lib/overview";
 
 // The whole row needs room for the columns, which the width of the screen does not tell, because of the sidebar.
@@ -23,11 +21,11 @@ const columns =
 
 interface CategoryBreakdownProps {
   month: string;
-  type: OverviewType | undefined;
   rows: CategoryRow[];
+  onOpen: (breakdown: Breakdown) => void;
 }
 
-export function CategoryBreakdown({ month, type, rows }: CategoryBreakdownProps) {
+export function CategoryBreakdown({ month, rows, onOpen }: CategoryBreakdownProps) {
   const [showsAll, setShowsAll] = useState(false);
   const previous = monthTitle(addMonths(month, -1));
 
@@ -46,7 +44,7 @@ export function CategoryBreakdown({ month, type, rows }: CategoryBreakdownProps)
         <ul>
           {(showsAll ? rows : rows.slice(0, categoriesAtFirst)).map((row) => (
             <li key={row.categoryId ?? "none"} className="border-t">
-              <Row month={month} type={type} previous={previous} row={row} />
+              <Row previous={previous} row={row} onOpen={onOpen} />
             </li>
           ))}
         </ul>
@@ -63,22 +61,23 @@ export function CategoryBreakdown({ month, type, rows }: CategoryBreakdownProps)
 }
 
 interface RowProps {
-  month: string;
-  type: OverviewType | undefined;
   previous: string;
   row: CategoryRow;
+  onOpen: (breakdown: Breakdown) => void;
 }
 
-function Row({ month, type, previous, row }: RowProps) {
+function Row({ previous, row, onOpen }: RowProps) {
   const { categoryId, category, name, share, width } = row;
   const uncategorized = categoryId === null;
 
   return (
-    <Link
-      to={transactionsPath({ month, type, category: categoryId ?? "none" })}
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={() => onOpen({ categoryId })}
       className={cn(
         columns,
-        "grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+        "w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 py-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
       )}
     >
       <span className="flex min-w-0 items-center gap-2 font-medium @xl:col-start-1 @xl:row-start-1">
@@ -113,6 +112,6 @@ function Row({ month, type, previous, row }: RowProps) {
         <span className="@xl:sr-only">Em {previous.toLowerCase()}: </span>
         {formatSpent(row.previousSpentCents)}
       </span>
-    </Link>
+    </button>
   );
 }

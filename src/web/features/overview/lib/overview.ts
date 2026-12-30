@@ -124,6 +124,20 @@ export function describeComparison(
   return `${amount} a ${difference > 0 ? "mais" : "menos"} que em ${previous}.`;
 }
 
+// One just created elsewhere may not be among the ones loaded here.
+export function categoryName(categoryId: string | null, categories: Category[]) {
+  if (!categoryId) {
+    return "Sem categoria";
+  }
+  return categories.find(({ id }) => id === categoryId)?.name ?? "Outra categoria";
+}
+
+// One just added elsewhere may not be among the ones loaded here.
+export function accountName(accountId: string, overview: AccountsOverview) {
+  const account = findAccount(overview, accountId);
+  return account ? nameOf(account) : "Outra conta";
+}
+
 export interface CategoryRow extends CategorySpent {
   category: Category | undefined;
   name: string;
@@ -140,13 +154,10 @@ export function categoryRows(totals: CategorySpent[], categories: Category[]): C
 
   return totals
     .map((total) => {
-      const category = categories.find(({ id }) => id === total.categoryId);
-      // One just created elsewhere may not be among the ones loaded here.
-      const name = total.categoryId ? (category?.name ?? "Outra categoria") : "Sem categoria";
       return {
         ...total,
-        category,
-        name,
+        category: categories.find(({ id }) => id === total.categoryId),
+        name: categoryName(total.categoryId, categories),
         share: total.spentCents < 0 ? null : total.spentCents / whole || 0,
         width: total.spentCents > 0 ? (total.spentCents / biggest) * 100 : 0,
       };
@@ -175,12 +186,10 @@ export interface AccountGroup {
 export function accountGroups(totals: AccountSpent[], overview: AccountsOverview): AccountGroup[] {
   const enabled = enabledAccountsByBank(overview.banks).flatMap((bank) => bank.accounts);
   const rows = totals.map((total) => {
-    const account = findAccount(overview, total.accountId);
     return {
       ...total,
-      // One just added elsewhere may not be among the ones loaded here.
-      name: account ? nameOf(account) : "Outra conta",
-      card: account?.type === "credit_card",
+      name: accountName(total.accountId, overview),
+      card: findAccount(overview, total.accountId)?.type === "credit_card",
       filterable: enabled.some(({ id }) => id === total.accountId),
     };
   });
@@ -197,6 +206,17 @@ export function accountGroups(totals: AccountSpent[], overview: AccountsOverview
       ? [{ label, rows, spentCents: rows.reduce((sum, row) => sum + row.spentCents, 0) }]
       : [],
   );
+}
+
+export type Breakdown = { categoryId: string | null } | { accountId: string };
+
+/** The total of the row, which is nothing when a correction took the row away. */
+export function spentIn({ categories, accounts }: Overview, breakdown: Breakdown) {
+  const total =
+    "accountId" in breakdown
+      ? accounts.find(({ accountId }) => accountId === breakdown.accountId)
+      : categories.find(({ categoryId }) => categoryId === breakdown.categoryId);
+  return total?.spentCents ?? 0;
 }
 
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 });
