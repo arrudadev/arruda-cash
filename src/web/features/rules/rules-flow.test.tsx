@@ -234,6 +234,15 @@ describe("new rule", () => {
     expect(screen.queryByRole("option", { name: "Sem categoria" })).not.toBeInTheDocument();
   });
 
+  it("starts a category created from the list with the least used color", async () => {
+    api.categories = [...api.categories, category({ id: "3", name: "Casa", color: "blue" })];
+    const user = await openNew();
+
+    await choose(user, "Categoria", "Criar categoria");
+
+    expect(await screen.findByRole("radio", { name: "Amarelo" })).toBeChecked();
+  });
+
   it("picks the category created from the list", async () => {
     const user = await openNew();
     await user.type(textField(), "Loja Exemplo");

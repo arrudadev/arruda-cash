@@ -92,7 +92,7 @@ export function CategoryPanel({ category, open, onClose, onCreated }: CategoryPa
             autoComplete="off"
           />
         </Field>
-        <ColorField defaultValue={category?.color ?? "blue"} />
+        <ColorField current={category?.color} />
         {category && (
           <>
             <Separator />
