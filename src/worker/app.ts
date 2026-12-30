@@ -11,6 +11,7 @@ import { createCommitmentsRoutes } from "./modules/commitments/commitments.route
 import { createSyncRoutes } from "./modules/sync/sync.routes";
 import { CategoryUsageService } from "./modules/transactions/category-usage.service";
 import { InstallmentsService } from "./modules/transactions/installments.service";
+import { createOverviewRoutes } from "./modules/transactions/overview.routes";
 import { createRulesRoutes } from "./modules/transactions/rules.routes";
 import { TransactionsRepository } from "./modules/transactions/transactions.repository";
 import { createTransactionsRoutes } from "./modules/transactions/transactions.routes";
@@ -39,6 +40,7 @@ export function createApp(platform: Platform) {
   app.route("/api/categories", createCategoriesRoutes(categories));
   const installments = new InstallmentsService(new TransactionsRepository(database));
   app.route("/api/commitments", createCommitmentsRoutes({ database, installments }));
+  app.route("/api/overview", createOverviewRoutes({ database }));
   app.route("/api/rules", createRulesRoutes({ database, categories }));
   app.route("/api/sync", createSyncRoutes(createSyncService(platform, pluggy)));
   app.route("/api/transactions", createTransactionsRoutes({ database, categories, accounts }));
