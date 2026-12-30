@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import { SortableHead } from "@/global/components/sortable-head";
 import {
@@ -13,7 +12,6 @@ import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import type { ListView } from "@/global/hooks/use-list-view";
 import { money } from "@/global/lib/money";
 import {
-  type Commitment,
   type CommitmentRow,
   type CommitmentSortKey,
   describeDueDay,
@@ -25,7 +23,7 @@ import {
 
 interface CommitmentListProps {
   view: Pick<ListView<CommitmentRow, CommitmentSortKey>, "shown" | "directionOf" | "toggleSort">;
-  onOpen: (commitment: Commitment) => void;
+  onOpen: (row: CommitmentRow) => void;
 }
 
 export function CommitmentList({ view, onOpen }: CommitmentListProps) {
@@ -78,10 +76,7 @@ export function CommitmentList({ view, onOpen }: CommitmentListProps) {
         </TableHeader>
         <TableBody>
           {view.shown.map((row) => (
-            <TableRow
-              key={row.id}
-              className={cn("relative h-12", !row.commitment && "hover:bg-transparent")}
-            >
+            <TableRow key={row.id} className="relative h-12">
               <TableCell className="px-4">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <Name row={row} onOpen={onOpen} />
@@ -104,9 +99,7 @@ export function CommitmentList({ view, onOpen }: CommitmentListProps) {
                 <Amount cents={row.amountCents} />
               </TableCell>
               <TableCell className="px-0">
-                {row.commitment && (
-                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-                )}
+                <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
               </TableCell>
             </TableRow>
           ))}
@@ -116,21 +109,15 @@ export function CommitmentList({ view, onOpen }: CommitmentListProps) {
   );
 }
 
-function Name({
-  row: { name, commitment },
-  onOpen,
-}: Pick<CommitmentListProps, "onOpen"> & { row: CommitmentRow }) {
-  if (!commitment) {
-    return <span className="truncate font-medium">{name}</span>;
-  }
+function Name({ row, onOpen }: Pick<CommitmentListProps, "onOpen"> & { row: CommitmentRow }) {
   return (
     // Its `after` covers the whole row.
     <button
       type="button"
-      onClick={() => onOpen(commitment)}
+      onClick={() => onOpen(row)}
       className="truncate text-left font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
     >
-      {name}
+      {row.name}
     </button>
   );
 }

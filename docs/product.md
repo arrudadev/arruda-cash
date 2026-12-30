@@ -201,9 +201,10 @@ scroll away with the page, because the height of a phone is precious.
 - The amounts typed by the person are estimates. Nothing says whether one was paid or is late, and none is linked to a
   transaction, a category or a rule.
 - Editing one changes the past months too. Ending one is filling its last month. Deleting takes it out of every month.
-- The installments come from the bank, which already sends the future ones, so nothing is projected. They are only shown: they
-  open nothing, and cannot be edited or ended here. They are also transactions, and count in what was spent in the same
-  month.
+- The installments come from the bank, which already sends the future ones, so nothing is projected. They are
+  transactions, and count in what was spent in the same month. One opens the panel of the transaction, with everything it
+  does in Lançamentos: the name, the month in which it counts, the category and not counting. Renaming one should not
+  take finding it in another screen. Its amount and its end are the bank's, so they cannot be edited or ended.
 - An installment that is ignored or in review is not there.
 - A refund does not take out the installments of its purchase, because matching the two would be a guess. To take them
   out, the person marks each one as "Não contar", and the refund too: alone, it would lower the total of a purchase that no

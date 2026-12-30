@@ -287,15 +287,7 @@ export class TransactionsRepository {
 
   listInstallments(userId: string, month: string) {
     return this.database
-      .select({
-        id: bankTransaction.id,
-        date: bankTransaction.date,
-        description: bankTransaction.description,
-        ownDescription: bankTransaction.ownDescription,
-        amountCents: bankTransaction.amountCents,
-        number: sql<number>`${bankTransaction.installmentNumber}`,
-        total: sql<number>`${bankTransaction.installmentTotal}`,
-      })
+      .select(listedColumns)
       .from(bankTransaction)
       .leftJoin(transactionCorrection, correctionOfTransaction)
       .where(

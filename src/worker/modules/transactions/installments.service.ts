@@ -1,33 +1,20 @@
 import type { TransactionsRepository } from "./transactions.repository";
-
-export interface Installment {
-  id: string;
-  description: string;
-  date: string;
-  /** Positive, as it is always an expense. */
-  amountCents: number;
-  number: number;
-  total: number;
-}
+import { type ListedTransaction, toListedTransaction } from "./transactions.service";
 
 export class InstallmentsService {
   constructor(private readonly repository: TransactionsRepository) {}
 
-  async listByMonth(userId: string, month: string): Promise<Installment[]> {
+  /** As the items of the list of transactions, so that the web app opens them in the same panel. */
+  async listByMonth(userId: string, month: string): Promise<ListedTransaction[]> {
     const rows = await this.repository.listInstallments(userId, month);
-    return rows
-      .map(({ ownDescription, description, amountCents, ...installment }) => ({
-        ...installment,
-        description: ownDescription ?? description,
-        amountCents: -amountCents,
-      }))
-      .sort(byDateAndDescription);
+    return rows.map(toListedTransaction).sort(byDateAndName);
   }
 }
 
-function byDateAndDescription(first: Installment, second: Installment) {
+function byDateAndName(first: ListedTransaction, second: ListedTransaction) {
+  const nameOf = ({ description, ownDescription }: ListedTransaction) =>
+    ownDescription ?? description;
   return (
-    first.date.localeCompare(second.date) ||
-    first.description.localeCompare(second.description, "pt-BR")
+    first.date.localeCompare(second.date) || nameOf(first).localeCompare(nameOf(second), "pt-BR")
   );
 }

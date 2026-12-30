@@ -1,4 +1,6 @@
 import type { Commitment, Installment } from "@/features/commitments/lib/commitments";
+import type { Transaction } from "@/features/transactions/lib/transactions";
+import { transaction } from "./transactions-fixtures";
 
 export function commitment(changes: Partial<Commitment> = {}): Commitment {
   return {
@@ -13,14 +15,19 @@ export function commitment(changes: Partial<Commitment> = {}): Commitment {
   };
 }
 
-export function installment(changes: Partial<Installment> = {}): Installment {
+export function installment({
+  number = 3,
+  total = 10,
+  ...changes
+}: Partial<Transaction> & { number?: number; total?: number } = {}): Installment {
   return {
-    id: "installment-1",
-    description: "Loja Exemplo",
-    date: "2026-01-14",
-    amountCents: 8990,
-    number: 3,
-    total: 10,
-    ...changes,
+    ...transaction({
+      id: "installment-1",
+      description: "Loja Exemplo",
+      date: "2026-01-14",
+      amountCents: -8990,
+      ...changes,
+    }),
+    installment: { number, total },
   };
 }

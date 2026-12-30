@@ -1,3 +1,4 @@
+import { descriptionOf, type Transaction } from "@/features/transactions/lib/transactions";
 import { addMonths, formatMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 import type { SortColumn } from "@/global/lib/sort";
@@ -57,14 +58,8 @@ export interface Commitment {
 
 export type CommitmentData = Omit<Commitment, "id">;
 
-export interface Installment {
-  id: string;
-  description: string;
-  date: string;
-  amountCents: number;
-  number: number;
-  total: number;
-}
+/** A transaction that is one, so that it opens in the same panel. */
+export type Installment = Transaction & { installment: { number: number; total: number } };
 
 export interface MonthCommitments {
   hasAny: boolean;
@@ -90,7 +85,9 @@ export interface CommitmentRow {
   endMonth: string | null;
   /** How the end is told in the open month. */
   end: string;
+  /** What it opens: one of the two. */
   commitment?: Commitment;
+  installment?: Installment;
 }
 
 export interface CommitmentGroup {
@@ -105,19 +102,18 @@ export function groupRows(shown: ShownMonth | undefined): CommitmentGroup[] {
 function rowsOf({ items, installments, month }: ShownMonth, key: SectionKey): CommitmentRow[] {
   if (key === "installments") {
     return installments.map((installment) => {
+      const { number, total } = installment.installment;
       // From its date, as the open month may be one the user moved it to.
-      const lastMonth = addMonths(
-        installment.date.slice(0, 7),
-        installment.total - installment.number,
-      );
+      const lastMonth = addMonths(installment.date.slice(0, 7), total - number);
       return {
         id: installment.id,
         kind: key,
-        name: installment.description,
-        amountCents: installment.amountCents,
+        name: descriptionOf(installment),
+        amountCents: -installment.amountCents,
         dueDay: Number(installment.date.slice(8)),
         endMonth: lastMonth,
-        end: describeInstallment(installment, lastMonth, month),
+        end: describeInstallment(installment.installment, lastMonth, month),
+        installment,
       };
     });
   }
@@ -181,7 +177,11 @@ export function describeSums(groups: CommitmentGroup[]) {
   return `${list.format(sums)}.`;
 }
 
-function describeInstallment({ number, total }: Installment, last: string, month: string) {
+function describeInstallment(
+  { number, total }: Installment["installment"],
+  last: string,
+  month: string,
+) {
   const sameYear = last.slice(0, 4) === month.slice(0, 4);
   return `${number} de ${total}, até ${sameYear ? formatMonthName(last) : formatMonth(last)}`;
 }

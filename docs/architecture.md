@@ -325,7 +325,9 @@ count in what is committed too.
   `hasAny`.
 - Nothing is projected: the bank sends the future installments, and [importing](#importing-transactions) puts each in
   its own month. The last month of one is worked out from its date and number, as the month it is shown in may be one
-  the user [moved it to](#own-month). They are only shown, so they cannot be edited or ended.
+  the user [moved it to](#own-month).
+- They come as the items of the [list of transactions](#totals), built by the same function, so the web app opens them in
+  the same panel, which also needs the accounts and the categories.
 - A refund is a credit of its own, so it does not take out the installments of the purchase: the user marks each one
   as not counted.
 - The total of the month counts every commitment and installment, whatever the tab. The month and the tab are in the

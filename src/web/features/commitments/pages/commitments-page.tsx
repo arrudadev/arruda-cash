@@ -1,6 +1,12 @@
 import { cn } from "cn";
 import { CalendarCheck } from "lucide-react";
 import { useState } from "react";
+import { useAccounts } from "@/features/accounts/hooks/use-accounts";
+import { useCategories } from "@/features/categories/hooks/use-categories";
+import {
+  type Opened,
+  TransactionPanel,
+} from "@/features/transactions/components/transaction-panel";
 import { EmptyPage } from "@/global/components/empty-page";
 import { ListFrame } from "@/global/components/list-frame";
 import { LoadError } from "@/global/components/load-error";
@@ -22,7 +28,7 @@ import { useCommitments } from "../hooks/use-commitments";
 import { useMonthAndTab } from "../hooks/use-month-and-tab";
 import {
   byDueDayAndName,
-  type Commitment,
+  type CommitmentRow,
   type CommitmentTab,
   groupRows,
   sections,
@@ -34,6 +40,10 @@ export function CommitmentsPage() {
   const isMobile = useIsMobile();
   const { month, tab, setMonth, setTab } = useMonthAndTab();
   const commitments = useCommitments(month);
+  // What the panel of an installment needs.
+  const accounts = useAccounts();
+  const categories = useCategories();
+  const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
   const [panel, setPanel] = useState<{ opened: OpenedCommitment; open: boolean }>();
   const { data } = commitments;
   const updating = commitments.isPlaceholderData;
@@ -42,8 +52,16 @@ export function CommitmentsPage() {
 
   const addedKind = tab === "all" || tab === "installments" ? "fixed_bill" : tab;
   const add = () => setPanel({ opened: { kind: addedKind }, open: true });
-  const edit = (commitment: Commitment) =>
-    setPanel({ opened: { commitment, kind: commitment.kind }, open: true });
+  function edit({ commitment, installment }: CommitmentRow) {
+    if (commitment) {
+      setPanel({ opened: { commitment, kind: commitment.kind }, open: true });
+    } else if (installment) {
+      setEditing({ opened: { transaction: installment }, open: true });
+    }
+  }
+
+  const queries = [commitments, accounts, categories];
+  const failed = queries.some((query) => !query.data && query.isError);
 
   const groups = groupRows(data);
   const monthRows = groups.flatMap((group) => group.rows);
@@ -61,7 +79,7 @@ export function CommitmentsPage() {
 
   function placeholder() {
     // An empty list of the month shown before says nothing about the one being loaded.
-    if (!data || (updating && !tabRows.length)) {
+    if (!data || !accounts.data || !categories.data || (updating && !tabRows.length)) {
       return <CommitmentsSkeleton />;
     }
     if (tabRows.length) {
@@ -97,8 +115,17 @@ export function CommitmentsPage() {
         />
       );
     }
-    if (!data && commitments.isError) {
-      return <LoadError onRetry={() => commitments.refetch()} retrying={commitments.isFetching} />;
+    if (failed) {
+      return (
+        <LoadError
+          onRetry={() => {
+            for (const query of queries) {
+              void query.refetch();
+            }
+          }}
+          retrying={queries.some((query) => query.isFetching)}
+        />
+      );
     }
     return (
       <Tabs
@@ -164,7 +191,7 @@ export function CommitmentsPage() {
     >
       {isMobile && monthPicker("w-full")}
       {body()}
-      {/* Outside of the list, so that adding the first one does not remount the panel. */}
+      {/* Outside of the list, so that adding the first one, or the last one leaving, does not remount them. */}
       <CommitmentPanel
         opened={panel?.opened}
         month={month}
@@ -176,6 +203,15 @@ export function CommitmentsPage() {
           }
         }}
       />
+      {accounts.data && categories.data && (
+        <TransactionPanel
+          opened={editing?.opened}
+          overview={accounts.data}
+          categories={categories.data}
+          open={!!editing?.open}
+          onClose={() => setEditing((current) => current && { ...current, open: false })}
+        />
+      )}
     </Page>
   );
 }

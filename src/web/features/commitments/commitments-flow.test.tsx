@@ -488,7 +488,7 @@ describe("card installments", () => {
   });
 
   it("tells the true last month of one moved to another", async () => {
-    const moved = { ...installment({ date: "2025-12-29" }), ownMonth: "2026-01" };
+    const moved = installment({ date: "2025-12-29", ownMonth: "2026-01" });
 
     await open([], "?month=2026-01", [moved]);
 
@@ -507,16 +507,89 @@ describe("card installments", () => {
     expect(total()).toHaveTextContent("R$ 2.490,70");
   });
 
-  it("only shows them, as they open nothing", async () => {
+  it.each([
+    ["desktop", () => {}],
+    ["mobile", stubMobileViewport],
+  ])("opens in the panel of the transactions on %s", async (_, resize) => {
+    resize();
     const user = await withInstallment();
 
-    await user.click(main().getByText("Loja Exemplo"));
+    await user.click(main().getByRole("button", { name: "Loja Exemplo" }));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    const row = within(rowOf("Loja Exemplo"));
-    expect(row.queryByRole("button")).not.toBeInTheDocument();
-    expect(rowOf("Loja Exemplo").querySelector("svg")).toBeNull();
-    expect(rowOf("Aluguel Exemplo").querySelector("svg")).not.toBeNull();
+    const panel = within(await screen.findByRole("dialog", { name: "Loja Exemplo" }));
+    expect(panel.getByText(/parcela 3 de 10/)).toBeInTheDocument();
+    expect(panel.getByRole("textbox", { name: "Descrição" })).toHaveValue("");
+    expect(panel.getByRole("button", { name: /^Conta em: / })).toBeInTheDocument();
+    expect(panel.getByRole("combobox", { name: "Categoria" })).toBeInTheDocument();
+    expect(panel.getByRole("switch", { name: "Contar nos totais" })).toBeChecked();
+    expect(
+      await panel.findByText(/O nome vale para todas as parcelas desta compra/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Nome" })).not.toBeInTheDocument();
+  });
+
+  it("is named from there", async () => {
+    const user = await withInstallment();
+    await user.click(main().getByRole("button", { name: "Loja Exemplo" }));
+
+    await user.type(await screen.findByRole("textbox", { name: "Descrição" }), "Geladeira");
+    await save(user);
+
+    await closed();
+    expect(saves()).toEqual([
+      {
+        method: "PUT",
+        path: "/api/transactions/installment-1/description",
+        body: { description: "Geladeira" },
+      },
+    ]);
+    expect(main().getByRole("button", { name: "Geladeira" })).toBeInTheDocument();
+  });
+
+  it.each<[string, (user: UserEvent) => Promise<unknown>]>([
+    [
+      "no longer counts",
+      async (user) => {
+        await user.click(screen.getByRole("switch", { name: "Contar nos totais" }));
+        await user.click(screen.getByRole("combobox", { name: "Motivo" }));
+        await user.click(await screen.findByRole("option", { name: "Devolvido" }));
+      },
+    ],
+    ["moves to another month", (user) => chooseMonth(user, "Conta em", "fevereiro de 2026")],
+  ])("leaves the month once it %s, even as the only one of the page", async (_, change) => {
+    const user = await open([], "", [purchase]);
+    await user.click(main().getByRole("button", { name: "Loja Exemplo" }));
+    await screen.findByRole("dialog", { name: "Loja Exemplo" });
+
+    await change(user);
+    await save(user);
+
+    await closed();
+    expect(main().queryByRole("button", { name: "Loja Exemplo" })).not.toBeInTheDocument();
+    expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("Nenhum compromisso ainda");
+  });
+
+  it.each(["/api/accounts", "/api/categories"])(
+    "offers to try again when %s does not load",
+    async (path) => {
+      api.fail(`GET ${path}`, 400);
+      const user = await withInstallment();
+      api.responses.clear();
+
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+      expect(await main().findByRole("button", { name: "Loja Exemplo" })).toBeInTheDocument();
+    },
+  );
+
+  it("is found by the name the user gave it", async () => {
+    const named = installment({ ownDescription: "Geladeira" });
+    const user = await open([rent], "", [named]);
+
+    await user.type(searchField(), "gela");
+
+    expect(main().queryByRole("button", { name: "Aluguel Exemplo" })).not.toBeInTheDocument();
+    expect(main().getByRole("button", { name: "Geladeira" })).toBeInTheDocument();
   });
 
   it("adds a fixed bill from their tab", async () => {

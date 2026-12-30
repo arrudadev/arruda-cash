@@ -29,8 +29,7 @@ interface FakeApi {
   transactions: Transaction[];
   categories: Category[];
   commitments: Commitment[];
-  // One with `ownMonth` was moved to it.
-  installments: (Installment & { ownMonth?: string })[];
+  installments: Installment[];
   rules: Rule[];
   preview: RulePreview;
   requests: ApiRequest[];
@@ -43,7 +42,8 @@ interface FakeApi {
 /**
  * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
  * `sync`, which starts to run on a `POST`, searches in and totals `transactions` and keeps `categories`, `commitments` and
- * `rules`, in the order they were added. The `installments` of a month come with its commitments. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
+ * `rules`, in the order they were added. The `installments` of a month come with its commitments, and change as the
+ * transactions do. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
  * made from. `respond` replaces the answer of one
  * `"METHOD /path"`.
  */
@@ -132,9 +132,10 @@ function transaction(api: FakeApi, id: string, action: string | undefined, body:
     return;
   }
   const changes = changesOf(action, body);
-  api.transactions = api.transactions.map((item) =>
-    item.id === id ? { ...item, ...changes } : item,
-  );
+  const changed = <Item extends Transaction>(item: Item) =>
+    item.id === id ? { ...item, ...changes } : item;
+  api.transactions = api.transactions.map(changed);
+  api.installments = api.installments.map(changed);
 }
 
 function changesOf(action: string, body: unknown): Partial<Transaction> {
@@ -186,7 +187,8 @@ function commitments(api: FakeApi, method: string, id: string, month: string, bo
       ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
     );
     const installments = api.installments.filter(
-      ({ date, ownMonth }) => (ownMonth ?? date.slice(0, 7)) === month,
+      ({ date, ownMonth, ignoredReason }) =>
+        (ownMonth ?? date.slice(0, 7)) === month && !ignoredReason,
     );
     return Response.json({ hasAny: api.commitments.length > 0, items, installments });
   }
