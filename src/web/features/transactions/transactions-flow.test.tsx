@@ -149,6 +149,23 @@ describe("transactions list", () => {
     expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
+  it.each([
+    [1, "1 lançamento desse mês está na aba Ignorados."],
+    [2, "2 lançamentos desse mês estão na aba Ignorados."],
+  ])("points to the ignored when the month has nothing else (%i)", async (count, description) => {
+    api.transactions = Array.from({ length: count }, (_, index) =>
+      transaction({ id: `${index}`, ignoredReason: "other" }),
+    );
+    const user = await open();
+
+    expect(main().getByText("Nada nos gastos de janeiro de 2026")).toBeInTheDocument();
+    expect(main().getByText(description)).toBeInTheDocument();
+    await user.click(main().getByRole("button", { name: "Ver ignorados" }));
+
+    expect(await main().findAllByText("Mercado Exemplo")).toHaveLength(count);
+    expect(address()).toBe("?view=ignored");
+  });
+
   describe("month picker", () => {
     it("opens on the selected month and applies another one, in the address", async () => {
       api.transactions = [transaction({ date: "2025-12-10" })];

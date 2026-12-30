@@ -253,7 +253,11 @@ function Results({ results, overview, categories, search, updating, onClearSearc
           (updating ? (
             <TransactionsSkeleton />
           ) : (
-            <NothingFound search={search} onClearSearch={onClearSearch} />
+            <NothingFound
+              search={search}
+              ignored={results.counts.ignored}
+              onClearSearch={onClearSearch}
+            />
           ))}
       </div>
       <ReviewPanel
