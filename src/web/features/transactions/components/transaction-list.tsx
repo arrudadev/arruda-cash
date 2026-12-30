@@ -67,27 +67,14 @@ export function TransactionList({
     const list = (items: Transaction[]) => (
       <ul className="overflow-hidden rounded-xl border bg-card">
         {items.map((transaction) => (
-          <li
+          <TransactionRow
             key={transaction.id}
-            className={cn(
-              "relative flex min-h-16 items-center gap-3 border-t px-4 py-3 text-sm first:border-t-0",
-              transaction.ignoredReason && "text-muted-foreground",
-            )}
-          >
-            <CategoryIcon transaction={transaction} category={categoryOf(transaction)} />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Description transaction={transaction} onOpen={onOpen} />
-              <Details
-                transaction={transaction}
-                category={categoryOf(transaction)}
-                accountName={accountName(transaction)}
-              />
-            </div>
-            <div className="flex flex-col items-end gap-0.5">
-              <Amount transaction={transaction} />
-              {sorted && <ShortDate date={transaction.date} className="text-muted-foreground" />}
-            </div>
-          </li>
+            transaction={transaction}
+            category={categoryOf(transaction)}
+            accountName={accountName(transaction)}
+            showsDate={sorted}
+            onOpen={onOpen}
+          />
         ))}
       </ul>
     );
@@ -211,6 +198,43 @@ export function TransactionList({
         )}
       </Table>
     </div>
+  );
+}
+
+interface TransactionRowProps {
+  transaction: Transaction;
+  category: Category | undefined;
+  accountName: string | undefined;
+  /** Of a list that is not divided by day. */
+  showsDate: boolean;
+  onOpen: (transaction: Transaction) => void;
+}
+
+/** An item of a list, for where there is no room for the columns of the table. */
+export function TransactionRow({
+  transaction,
+  category,
+  accountName,
+  showsDate,
+  onOpen,
+}: TransactionRowProps) {
+  return (
+    <li
+      className={cn(
+        "relative flex min-h-16 items-center gap-3 border-t px-4 py-3 text-sm first:border-t-0",
+        transaction.ignoredReason && "text-muted-foreground",
+      )}
+    >
+      <CategoryIcon transaction={transaction} category={category} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <Description transaction={transaction} onOpen={onOpen} />
+        <Details transaction={transaction} category={category} accountName={accountName} />
+      </div>
+      <div className="flex flex-col items-end gap-0.5">
+        <Amount transaction={transaction} />
+        {showsDate && <ShortDate date={transaction.date} className="text-muted-foreground" />}
+      </div>
+    </li>
   );
 }
 
