@@ -135,6 +135,30 @@ describe("the rules in the panel of a transaction", () => {
     expect(screen.queryByText(/texto mais longo/)).not.toBeInTheDocument();
   });
 
+  it("marks none while the one that wins is not in the list of the rules", async () => {
+    api.matchingIds = ["rule-unknown", "rule-center", "rule-store"];
+
+    await openPanel();
+    await screen.findByRole("region", { name: "Regras que encontram este lançamento" });
+
+    expect(rowsOfMatching()).toEqual(["exemplo centroLazer", "lojaNão contar, repasse"]);
+    expect(screen.queryByText(/texto mais longo/)).not.toBeInTheDocument();
+  });
+
+  it("lists a rule made elsewhere since the transaction was last opened", async () => {
+    const { user } = await openPanel();
+    await screen.findByRole("region", { name: "Regras que encontram este lançamento" });
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await closed();
+    api.rules = [...api.rules, rule({ id: "rule-new", text: "loja exemplo centro" })];
+    api.matchingIds = ["rule-new", ...api.matchingIds];
+
+    await user.click(screen.getByRole("button", { name: store }));
+    await dialog(store);
+
+    await waitFor(() => expect(rowsOfMatching()[0]).toBe("loja exemplo centroMercadoPrevalece"));
+  });
+
   it("keeps the other rules of the category folded, without those already listed", async () => {
     const { user } = await openPanel({ categoryId: "category-1" });
 

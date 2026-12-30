@@ -77,7 +77,8 @@ export function TransactionPanel({
   const move = useMoveTransaction();
   const correct = useCorrectTransaction();
   const saveRule = useSaveRule();
-  const rules = useRules({ paused: !open });
+  // As recent as the matching rules, or one made elsewhere would be missing from the list.
+  const rules = useRules({ paused: !open, fresh: true });
   const [edited, setEdited] = useState<Edited>();
   // The name or the month may be saved while what comes after them fails.
   const [stored, setStored] = useState<{ of: Opened; changes: Partial<Transaction> }>();

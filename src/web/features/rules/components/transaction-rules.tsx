@@ -77,6 +77,9 @@ export function TransactionRules({
     setListed(true);
   }
 
+  // The list of the rules may not have the one that wins yet, and then nothing is said about winning.
+  const contested = matching.length > 1 && matching[0]?.id === matchingIds[0];
+
   // The other rules all have the result that the button above them says.
   const rowOf = (rule: Rule, { described = false, wins = false } = {}) => {
     const category = categories.find(({ id }) => id === rule.categoryId);
@@ -111,14 +114,14 @@ export function TransactionRules({
           <h3 id={matchingTitleId} className="text-sm font-medium">
             Regras que encontram este lançamento
           </h3>
-          {matching.length > 1 && (
+          {contested && (
             <p className="text-sm text-muted-foreground">
               Quando mais de uma serve, vale a de texto mais longo.
             </p>
           )}
           <ul className="overflow-hidden rounded-xl border bg-card">
             {matching.map((rule, index) =>
-              rowOf(rule, { described: true, wins: index === 0 && matching.length > 1 }),
+              rowOf(rule, { described: true, wins: contested && index === 0 }),
             )}
           </ul>
         </section>
