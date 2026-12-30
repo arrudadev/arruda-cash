@@ -330,7 +330,7 @@ export function TransactionPanel({
               matchingIds={matching.data?.ruleIds}
               result={ruleResult}
               categories={categories}
-              failed={rules.isError || matching.isError}
+              failed={(rules.isError && !rules.data) || (matching.isError && !matching.data)}
               retrying={rules.isFetching || matching.isFetching}
               onRetry={() => {
                 void rules.refetch();

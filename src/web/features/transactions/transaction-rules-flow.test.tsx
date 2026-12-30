@@ -234,6 +234,22 @@ describe("the rules in the panel of a transaction", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("does not tell of a failure while it still has the rules it loaded before", async () => {
+    const { user, panel } = await openPanel();
+    await screen.findByRole("region", { name: "Regras que encontram este lançamento" });
+    api.fail("GET /api/rules", 400);
+    await choose(user, panel, "Categoria", "Lazer");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await closed();
+    api.respond("GET /api/rules/matching/transaction-1", () => new Promise<Response>(() => {}));
+
+    await user.click(screen.getByRole("button", { name: store }));
+    await dialog(store);
+
+    await expect(screen.findByRole("alert", {}, { timeout: 200 })).rejects.toThrow();
+    expect(screen.getByText("Carregando as regras…")).toBeInTheDocument();
+  });
+
   it("does not show what it had the last time it was opened", async () => {
     const { user } = await openPanel({ categoryId: "category-1" });
     await screen.findByRole("region", { name: "Regras que encontram este lançamento" });
