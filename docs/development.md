@@ -68,7 +68,7 @@ pin date before creation date.
 
 - The first line is in the imperative, up to 72 characters, without a final period.
 - The body is optional. Use it to explain why, not to describe the diff.
-- Stage files by name and review `git diff --staged` before each commit.
+- Stage files by name and review `git diff --staged` before each commit. Delete the comments that only describe the code.
 
 ## 5. Verify
 
