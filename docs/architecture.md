@@ -172,6 +172,9 @@ D1 has no interactive transactions. Use `database.batch()` for writes that must 
 A statement accepts 100 parameters. To write many rows at once, send them as one JSON parameter and read it with
 `json_each`, as `TransactionsRepository` does.
 
+In a batch, D1 gives each row by the names of its columns, so two columns written with the same SQL, which only differ in
+their parameters, become one. Name them with `.as()`, as `OverviewRepository` does.
+
 With this driver, a raw statement with parameters cannot go in a batch. One written in SQL that has to is built as
 `insert().select(sql)`, with every column in the order that the `*.schema.ts` declares, as `applyRules` does. That may
 not be the order of the table, where a column added later is the last one.
@@ -306,6 +309,22 @@ count in what is committed too.
   address of the page, and the amounts of the commitments only go in request bodies.
 - A change in the transactions also invalidates the commitments in the web app, through `refresh.ts`, of `transactions`.
 
+### Overview
+
+`GET /api/overview?month=` answers with what the start page shows of the transactions of a month. It is in
+`transactions`, which owns the tables, and reads them in one batch, so that its numbers agree with each other.
+
+- The repository totals each category, in the month and in the one before. The service sums those into the totals, which
+  therefore cannot disagree with the categories, and are the ones of the [list of transactions](#totals).
+- It sends the IDs of the categories, not their names or colors, which the web app already has.
+- What is committed comes from [`GET /api/commitments`](#commitments), and the web app puts the two side by side, so
+  `transactions` still does not know `commitments`. The page dims while either one loads another month.
+- The bars are HTML elements with the colors of the theme, as a chart library would weigh on the start page. Each amount
+  is also written, so the bars are hidden from screen readers.
+- The rows of the categories change with a container query and not with `md`, because the sidebar takes a width that the
+  screen does not tell.
+- The month is in the address. A change in the transactions invalidates the overview, through `refresh.ts`.
+
 ### Synchronizing
 
 A synchronization is a run on the server, which goes on if the browser closes. `POST /api/sync` starts one, or answers
@@ -377,8 +396,8 @@ features/<feature>/
   back to the login page.
 - The server owns the synchronization, and the browser only starts it and asks how it is going. `useSyncWatcher`, in
   `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
-  it ends, it loads the accounts, the transactions, the categories, the rules and the commitments again and tells the
-  result with a toast, on any page.
+  it ends, it loads the accounts, the transactions, the categories, the rules, the commitments and the overview again
+  and tells the result with a toast, on any page.
 - `useSearch`, in `transactions`, keeps the month, the page, the tab, the category, the account and the sort in the
   address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
   does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.
