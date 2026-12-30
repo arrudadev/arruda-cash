@@ -1,14 +1,24 @@
 import { cn } from "cn";
 import { CalendarCheck } from "lucide-react";
 import { useState } from "react";
+import { useAccounts } from "@/features/accounts/hooks/use-accounts";
+import { useCategories } from "@/features/categories/hooks/use-categories";
+import {
+  type Opened,
+  TransactionPanel,
+} from "@/features/transactions/components/transaction-panel";
 import { EmptyPage } from "@/global/components/empty-page";
+import { ListFrame } from "@/global/components/list-frame";
 import { LoadError } from "@/global/components/load-error";
 import { MonthPicker } from "@/global/components/month-picker";
 import { Page } from "@/global/components/page";
 import { Badge } from "@/global/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/global/components/ui/tabs";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { useListView } from "@/global/hooks/use-list-view";
 import { formatMonthName } from "@/global/lib/dates";
+import { money } from "@/global/lib/money";
+import { plural } from "@/global/lib/plural";
 import { CommitmentList } from "../components/commitment-list";
 import { CommitmentPanel, type OpenedCommitment } from "../components/commitment-panel";
 import { CommitmentsSkeleton } from "../components/commitments-skeleton";
@@ -16,12 +26,24 @@ import { CommittedTotal } from "../components/committed-total";
 import { NewCommitmentButton } from "../components/new-commitment-button";
 import { useCommitments } from "../hooks/use-commitments";
 import { useMonthAndTab } from "../hooks/use-month-and-tab";
-import { type Commitment, type CommitmentTab, groupRows, sections } from "../lib/commitments";
+import {
+  byDueDayAndName,
+  type CommitmentRow,
+  type CommitmentTab,
+  groupRows,
+  sections,
+  sortColumns,
+  sumOf,
+} from "../lib/commitments";
 
 export function CommitmentsPage() {
   const isMobile = useIsMobile();
   const { month, tab, setMonth, setTab } = useMonthAndTab();
   const commitments = useCommitments(month);
+  // What the panel of an installment needs.
+  const accounts = useAccounts();
+  const categories = useCategories();
+  const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
   const [panel, setPanel] = useState<{ opened: OpenedCommitment; open: boolean }>();
   const { data } = commitments;
   const updating = commitments.isPlaceholderData;
@@ -30,20 +52,38 @@ export function CommitmentsPage() {
 
   const addedKind = tab === "all" || tab === "installments" ? "fixed_bill" : tab;
   const add = () => setPanel({ opened: { kind: addedKind }, open: true });
-  const edit = (commitment: Commitment) =>
-    setPanel({ opened: { commitment, kind: commitment.kind }, open: true });
+  function edit({ commitment, installment }: CommitmentRow) {
+    if (commitment) {
+      setPanel({ opened: { commitment, kind: commitment.kind }, open: true });
+    } else if (installment) {
+      setEditing({ opened: { transaction: installment }, open: true });
+    }
+  }
+
+  const queries = [commitments, accounts, categories];
+  const failed = queries.some((query) => !query.data && query.isError);
 
   const groups = groupRows(data);
   const monthRows = groups.flatMap((group) => group.rows);
-  const shown = groups.filter((group) => group.rows.length && (tab === "all" || tab === group.key));
+  const tabRows = groups
+    .filter((group) => tab === "all" || tab === group.key)
+    .flatMap((group) => group.rows)
+    .toSorted(byDueDayAndName);
+  const view = useListView({
+    items: tabRows,
+    searchedTexts: ({ name }) => [name],
+    columns: sortColumns,
+    waiting: !data || updating,
+  });
+  const noun = tab === "all" ? (["compromisso", "compromissos"] as const) : sections[tab].noun;
 
-  function list() {
+  function placeholder() {
     // An empty list of the month shown before says nothing about the one being loaded.
-    if (!data || (updating && !shown.length)) {
+    if (!data || !accounts.data || !categories.data || (updating && !tabRows.length)) {
       return <CommitmentsSkeleton />;
     }
-    if (shown.length) {
-      return <CommitmentList groups={shown} onOpen={edit} />;
+    if (tabRows.length) {
+      return undefined;
     }
     if (!monthRows.length) {
       return (
@@ -75,8 +115,17 @@ export function CommitmentsPage() {
         />
       );
     }
-    if (!data && commitments.isError) {
-      return <LoadError onRetry={() => commitments.refetch()} retrying={commitments.isFetching} />;
+    if (failed) {
+      return (
+        <LoadError
+          onRetry={() => {
+            for (const query of queries) {
+              void query.refetch();
+            }
+          }}
+          retrying={queries.some((query) => query.isFetching)}
+        />
+      );
     }
     return (
       <Tabs
@@ -98,12 +147,29 @@ export function CommitmentsPage() {
           ))}
         </TabsList>
         <TabsContent value={tab} className="flex flex-col">
-          <div
-            aria-busy={updating}
-            className={cn("flex flex-1 flex-col transition-opacity", updating && "opacity-50")}
+          <ListFrame
+            view={view}
+            searchLabel="Buscar no nome"
+            notFoundTitle="Nenhum compromisso encontrado"
+            noun={[noun[0], noun[1]]}
+            placeholder={placeholder()}
           >
-            {list()}
-          </div>
+            <div
+              aria-busy={updating}
+              className={cn("flex flex-col gap-3 transition-opacity", updating && "opacity-50")}
+            >
+              {view.searching && (
+                <p className="text-sm text-muted-foreground">
+                  A busca achou {plural(view.total, noun[0], noun[1])}, somando{" "}
+                  <span className="font-medium text-foreground tabular-nums">
+                    {money.format(sumOf(view.found) / 100)}
+                  </span>
+                  .
+                </p>
+              )}
+              <CommitmentList view={view} onOpen={edit} />
+            </div>
+          </ListFrame>
         </TabsContent>
       </Tabs>
     );
@@ -125,7 +191,7 @@ export function CommitmentsPage() {
     >
       {isMobile && monthPicker("w-full")}
       {body()}
-      {/* Outside of the list, so that adding the first one does not remount the panel. */}
+      {/* Outside of the list, so that adding the first one, or the last one leaving, does not remount them. */}
       <CommitmentPanel
         opened={panel?.opened}
         month={month}
@@ -137,6 +203,15 @@ export function CommitmentsPage() {
           }
         }}
       />
+      {accounts.data && categories.data && (
+        <TransactionPanel
+          opened={editing?.opened}
+          overview={accounts.data}
+          categories={categories.data}
+          open={!!editing?.open}
+          onClose={() => setEditing((current) => current && { ...current, open: false })}
+        />
+      )}
     </Page>
   );
 }

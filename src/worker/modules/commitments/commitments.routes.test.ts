@@ -99,11 +99,16 @@ describe("GET /api/commitments", () => {
     expect((await listOf(ana, "2031-05")).installments).toEqual([
       {
         id,
+        accountId: expect.any(String),
         description: "Loja Exemplo",
+        ownDescription: null,
+        ownMonth: null,
         date: "2031-05-14",
-        amountCents: 8990,
-        number: 3,
-        total: 10,
+        amountCents: -8990,
+        installment: { number: 3, total: 10 },
+        needsReview: false,
+        categoryId: null,
+        ignoredReason: null,
       },
     ]);
     expect((await listOf(bia, "2031-05")).installments).toEqual([]);

@@ -33,22 +33,29 @@ async function userWith(...transactions: { description: string; date: string }[]
   return userId;
 }
 
-const descriptionsOf = async (userId: string) =>
-  (await service.listByMonth(userId, "2027-01")).map(({ description }) => description);
+const namesOf = async (userId: string) =>
+  (await service.listByMonth(userId, "2027-01")).map(
+    ({ description, ownDescription }) => ownDescription ?? description,
+  );
 
 describe("listByMonth", () => {
-  it("returns each one with its amount as a positive number", async () => {
+  it("returns each one as the list of transactions does", async () => {
     const userId = await userWith({ description: "Loja Exemplo", date: "2027-01-14" });
     const [stored] = await storedTransactions(userId);
 
     await expect(service.listByMonth(userId, "2027-01")).resolves.toEqual([
       {
         id: stored?.id,
+        accountId: stored?.account_id,
         description: "Loja Exemplo",
+        ownDescription: null,
+        ownMonth: null,
         date: "2027-01-14",
-        amountCents: 8990,
-        number: 3,
-        total: 10,
+        amountCents: -8990,
+        installment: { number: 3, total: 10 },
+        needsReview: false,
+        categoryId: null,
+        ignoredReason: null,
       },
     ]);
   });
@@ -61,7 +68,7 @@ describe("listByMonth", () => {
       searchText: "geladeira",
     });
 
-    await expect(descriptionsOf(userId)).resolves.toEqual(["Geladeira"]);
+    await expect(namesOf(userId)).resolves.toEqual(["Geladeira"]);
   });
 
   it("sorts by date, and then by the description shown, as in Portuguese", async () => {
@@ -72,7 +79,7 @@ describe("listByMonth", () => {
       { description: "casa exemplo", date: "2027-01-05" },
     );
 
-    await expect(descriptionsOf(userId)).resolves.toEqual([
+    await expect(namesOf(userId)).resolves.toEqual([
       "casa exemplo",
       "Ótica Exemplo",
       "Zeta Exemplo",

@@ -15,12 +15,15 @@ interface ListViewOptions<Item, Key extends string> {
   items: Item[];
   searchedTexts: (item: Item) => string[];
   columns: Record<Key, SortColumn<Item>>;
+  /** While the items are not the ones of the address, whose page cannot be checked against them. */
+  waiting?: boolean;
 }
 
 export function useListView<Item, Key extends string>({
   items,
   searchedTexts,
   columns,
+  waiting = false,
 }: ListViewOptions<Item, Key>) {
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState("");
@@ -75,16 +78,18 @@ export function useListView<Item, Key extends string>({
   // A new search or size is rendered before the address loses its page, and correcting it then would take the place
   // of going back to the first one.
   const corrected = useRef<string>(undefined);
-  const correctAddress = useEffectEvent((asked: number, last: number, chosen: string) => {
-    const isNewChoice = corrected.current !== undefined && corrected.current !== chosen;
-    corrected.current = chosen;
-    if (!isNewChoice && asked > last) {
-      setPage(last, { replace: true });
-    }
-  });
+  const correctAddress = useEffectEvent(
+    (asked: number, last: number, chosen: string, stale: boolean) => {
+      const isNewChoice = corrected.current !== undefined && corrected.current !== chosen;
+      corrected.current = chosen;
+      if (!stale && !isNewChoice && asked > last) {
+        setPage(last, { replace: true });
+      }
+    },
+  );
   useEffect(
-    () => correctAddress(askedPage, lastPage, `${pageSize} ${query}`),
-    [askedPage, lastPage, pageSize, query],
+    () => correctAddress(askedPage, lastPage, `${pageSize} ${query}`, waiting),
+    [askedPage, lastPage, pageSize, query, waiting],
   );
 
   function setSort(next: Sort<Key> | undefined) {
@@ -105,6 +110,9 @@ export function useListView<Item, Key extends string>({
     toggleSort: (column: Key) => setSort(nextSort(sort, column, columns[column])),
     directionOf: (column: Key) => (sort?.key === column ? sort.direction : undefined),
     shown,
+    /** Of every page. */
+    found: sorted,
+    searching: !!query,
     total: sorted.length,
     page,
     setPage,

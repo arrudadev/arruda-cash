@@ -75,6 +75,49 @@ async function retype(user: UserEvent, value: string) {
   }
 }
 
+const purchase = "GET /api/transactions/transaction-1/purchase";
+
+describe("the name of an installment", () => {
+  const installment = { installment: { number: 3, total: 10 } };
+
+  it.each([
+    [
+      "goes to every installment",
+      true,
+      "O nome vale para todas as parcelas desta compra, também as que ainda vão chegar. Apagá-lo volta ao do banco em todas.",
+    ],
+    [
+      "stays in this one, with an equal purchase",
+      false,
+      "Há outra compra igual a esta nesta conta, então o nome vale só para esta parcela.",
+    ],
+  ])("says before saving that it %s", async (_, namesAll, text) => {
+    api.respond(purchase, () => Response.json({ namesAll }));
+    await openPanel(installment);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(nameField()).toHaveAccessibleDescription(`No banco: ${bank} ${text}`);
+  });
+
+  it("does not promise it when it could not be told", async () => {
+    api.fail(purchase, 400);
+    await openPanel(installment);
+
+    expect(
+      await screen.findByText("O nome pode valer para todas as parcelas desta compra."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing of the sort about what is not one", async () => {
+    await openPanel();
+
+    expect(screen.queryByText(/todas as parcelas/)).not.toBeInTheDocument();
+    expect(api.requests.map(({ path }) => path)).not.toContain(
+      "/api/transactions/transaction-1/purchase",
+    );
+  });
+});
+
 describe.each([
   ["desktop", () => {}],
   ["mobile", stubMobileViewport],

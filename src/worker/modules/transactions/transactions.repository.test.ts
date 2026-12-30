@@ -1975,7 +1975,7 @@ describe("listInstallments", () => {
   const describedIn = async (userId: string, month = "2026-03") =>
     (await repository.listInstallments(userId, month)).map(({ description }) => description).sort();
 
-  it("returns the fields that the commitments show", async () => {
+  it("returns the fields of the list of transactions", async () => {
     const { owner, account } = await scenario();
     await repository.savePage(owner, account.id, "run-1", [
       installment({ description: "PARCELA LOJA", amountCents: -8990 }),
@@ -1986,12 +1986,17 @@ describe("listInstallments", () => {
     await expect(repository.listInstallments(owner, "2026-03")).resolves.toEqual([
       {
         id,
+        accountId: account.id,
         date: "2026-03-10",
         description: "PARCELA LOJA",
         ownDescription: "Geladeira",
+        ownMonth: null,
         amountCents: -8990,
-        number: 2,
-        total: 10,
+        installmentNumber: 2,
+        installmentTotal: 10,
+        missingSince: null,
+        categoryId: null,
+        ignoredReason: null,
       },
     ]);
   });

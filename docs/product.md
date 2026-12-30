@@ -108,6 +108,19 @@ scroll away with the page, because the height of a phone is precious.
 - Deleting a category in use asks where its transactions and rules go. With "Sem categoria", its rules are deleted.
 - The own description only changes what is shown and searched. Rules and synchronizations use the one from the bank.
 
+### The name of an installment
+
+- A new name for an installment is for every installment of the same purchase, the future ones too, from whichever screen
+  it is given, and going back to the bank description goes back in all of them. A purchase is one thing to the person,
+  who would otherwise name it again every month. The panel says so before saving.
+- The bank does not say which purchase an installment is of. The same purchase is the same account, bank description,
+  number of installments and first month, which is the one of the date less the installments before it. A number at the
+  end of the description, such as "3/10", does not count, and the amount may differ by some cents.
+- Two with the same number are two equal purchases, and guessing would rename the wrong one: only the one that was opened
+  takes the name, and the panel says so.
+- An installment imported later takes the name that the others of its purchase have. It takes none when they have more
+  than one or there is an equal purchase, and a name already given is never replaced.
+
 ### The month in which a transaction counts
 
 - The person may move a transaction to any month, before or after, in its panel, under "Conta em". A bill is often paid
@@ -180,12 +193,18 @@ scroll away with the page, because the height of a phone is precious.
 
 - They are planning: how much of a month is already taken. That is every commitment and every card installment of the month,
   whatever the tab, and it is never added to what was spent.
+- "Todos" is one list, with the type of each in a column, or in the second line on mobile. It is not divided by type,
+  which looked cluttered. It goes by due day and then name, what has no day last, and the columns sort it. Between 768
+  and 1023 px the day and the end are under the name, and there is no control to sort by them.
+- The search is by name, inside the open tab and month, and says how many were found and their sum, so that the ones
+  named with the same beginning can be summed. The total of the month never follows the search nor the tab.
 - The amounts typed by the person are estimates. Nothing says whether one was paid or is late, and none is linked to a
   transaction, a category or a rule.
 - Editing one changes the past months too. Ending one is filling its last month. Deleting takes it out of every month.
-- The installments come from the bank, which already sends the future ones, so nothing is projected. They are only shown: they
-  open nothing, and cannot be edited or ended here. They are also transactions, and count in what was spent in the same
-  month.
+- The installments come from the bank, which already sends the future ones, so nothing is projected. They are
+  transactions, and count in what was spent in the same month. One opens the panel of the transaction, with everything it
+  does in Lançamentos: the name, the month in which it counts, the category and not counting. Renaming one should not
+  take finding it in another screen. Its amount and its end are the bank's, so they cannot be edited or ended.
 - An installment that is ignored or in review is not there.
 - A refund does not take out the installments of its purchase, because matching the two would be a guess. To take them
   out, the person marks each one as "Não contar", and the refund too: alone, it would lower the total of a purchase that no

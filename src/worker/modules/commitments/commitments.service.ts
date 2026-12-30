@@ -1,14 +1,12 @@
-import type {
-  Installment,
-  InstallmentsService,
-} from "@worker/modules/transactions/installments.service";
+import type { InstallmentsService } from "@worker/modules/transactions/installments.service";
+import type { ListedTransaction } from "@worker/modules/transactions/transactions.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import type { Commitment, CommitmentData, CommitmentsRepository } from "./commitments.repository";
 
 export interface MonthCommitments {
   hasAny: boolean;
   items: Commitment[];
-  installments: Installment[];
+  installments: ListedTransaction[];
 }
 
 export class CommitmentsService {

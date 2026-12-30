@@ -230,6 +230,17 @@ which would take the name with them. Rules compare only with the bank descriptio
 `PUT /api/transactions/:id/description` saves it, and `null`, an empty one or one equal to the bank description goes
 back to that one. The web app sends the name apart from the correction, and only what changed.
 
+A name given to an installment goes to every installment of its purchase. The bank does not send which purchase that
+is, so `purchases.repository.ts` tells it, in SQL, by the account, the number of installments, the first month, worked out
+from `date` and the number, the sign of the amount and the bank description without the number of the installment at its
+end. When two have the same number, only the one of the request is named. What waits for review is not counted for that,
+as it may be the old record of one that came back with another ID, but takes the name. `GET
+/api/transactions/:id/purchase` tells the panel which of the two it is.
+
+`inheritNames`, of the same file, gives an installment that has no name the one of its purchase, when it has only one
+and no number twice. Importing runs it, in SQL, after saving a page, for what the page created, and again when the run
+ends, for what the run first saw: beside a change of ID, what came again looked like an equal purchase until then.
+
 ### Own month
 
 The user may count a transaction in another month than the one of its `date`, which stays as the import writes it. The
@@ -314,7 +325,9 @@ count in what is committed too.
   `hasAny`.
 - Nothing is projected: the bank sends the future installments, and [importing](#importing-transactions) puts each in
   its own month. The last month of one is worked out from its date and number, as the month it is shown in may be one
-  the user [moved it to](#own-month). They are only shown, so they cannot be edited or ended.
+  the user [moved it to](#own-month).
+- They come as the items of the [list of transactions](#totals), built by the same function, so the web app opens them in
+  the same panel, which also needs the accounts and the categories.
 - A refund is a credit of its own, so it does not take out the installments of the purchase: the user marks each one
   as not counted.
 - The total of the month counts every commitment and installment, whatever the tab. The month and the tab are in the
@@ -423,10 +436,11 @@ features/<feature>/
 - A [sorted](#sorting) list of transactions has no days: it shows the date of each one, and the headers of the table,
   or the filters on mobile, change the sort. Between `md` and `lg` the column of the account is hidden, and its header
   with it.
-- The API sends the categories and the rules whole, so their lists search, sort and page in the browser, with
-  `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
-  only in the state of the list. Text is compared without accents or case. Between `md` and `lg` the table of the rules
-  has no column of the reason, which goes under the result.
+- The API sends the categories, the rules and the commitments of a month whole, so their lists search, sort and page in
+  the browser, with `useListView` and `ListFrame`, from `global`. The commitments and the installments are one list
+  there, and another tab or month goes back to the first page of it. The page and the sort are in the address, and the
+  text of the search only in the state of the list. Text is compared without accents or case. Between `md` and `lg` the
+  table of the rules has no column of the reason, which goes under the result.
 - A list with a search has its tabs and, below them, `ListToolbar`, from `global`: the search field and, as its
   children, the filters from 768 px up or one icon button below that. `ListFrame` draws it for the lists above, and the
   transactions draw it themselves. It stays out of what waits for data, so that typing does not lose the focus; where it

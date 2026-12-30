@@ -65,6 +65,10 @@ export class TransactionsController {
     },
   );
 
+  purchase = factory.createHandlers(validate("param", idParam), async (c) =>
+    c.json(await this.service.purchaseOf(c.var.user.id, c.req.valid("param").id)),
+  );
+
   moveToMonth = factory.createHandlers(
     validate("param", idParam),
     validate("json", ownMonthSchema),

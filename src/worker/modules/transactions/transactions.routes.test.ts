@@ -4,6 +4,7 @@ import { createPlatform } from "@worker/platform/platform";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAccount } from "../../../../test/worker/create-account";
 import { createCategory } from "../../../../test/worker/create-category";
+import { createInstallment } from "../../../../test/worker/create-installment";
 import { type Person, signIn } from "../../../../test/worker/sign-in";
 import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
 import { toMatchText, toSearchText } from "./search-text";
@@ -519,6 +520,43 @@ describe("PUT /api/transactions/:id/description", () => {
 
   it("refuses an ID in another format", async () => {
     expect((await rename(ana, "1", { description: "Padaria" })).status).toBe(400);
+  });
+});
+
+describe("GET /api/transactions/:id/purchase", () => {
+  const purchaseOf = (person: Person, id: string) => call(person, "GET", `/${id}/purchase`);
+
+  it("says whether a name goes to every installment", async () => {
+    const installment = await createInstallment(ana.id);
+
+    for (const [id, namesAll] of [
+      [installment, true],
+      [await saveOne(), false],
+    ] as const) {
+      const response = await purchaseOf(ana, id);
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ namesAll });
+    }
+  });
+
+  it("answers the same for a transaction of another user, in review or that does not exist", async () => {
+    const id = await createInstallment(ana.id);
+    const inReview = await saveInReview();
+
+    const responses = [
+      await purchaseOf(bia, id),
+      await purchaseOf(ana, inReview),
+      await purchaseOf(ana, crypto.randomUUID()),
+    ];
+
+    expect(responses.map(({ status }) => status)).toEqual([404, 404, 404]);
+    const [first, ...others] = await Promise.all(responses.map(errorOf));
+    expect(others).toEqual([first, first]);
+  });
+
+  it("refuses an ID in another format", async () => {
+    expect((await purchaseOf(ana, "1")).status).toBe(400);
   });
 });
 

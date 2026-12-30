@@ -15,6 +15,8 @@ interface ListFrameProps<Item, Key extends string> {
   noun: [one: string, many: string];
   /** Not shown on mobile, where the toolbar has no room for it. */
   hint?: string;
+  /** In place of the list, when there is nothing to search in. */
+  placeholder?: ReactNode;
   children: ReactNode;
 }
 
@@ -24,6 +26,7 @@ export function ListFrame<Item, Key extends string>({
   notFoundTitle,
   noun,
   hint,
+  placeholder,
   children,
 }: ListFrameProps<Item, Key>) {
   const isMobile = useIsMobile();
@@ -53,25 +56,30 @@ export function ListFrame<Item, Key extends string>({
           )
         )}
       </ListToolbar>
-      {view.total ? (
-        <>
-          {children}
-          <Pagination
-            page={view.page}
-            pageSize={view.pageSize}
-            total={view.total}
-            noun={noun}
-            onChange={view.setPage}
-            onPageSizeChange={view.setPageSize}
-          />
-        </>
-      ) : (
-        <EmptyPage icon={SearchX} title={notFoundTitle} description="Nada combina com a sua busca.">
-          <Button variant="outline" onClick={clearSearch}>
-            Limpar busca
-          </Button>
-        </EmptyPage>
-      )}
+      {placeholder ??
+        (view.total ? (
+          <>
+            {children}
+            <Pagination
+              page={view.page}
+              pageSize={view.pageSize}
+              total={view.total}
+              noun={noun}
+              onChange={view.setPage}
+              onPageSizeChange={view.setPageSize}
+            />
+          </>
+        ) : (
+          <EmptyPage
+            icon={SearchX}
+            title={notFoundTitle}
+            description="Nada combina com a sua busca."
+          >
+            <Button variant="outline" onClick={clearSearch}>
+              Limpar busca
+            </Button>
+          </EmptyPage>
+        ))}
     </div>
   );
 }
