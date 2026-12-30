@@ -115,7 +115,7 @@ Items are edited in a side panel, or a drawer on mobile, never inside the list.
 - The categories go from the one with most spent in the month, and "Sem categoria" is one of them. One with something
   only in the month before shows R$ 0,00. One with more refunded than spent shows with a `+`, without bar or percentage.
 - The percentage is of the sum of the categories with something spent, and the bar is in relation to the biggest.
-- It opens with the 8 biggest, and a button shows them all.
+- It opens with the 8 biggest. A button shows them all, and then folds back to those 8.
 - "Sem categoria", there and in the notice, counts what is in the totals of the month. The list that it opens may also
   show one that waits for review, and that difference is accepted.
 - What is to review is of every month, like its tab.

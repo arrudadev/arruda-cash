@@ -51,7 +51,7 @@ export function CategoryBreakdown({ month, rows }: CategoryBreakdownProps) {
         {rows.length > categoriesAtFirst && (
           <div className="border-t p-2">
             <Button variant="ghost" className="w-full" onClick={() => setShowsAll(!showsAll)}>
-              {showsAll ? `Mostrar só ${categoriesAtFirst}` : `Mostrar todas (${rows.length})`}
+              {showsAll ? "Mostrar menos" : `Mostrar todas (${rows.length})`}
             </Button>
           </div>
         )}
