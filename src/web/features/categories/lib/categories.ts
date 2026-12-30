@@ -31,4 +31,10 @@ export interface Category {
   ruleCount: number;
 }
 
+export function leastUsedColor(categories: Category[]) {
+  const uses = (color: CategoryColor) =>
+    categories.filter((category) => category.color === color).length;
+  return categoryColors.reduce((least, color) => (uses(color) < uses(least) ? color : least));
+}
+
 export const categoriesQueryKey = ["categories"] as const;

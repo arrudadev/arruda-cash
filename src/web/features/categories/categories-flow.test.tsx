@@ -6,7 +6,7 @@ import { category } from "../../../../test/web/categories-fixtures";
 import { fakeApi } from "../../../../test/web/fake-api";
 import { renderApp } from "../../../../test/web/render-app";
 import { stubMobileViewport } from "../../../../test/web/viewport";
-import type { Category } from "./lib/categories";
+import { type Category, categoryColors } from "./lib/categories";
 
 let api: ReturnType<typeof fakeApi>;
 
@@ -133,7 +133,44 @@ describe("categories list", () => {
 });
 
 describe("new category", () => {
-  it("is created with the first color unless another is chosen", async () => {
+  const taken = (color: Category["color"], index: number) =>
+    category({ id: `category-${index}`, name: `Categoria ${index}`, color });
+
+  it.each<[string, Category["color"][], string]>([
+    ["the first one when none is used", [], "Azul"],
+    ["the first one that no category has", ["blue", "pink", "blue"], "Amarelo"],
+    ["the one that the fewest have", [...categoryColors, "blue"], "Rosa"],
+  ])("starts with %s", async (_, used, name) => {
+    await openNew(used.map(taken));
+
+    expect(swatch(name)).toBeChecked();
+  });
+
+  it("keeps the color it started with when the list is loaded again", async () => {
+    api.respond("POST /api/categories", () => {
+      api.categories = [...api.categories, category({ id: "3", name: "Casa", color: "blue" })];
+      return Response.json({ error: { code: "CATEGORY_NAME_TAKEN" } }, { status: 409 });
+    });
+    const user = await openNew();
+    await user.type(nameField(), "Casa");
+
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    expect(await screen.findByRole("button", { name: "Casa", hidden: true })).toBeInTheDocument();
+    expect(swatch("Azul")).toBeChecked();
+  });
+
+  it("counts the one created just before", async () => {
+    const user = await openNew();
+    await user.type(nameField(), "Casa{Enter}");
+    await closed();
+
+    await user.click(screen.getByRole("button", { name: "Nova categoria" }));
+
+    expect(await screen.findByRole("radio", { name: "Amarelo" })).toBeChecked();
+  });
+
+  it("is created with that color unless another is chosen", async () => {
     const user = await openNew();
     expect(swatch("Azul")).toBeChecked();
 

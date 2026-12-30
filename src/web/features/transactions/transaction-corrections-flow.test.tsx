@@ -327,6 +327,14 @@ describe("creating a category from the field", () => {
     expect(rowText("Mercado Exemplo")).toContain("Casa");
   });
 
+  it("starts with the least used color", async () => {
+    api.categories = [...api.categories, category({ id: "3", name: "Casa", color: "blue" })];
+
+    await openNew();
+
+    expect(screen.getByRole("radio", { name: "Amarelo" })).toBeChecked();
+  });
+
   it("shows the new one even if the list does not load again", async () => {
     const { user } = await openNew();
     api.fail("GET /api/categories", 400);

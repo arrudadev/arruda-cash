@@ -1,10 +1,14 @@
 import { cn } from "cn";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Field, FieldDescription, FieldTitle } from "@/global/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/global/components/ui/radio-group";
-import { type CategoryColor, categoryColors, colors } from "../lib/categories";
+import { useCategories } from "../hooks/use-categories";
+import { type CategoryColor, categoryColors, colors, leastUsedColor } from "../lib/categories";
 
-export function ColorField({ defaultValue }: { defaultValue: CategoryColor }) {
+export function ColorField({ current }: { current: CategoryColor | undefined }) {
+  const { data: categories = [] } = useCategories();
+  // Kept from when it opened: the list changes under the panel, as when the new category enters it.
+  const [defaultValue] = useState(() => current ?? leastUsedColor(categories));
   const labelId = useId();
   const hintId = useId();
 
