@@ -55,7 +55,7 @@ const listedColumns = {
   ignoredReason: transactionCorrection.ignoredReason,
 };
 
-const correctionOfTransaction = and(
+export const correctionOfTransaction = and(
   eq(transactionCorrection.transactionId, bankTransaction.id),
   eq(transactionCorrection.userId, bankTransaction.userId),
 );
@@ -66,12 +66,12 @@ const newestFirst = [
   desc(bankTransaction.id),
 ];
 
-const inTotals = and(
+export const inTotals = and(
   isNull(bankTransaction.missingSince),
   isNull(transactionCorrection.ignoredReason),
 );
 
-const spent = sql<number>`-sum(${bankTransaction.amountCents})`;
+export const spent = sql<number>`-sum(${bankTransaction.amountCents})`;
 
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
@@ -666,7 +666,7 @@ function positionIn(ids: string[], column: SQLiteColumn) {
   return sql`(SELECT key FROM json_each(${JSON.stringify(ids)}) WHERE value = ${column})`;
 }
 
-function datedIn(month: string) {
+export function datedIn(month: string) {
   return between(bankTransaction.date, `${month}-01`, `${month}-31`);
 }
 

@@ -1,0 +1,153 @@
+import { env } from "cloudflare:workers";
+import { createDatabase } from "@worker/platform/database/database";
+import { describe, expect, it } from "vitest";
+import { createAccount } from "../../../../test/worker/create-account";
+import { createCategory } from "../../../../test/worker/create-category";
+import { createUser } from "../../../../test/worker/create-user";
+import { storedTransactions } from "../../../../test/worker/stored-transactions";
+import { OverviewRepository } from "./overview.repository";
+import { toMatchText, toSearchText } from "./search-text";
+import { type TransactionData, TransactionsRepository } from "./transactions.repository";
+
+const transactions = new TransactionsRepository(createDatabase(env.DB));
+const repository = new OverviewRepository(createDatabase(env.DB));
+
+async function userWithAccount() {
+  const userId = await createUser();
+  const account = await createAccount(userId, "credit_card");
+  return { userId, accountId: account.id };
+}
+
+type Owner = Awaited<ReturnType<typeof userWithAccount>>;
+
+async function save({ userId, accountId }: Owner, changes: Partial<TransactionData> = {}) {
+  const date = changes.date ?? "2026-03-10";
+  const pluggyTransactionId = crypto.randomUUID();
+  await transactions.savePage(userId, accountId, "run-1", [
+    {
+      pluggyTransactionId,
+      date,
+      occurredAt: new Date(`${date}T03:00:00Z`),
+      amountCents: -1000,
+      description: "Loja Fictícia",
+      searchText: toSearchText("Loja Fictícia"),
+      matchText: toMatchText("Loja Fictícia"),
+      installmentNumber: null,
+      installmentTotal: null,
+      ...changes,
+    },
+  ]);
+  const stored = await storedTransactions(userId);
+  return stored.find((item) => item.pluggy_transaction_id === pluggyTransactionId)?.id ?? "";
+}
+
+async function putInReview(id: string) {
+  await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1000 WHERE id = ?")
+    .bind(id)
+    .run();
+}
+
+const read = (userId: string, month = "2026-03", previousMonth = "2026-02") =>
+  repository.read(userId, month, previousMonth);
+
+async function categoriesOf(userId: string, month?: string, previousMonth?: string) {
+  const { categories } = await read(userId, month, previousMonth);
+  return new Map(categories.map(({ categoryId, ...totals }) => [categoryId, totals]));
+}
+
+describe("read", () => {
+  it("totals each category in the month and in the one before", async () => {
+    const owner = await userWithAccount();
+    const market = await createCategory(owner.userId);
+    for (const [date, amountCents] of [
+      ["2026-03-01", -1000],
+      ["2026-03-31", -250],
+      ["2026-02-28", -700],
+      ["2026-01-31", -9999],
+      ["2026-04-01", -9999],
+    ] as const) {
+      await transactions.correct(owner.userId, await save(owner, { date, amountCents }), {
+        categoryId: market,
+      });
+    }
+
+    await expect(categoriesOf(owner.userId)).resolves.toEqual(
+      new Map([
+        [market, { spentCents: 1250, previousSpentCents: 700, count: 2, previousCount: 1 }],
+      ]),
+    );
+  });
+
+  it("puts together what has no correction and what the user left with no category", async () => {
+    const owner = await userWithAccount();
+    await save(owner);
+    await transactions.correct(owner.userId, await save(owner), { categoryId: null });
+
+    await expect(categoriesOf(owner.userId)).resolves.toEqual(
+      new Map([[null, { spentCents: 2000, previousSpentCents: 0, count: 2, previousCount: 0 }]]),
+    );
+  });
+
+  it("takes a refund from what was spent, which may then be negative", async () => {
+    const owner = await userWithAccount();
+    await save(owner, { amountCents: -1000 });
+    await save(owner, { amountCents: 1500 });
+
+    const categories = await categoriesOf(owner.userId);
+
+    expect(categories.get(null)).toMatchObject({ spentCents: -500, count: 2 });
+  });
+
+  it("leaves out what is ignored and what waits for review", async () => {
+    const owner = await userWithAccount();
+    await transactions.correct(owner.userId, await save(owner), {
+      ignoredReason: "own_transfer",
+    });
+    await putInReview(await save(owner));
+    await putInReview(await save(owner, { date: "2026-02-10" }));
+
+    await expect(categoriesOf(owner.userId)).resolves.toEqual(new Map());
+  });
+
+  it("compares January with December of the year before", async () => {
+    const owner = await userWithAccount();
+    await save(owner, { date: "2026-01-01", amountCents: -100 });
+    await save(owner, { date: "2025-12-31", amountCents: -200 });
+
+    const categories = await categoriesOf(owner.userId, "2026-01", "2025-12");
+
+    expect(categories.get(null)).toMatchObject({ spentCents: 100, previousSpentCents: 200 });
+  });
+
+  it("has no category in an empty month, but knows the user has transactions", async () => {
+    const owner = await userWithAccount();
+    await save(owner);
+
+    await expect(read(owner.userId, "2026-06", "2026-05")).resolves.toEqual({
+      categories: [],
+      review: 0,
+      hasAny: true,
+    });
+  });
+
+  it("counts what waits for review in every month, ignored or not", async () => {
+    const owner = await userWithAccount();
+    await putInReview(await save(owner, { date: "2025-07-10" }));
+    const ignored = await save(owner);
+    await transactions.correct(owner.userId, ignored, { ignoredReason: "other" });
+    await putInReview(ignored);
+
+    await expect(read(owner.userId)).resolves.toMatchObject({ review: 2 });
+  });
+
+  it("does not count anything of another user", async () => {
+    const other = await userWithAccount();
+    const category = await createCategory(other.userId);
+    await transactions.correct(other.userId, await save(other), { categoryId: category });
+    await save(other, { date: "2026-02-10" });
+    await putInReview(await save(other));
+    const userId = await createUser();
+
+    await expect(read(userId)).resolves.toEqual({ categories: [], review: 0, hasAny: false });
+  });
+});
