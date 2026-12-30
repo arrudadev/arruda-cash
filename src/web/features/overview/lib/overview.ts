@@ -225,13 +225,19 @@ export function describeShare(share: number) {
   return share > 0 && share < 0.005 ? "<1%" : percent.format(share);
 }
 
+/** What has no category counts and what the bank stopped sending does not, so none is in both. */
 export function describePending(uncategorized: number, review: number) {
-  const transactions = (count: number) => plural(count, "lançamento", "lançamentos");
+  const gone = review === 1 ? "não aparece mais no banco" : "não aparecem mais no banco";
+  let description = "Sem categoria.";
   if (!uncategorized) {
-    return `${transactions(review)} para revisar`;
+    description = `${capitalize(gone)}.`;
+  } else if (review) {
+    description = `${uncategorized} sem categoria e ${review} que ${gone}.`;
   }
-  const uncategorizedOnes = `${transactions(uncategorized)} sem categoria`;
-  return review ? `${uncategorizedOnes} e ${review} para revisar` : uncategorizedOnes;
+  return {
+    title: `${plural(uncategorized + review, "lançamento", "lançamentos")} para revisar`,
+    description,
+  };
 }
 
 export function overviewParams(month: string, type?: OverviewType, today = currentMonth()) {

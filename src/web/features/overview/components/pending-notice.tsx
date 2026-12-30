@@ -14,22 +14,15 @@ export function PendingNotice({ month, uncategorized, review }: PendingNoticePro
   if (!uncategorized && !review) {
     return null;
   }
-  const action = buttonVariants({ variant: "outline" });
 
   return (
-    <Notice icon={TriangleAlert} title={describePending(uncategorized, review)}>
-      <div className="flex gap-3 max-md:*:flex-1">
-        {uncategorized > 0 && (
-          <Link to={transactionsPath({ month, category: "none" })} className={action}>
-            Categorizar
-          </Link>
-        )}
-        {review > 0 && (
-          <Link to={transactionsPath({ month, view: "review" })} className={action}>
-            Revisar
-          </Link>
-        )}
-      </div>
+    <Notice icon={TriangleAlert} {...describePending(uncategorized, review)}>
+      <Link
+        to={transactionsPath({ month, view: "review" })}
+        className={buttonVariants({ variant: "outline" })}
+      >
+        Revisar
+      </Link>
     </Notice>
   );
 }

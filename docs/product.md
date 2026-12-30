@@ -229,7 +229,8 @@ what they can still change during the month.
   and "Ver todos" the list of the month from the biggest amount.
 - "Sem categoria", among the categories, counts what is in the totals of the month. The list of Lançamentos that it
   leads to may also show one that waits for review, and that difference is accepted.
-- What is to review is of every month, like its tab.
+- The notice says how many are to review, those without category in the month and those that vanished, of any, and opens
+  "A revisar" in the open month, so its number is the one of the tab.
 - Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
   nothing keeps the three totals, and says so instead of the panels. It has no notice of what is pending, even when
   something waits for review.

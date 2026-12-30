@@ -308,6 +308,7 @@ overlap. A `reviewReason`, `missing` or `uncategorized`, narrows it to one of th
 
 - `counts.review` follows the reason asked for, as `total` does. `counts.missing` does not, because it is for the notice
   above the list of the month, which is only of what vanished.
+- The overview needs nothing of this: it already totals what has no category, and counts what vanished, and adds the two.
 
 ### Everyday spending
 
