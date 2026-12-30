@@ -1,8 +1,8 @@
 import { SearchX } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { EmptyPage } from "@/global/components/empty-page";
+import { ListToolbar } from "@/global/components/list-toolbar";
 import { Pagination } from "@/global/components/pagination";
-import { SearchField } from "@/global/components/search-field";
 import { SortSelect } from "@/global/components/sort-select";
 import { Button } from "@/global/components/ui/button";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
@@ -13,6 +13,8 @@ interface ListFrameProps<Item, Key extends string> {
   searchLabel: string;
   notFoundTitle: string;
   noun: [one: string, many: string];
+  /** Not shown on mobile, where the toolbar has no room for it. */
+  hint?: string;
   children: ReactNode;
 }
 
@@ -21,6 +23,7 @@ export function ListFrame<Item, Key extends string>({
   searchLabel,
   notFoundTitle,
   noun,
+  hint,
   children,
 }: ListFrameProps<Item, Key>) {
   const isMobile = useIsMobile();
@@ -34,23 +37,22 @@ export function ListFrame<Item, Key extends string>({
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
-      <search className="flex items-center gap-3">
-        <SearchField
-          ref={searchField}
-          value={view.text}
-          onChange={view.setText}
-          aria-label={searchLabel}
-          className="max-md:flex-1 md:w-56"
-        />
-        {isMobile && (
-          <SortSelect
-            columns={view.columns}
-            sort={view.sort}
-            onChange={view.setSort}
-            className="w-44"
-          />
+      <ListToolbar
+        ref={searchField}
+        value={view.text}
+        onChange={view.setText}
+        searchLabel={searchLabel}
+      >
+        {isMobile ? (
+          <SortSelect iconOnly columns={view.columns} sort={view.sort} onChange={view.setSort} />
+        ) : (
+          hint && (
+            <p className="ml-auto min-w-48 flex-1 text-right text-sm leading-tight text-muted-foreground">
+              {hint}
+            </p>
+          )
         )}
-      </search>
+      </ListToolbar>
       {view.total ? (
         <>
           {children}

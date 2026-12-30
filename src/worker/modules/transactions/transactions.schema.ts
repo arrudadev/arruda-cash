@@ -24,7 +24,7 @@ export const bankTransaction = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     accountId: text("account_id").notNull(),
     pluggyTransactionId: text("pluggy_transaction_id").notNull(),
-    /** The day it counts in, as `2026-12-31`. For an installment, it may differ from `occurredAt`. */
+    /** Its day, as `2026-12-31`. For an installment, it may differ from `occurredAt`. */
     date: text("date").notNull(),
     /** The instant that the bank sent, which is what Pluggy filters by. */
     occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
@@ -38,6 +38,12 @@ export const bankTransaction = sqliteTable(
     ownDescription: text("own_description"),
     /** `ownDescription` in the format of `toSearchText`. */
     ownSearchText: text("own_search_text"),
+    /** The month the user moved it to, as `2026-12`, apart from `date`, which the sync writes. */
+    ownMonth: text("own_month"),
+    /** The month it counts in. Generated, so that the queries of a month have a column to index. */
+    month: text("month").generatedAlwaysAs(sql`coalesce(own_month, substr(date, 1, 7))`, {
+      mode: "virtual",
+    }),
     installmentNumber: integer("installment_number"),
     installmentTotal: integer("installment_total"),
     firstSeenRunId: text("first_seen_run_id").notNull(),
@@ -63,6 +69,7 @@ export const bankTransaction = sqliteTable(
       table.pluggyTransactionId,
     ),
     index("bank_transaction_userId_date_idx").on(table.userId, table.date),
+    index("bank_transaction_userId_month_idx").on(table.userId, table.month),
     // What references a transaction references both columns, so that it cannot point at one of another user.
     uniqueIndex("bank_transaction_id_userId_idx").on(table.id, table.userId),
   ],

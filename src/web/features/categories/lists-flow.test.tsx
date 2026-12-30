@@ -253,6 +253,16 @@ describe("sorting on mobile", () => {
     return (await screen.findAllByRole("option")).map((option) => option.textContent);
   };
 
+  it.each([
+    ["", "Buscar categoria"],
+    ["?tab=rules", "Buscar regra"],
+  ] as const)("has its button in the toolbar of the search, at %j", async (address, name) => {
+    await open(address);
+
+    const toolbar = within(searchField(name).closest("search") as HTMLElement);
+    expect(toolbar.getByRole("combobox", { name: "Ordenar" })).toBeInTheDocument();
+  });
+
   it("offers the same orders as the headers of the categories", async () => {
     const user = await open();
     expect(order()).toHaveTextContent("Ordem padrão");

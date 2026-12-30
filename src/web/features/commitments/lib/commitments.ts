@@ -133,8 +133,9 @@ export function describeSums(groups: CommitmentGroup[]) {
   return `${list.format(sums)}.`;
 }
 
-function describeInstallment({ number, total }: Installment, month: string) {
-  const last = addMonths(month, total - number);
+function describeInstallment({ number, total, date }: Installment, month: string) {
+  // From its date, as the open month may be one the user moved it to.
+  const last = addMonths(date.slice(0, 7), total - number);
   const sameYear = last.slice(0, 4) === month.slice(0, 4);
   return `${number} de ${total}, até ${sameYear ? formatMonthName(last) : formatMonth(last)}`;
 }

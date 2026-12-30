@@ -317,6 +317,14 @@ describe("card installments", () => {
     expect(cellsOf("Loja Exemplo")[2]).toBe(text);
   });
 
+  it("tells the true last month of one moved to another", async () => {
+    const moved = { ...installment({ date: "2025-12-29" }), ownMonth: "2026-01" };
+
+    await open([], "?month=2026-01", [moved]);
+
+    expect(cellsOf("Loja Exemplo")[2]).toBe("3 de 10, até julho");
+  });
+
   it("has a tab of its own, in the address, without changing the total", async () => {
     const user = await withInstallment();
 

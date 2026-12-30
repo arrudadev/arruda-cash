@@ -25,7 +25,12 @@ export function NeverImported({ syncing }: { syncing: boolean }) {
   );
 }
 
-export function NothingFound({ search }: { search: Search }) {
+interface NothingFoundProps {
+  search: Search;
+  onClearSearch: () => void;
+}
+
+export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
   const { view, month, accountId, text } = search.search;
   const category = view === "ignored" ? undefined : search.search.category;
   const where = {
@@ -41,7 +46,7 @@ export function NothingFound({ search }: { search: Search }) {
         title="Nenhum lançamento encontrado"
         description={`${where} combina com a sua busca.`}
       >
-        <Button variant="outline" onClick={search.clearText}>
+        <Button variant="outline" onClick={onClearSearch}>
           Limpar busca
         </Button>
       </EmptyPage>

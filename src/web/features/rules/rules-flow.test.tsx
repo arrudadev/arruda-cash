@@ -144,6 +144,7 @@ describe("rules list", () => {
     await open();
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Se duas regras servirem/)).not.toBeInTheDocument();
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "MERCADO EXEMPLOMercado48",
       "PAGAMENTO FATURANão contar, pagamento de fatura12",

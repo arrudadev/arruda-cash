@@ -6,7 +6,7 @@ export function correctionErrorMessage(error: Error) {
     : undefined;
 }
 
-export function renameErrorMessage(error: Error) {
+export function changeErrorMessage(error: Error) {
   return error instanceof ApiError && error.code === "NOT_FOUND"
     ? "Este lançamento não existe mais ou está para revisar. Feche e confira a lista."
     : undefined;
