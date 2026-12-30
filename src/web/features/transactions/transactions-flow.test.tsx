@@ -503,6 +503,7 @@ describe("transactions list", () => {
       const urls = fetchMock.mock.calls.map(([input]) => String(input));
       expect(urls.join()).not.toContain("padaria");
       expect(screen.getByRole("searchbox")).toHaveAttribute("maxlength", "100");
+      expect(screen.getByRole("searchbox")).toHaveFocus();
     });
 
     it("clears a search that finds nothing", async () => {
@@ -515,6 +516,7 @@ describe("transactions list", () => {
 
       expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
       expect(screen.getByRole("searchbox")).toHaveValue("");
+      expect(screen.getByRole("searchbox")).toHaveFocus();
     });
 
     it("filters by account, by its ID in the address", async () => {
@@ -597,20 +599,17 @@ describe("transactions list", () => {
       expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
     });
 
-    it("filters in a drawer on mobile", async () => {
+    it("filters in a drawer on mobile, beside the search", async () => {
       stubMobileViewport();
       const user = await open();
-      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+      const toolbar = within(screen.getByRole("searchbox").closest("search") as HTMLElement);
 
-      await user.click(main().getByRole("button", { name: "Filtrar" }));
+      await user.click(toolbar.getByRole("button", { name: "Filtrar" }));
       const drawer = within(await screen.findByRole("dialog", { name: "Filtrar lançamentos" }));
       expect(drawer.getByRole("button", { name: "Limpar filtros" })).toBeDisabled();
       expect(drawer.getByRole("button", { name: "Ver 2 lançamentos" })).toBeInTheDocument();
 
-      await user.type(drawer.getByRole("searchbox", { name: "Descrição" }), "padaria");
-      expect(await drawer.findByRole("button", { name: "Ver 1 lançamento" })).toBeInTheDocument();
-      await user.click(drawer.getByRole("button", { name: "Limpar filtros" }));
-      expect(await drawer.findByRole("button", { name: "Ver 2 lançamentos" })).toBeInTheDocument();
+      expect(drawer.queryByRole("searchbox")).not.toBeInTheDocument();
 
       await user.click(drawer.getByRole("combobox", { name: "Conta" }));
       expect(await screen.findAllByRole("option")).toHaveLength(3);
@@ -620,6 +619,26 @@ describe("transactions list", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(main().getByRole("button", { name: /^Filtrar\s?, 1 ativo$/ })).toBeInTheDocument();
       expect(main().queryByText("Padaria")).not.toBeInTheDocument();
+    });
+
+    it("neither counts nor clears the search with the filters", async () => {
+      stubMobileViewport();
+      const user = await open("?account=account-1");
+
+      await user.type(screen.getByRole("searchbox"), "padaria");
+      await waitFor(() => expect(searches().at(-1)).toMatchObject({ text: "padaria" }));
+      await user.click(main().getByRole("button", { name: /^Filtrar\s?, 1 ativo$/ }));
+      const drawer = within(await screen.findByRole("dialog", { name: "Filtrar lançamentos" }));
+      await user.click(drawer.getByRole("button", { name: "Limpar filtros" }));
+
+      await waitFor(() => expect(searches().at(-1)).not.toHaveProperty("accountId"));
+      expect(searches().at(-1)).toMatchObject({ text: "padaria" });
+      expect(drawer.getByRole("button", { name: "Limpar filtros" })).toBeDisabled();
+      await user.click(await drawer.findByRole("button", { name: "Ver 1 lançamento" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByRole("searchbox")).toHaveValue("padaria");
+      expect(main().getByRole("button", { name: "Filtrar" })).toBeInTheDocument();
     });
   });
 

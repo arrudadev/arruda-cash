@@ -504,7 +504,7 @@ describe("filtering by category and listing the ignored ones", () => {
     expect(main().getByText("Nada ignorado em janeiro de 2026")).toBeInTheDocument();
   });
 
-  it("filters in the drawer on mobile, from a button in the header", async () => {
+  it("filters in the drawer on mobile, from a button beside the search", async () => {
     stubMobileViewport();
     const user = await openList();
 

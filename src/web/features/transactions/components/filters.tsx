@@ -1,8 +1,6 @@
 import type { Bank } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
-import { SearchField } from "@/global/components/search-field";
 import type { Search } from "../hooks/use-search";
-import { maxTextLength } from "../lib/transactions";
 import { AccountSelect } from "./account-select";
 import { CategorySelect } from "./category-select";
 
@@ -14,14 +12,7 @@ interface FiltersProps {
 
 export function Filters({ search, banks, categories }: FiltersProps) {
   return (
-    <search className="flex flex-wrap items-center gap-3">
-      <SearchField
-        value={search.text}
-        onChange={search.setText}
-        maxLength={maxTextLength}
-        aria-label="Buscar na descrição"
-        className="w-56"
-      />
+    <>
       {search.search.view !== "ignored" && (
         <CategorySelect
           categories={categories}
@@ -38,6 +29,6 @@ export function Filters({ search, banks, categories }: FiltersProps) {
         aria-label="Conta"
         className="w-48"
       />
-    </search>
+    </>
   );
 }
