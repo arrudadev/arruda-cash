@@ -367,6 +367,22 @@ describe("overview panel", () => {
     expect(new Set(listed(panel)).size).toBe(130);
   });
 
+  it("tells how many wait for review only once the whole list is loaded", async () => {
+    api.transactions = transactions(130, { categoryId: "category-1" }).map((item, index) =>
+      index === 0 || index === 129 ? { ...item, needsReview: true } : item,
+    );
+    const user = await open();
+    const panel = await openCategory(user, "Mercado");
+
+    expect(panel.queryByText(/a revisar/)).not.toBeInTheDocument();
+
+    await user.click(panel.getByRole("button", { name: "Carregar mais" }));
+
+    expect(
+      await panel.findByText("2 lançamentos a revisar ficam fora da soma e desta lista."),
+    ).toBeInTheDocument();
+  });
+
   it("offers to try again when more does not load", async () => {
     api.transactions = transactions(130, { categoryId: "category-1" });
     const user = await open();

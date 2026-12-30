@@ -219,7 +219,8 @@ function Transactions({ query, month, categories, accounts, onOpen }: Transactio
           </p>
         )
       )}
-      {waiting > 0 && (
+      {/* The pages not loaded yet may have more of them. */}
+      {!hasNextPage && waiting > 0 && (
         <p className="text-muted-foreground">
           {plural(waiting, "lançamento", "lançamentos")} a revisar{" "}
           {waiting === 1 ? "fica" : "ficam"} fora da soma e desta lista.

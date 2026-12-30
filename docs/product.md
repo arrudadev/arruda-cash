@@ -209,8 +209,9 @@ what they can still change during the month.
   of understanding where the money went. A link in the panel leads to the same list in Lançamentos.
 - A transaction of that panel opens over it, where it can be corrected. One that leaves the category or the account
   leaves the panel too, which stays open even when nothing is left.
-- What waits for review is not in that panel, because it is not in the total. The panel says how many it left out. It
-  loads 100 transactions at a time, and says when there are more.
+- What waits for review is not in that panel, because it is not in the total. The panel loads 100 transactions at a
+  time and says when there are more, and only with the whole list loaded says how many it left out, as that number is
+  not known before.
 - "Maiores gastos" has the 5 biggest expenses of the month, and no refund. A purchase that was refunded stays, because
   matching the two would be a guess, and each installment has its own amount. A row opens the panel of the transaction,
   and "Ver todos" the list of the month from the biggest amount.
