@@ -166,6 +166,8 @@ Accepted for now. They are not decisions, and may be fixed when they start to ma
 - A synchronization whose Pluggy pages go in a loop of two or more never ends. One page that points at itself is refused.
 - A page number or an account ID typed wrong in the address of the transactions may show an error instead of being ignored.
 - A tab does not notice a synchronization started in another tab or device until the app is opened again.
+- A category created in another tab or device may show as "Outra categoria" in the overview until the categories are
+  loaded again, and its link may then list the whole month. No amount is wrong.
 
 ## Not in the app
 
