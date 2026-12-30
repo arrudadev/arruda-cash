@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { formatSyncedAt } from "./accounts";
+import { overview } from "../../../../../test/web/accounts-fixtures";
+import { canStartSync, formatSyncedAt } from "./accounts";
+
+describe("canStartSync", () => {
+  it("is true once the accounts were chosen", () => {
+    expect(canStartSync(overview())).toBe(true);
+  });
+
+  it.each([
+    ["the accounts did not load", undefined],
+    ["the user cannot synchronize", overview({ canSync: false })],
+    ["the accounts were never chosen", overview({ firstChoice: true })],
+    ["there is no bank", overview({ banks: [] })],
+  ])("is false when %s", (_, accounts) => {
+    expect(canStartSync(accounts)).toBe(false);
+  });
+});
 
 describe("formatSyncedAt", () => {
   const now = new Date(2025, 2, 1, 15, 0);
