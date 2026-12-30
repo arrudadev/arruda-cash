@@ -143,9 +143,11 @@ function Results({ overview, commitments, categories, updating }: ResultsProps) 
           detail={describeSums(groups)}
         />
       </div>
-      <PendingNotice month={month} uncategorized={uncategorized} review={review} />
       {count > 0 ? (
-        <CategoryBreakdown month={month} rows={categoryRows(overview.categories, categories)} />
+        <>
+          <PendingNotice month={month} uncategorized={uncategorized} review={review} />
+          <CategoryBreakdown month={month} rows={categoryRows(overview.categories, categories)} />
+        </>
       ) : (
         <EmptyPage
           icon={ArrowLeftRight}

@@ -298,6 +298,8 @@ describe("overview page", () => {
       main().getByRole("heading", { name: "Nenhum lançamento em outubro de 2025" }),
     ).toBeInTheDocument();
     expect(main().queryByRole("region", { name: "Por categoria" })).not.toBeInTheDocument();
+    // Although one waits for review, which is of every month.
+    expect(main().queryByText(/para revisar/)).not.toBeInTheDocument();
   });
 
   it("shows the new numbers after a transaction is corrected", async () => {

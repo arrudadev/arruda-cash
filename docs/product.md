@@ -120,7 +120,8 @@ Items are edited in a side panel, or a drawer on mobile, never inside the list.
   show one that waits for review, and that difference is accepted.
 - What is to review is of every month, like its tab.
 - Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
-  nothing keeps the two totals, and says so instead of the categories.
+  nothing keeps the two totals, and says so instead of the categories. It has no notice of what is pending, even when
+  something waits for review.
 - The synchronization button, the time of the last one and the banks with problems are as in Lançamentos.
 - It has no filters, no forecast of how the month will end, and does not compare what was committed with what was spent.
 
