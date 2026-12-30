@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useId } from "react";
 import { Field, FieldTitle } from "@/global/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/global/components/ui/toggle-group";
@@ -7,6 +8,8 @@ interface ChoiceFieldProps<Value extends string> {
   value: Value;
   options: { value: Value; label: string }[];
   onChange: (value: Value) => void;
+  hideLabel?: boolean;
+  className?: string;
 }
 
 export function ChoiceField<Value extends string>({
@@ -14,12 +17,16 @@ export function ChoiceField<Value extends string>({
   value,
   options,
   onChange,
+  hideLabel,
+  className,
 }: ChoiceFieldProps<Value>) {
   const labelId = useId();
 
   return (
-    <Field>
-      <FieldTitle id={labelId}>{label}</FieldTitle>
+    <Field className={className}>
+      <FieldTitle id={labelId} className={cn(hideLabel && "sr-only")}>
+        {label}
+      </FieldTitle>
       <ToggleGroup
         aria-labelledby={labelId}
         value={[value]}

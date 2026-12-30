@@ -90,7 +90,15 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (path === "/api/overview") {
         const month = url.searchParams.get("month") ?? "";
         const until = url.searchParams.get("until") ?? month;
-        return Response.json(monthOverview(api.transactions, month, until));
+        const type = url.searchParams.get("type") === "everyday" ? "everyday" : undefined;
+        return Response.json(
+          monthOverview(api.transactions, {
+            month,
+            until,
+            type,
+            categories: api.categories,
+          }),
+        );
       }
       if (path === "/api/transactions/search") {
         return Response.json(

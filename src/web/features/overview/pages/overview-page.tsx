@@ -21,6 +21,7 @@ import {
   TransactionPanel,
 } from "@/features/transactions/components/transaction-panel";
 import { formatSpent } from "@/features/transactions/lib/transactions";
+import { ChoiceField } from "@/global/components/choice-field";
 import { EmptyPage } from "@/global/components/empty-page";
 import { LoadError } from "@/global/components/load-error";
 import { MonthPicker } from "@/global/components/month-picker";
@@ -36,20 +37,21 @@ import { MonthlyHistory } from "../components/monthly-history";
 import { OverviewSkeleton } from "../components/overview-skeleton";
 import { PendingNotice } from "../components/pending-notice";
 import { TotalCard } from "../components/total-card";
-import { useMonth } from "../hooks/use-month";
+import { useMonthAndType } from "../hooks/use-month-and-type";
 import { useOverview } from "../hooks/use-overview";
 import {
   accountGroups,
   categoryRows,
   describeComparison,
+  type OverviewType,
   type ShownOverview,
   transactionsPath,
 } from "../lib/overview";
 
 export function OverviewPage() {
   const isMobile = useIsMobile();
-  const { month, setMonth } = useMonth();
-  const overview = useOverview(month);
+  const { month, type, setMonth, setType } = useMonthAndType();
+  const overview = useOverview(month, type);
   const commitments = useCommitments(month);
   const categories = useCategories();
   const accounts = useAccounts();
@@ -72,6 +74,8 @@ export function OverviewPage() {
           categories={categories.data}
           accounts={accounts.data}
           updating={overview.isPlaceholderData || commitments.isPlaceholderData}
+          chosenType={type}
+          onTypeChange={setType}
         />
       );
     }
@@ -129,10 +133,21 @@ interface ResultsProps {
   categories: Category[];
   accounts: AccountsOverview;
   updating: boolean;
+  /** May differ from the type of what is shown, while the chosen one loads. */
+  chosenType: OverviewType | undefined;
+  onTypeChange: (type: OverviewType | undefined) => void;
 }
 
-function Results({ overview, commitments, categories, accounts, updating }: ResultsProps) {
-  const { month, count, uncategorized, review } = overview;
+function Results({
+  overview,
+  commitments,
+  categories,
+  accounts,
+  updating,
+  chosenType,
+  onTypeChange,
+}: ResultsProps) {
+  const { month, type, count, uncategorized, review, everyday } = overview;
   const groups = groupRows(commitments);
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
 
@@ -142,41 +157,78 @@ function Results({ overview, commitments, categories, accounts, updating }: Resu
         aria-busy={updating}
         className={cn("flex flex-col gap-4 transition-opacity md:gap-6", updating && "opacity-50")}
       >
-        <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
-          <TotalCard
-            to={transactionsPath({ month })}
-            title={`Gastos em ${formatMonthName(month)}`}
-            total={formatSpent(overview.spentCents)}
-            detail={describeComparison(overview)}
-          />
-          <TotalCard
-            to={`/commitments?month=${commitments.month}`}
-            title={`Comprometido em ${formatMonthName(commitments.month)}`}
-            total={money.format(sumOf(groups.flatMap(({ rows }) => rows)) / 100)}
-            detail={describeSums(groups)}
-          />
+        <div className="@container">
+          <div className="grid gap-4 lg:gap-6 @lg:grid-cols-2 @3xl:grid-cols-3">
+            <TotalCard
+              main
+              className="@lg:col-span-2 @3xl:col-span-1"
+              to={transactionsPath({ month })}
+              title={`Gastos em ${formatMonthName(month)}`}
+              total={formatSpent(overview.spentCents)}
+              detail={describeComparison(overview)}
+            />
+            <TotalCard
+              to={transactionsPath({ month, type: "everyday" })}
+              title={`Dia a dia em ${formatMonthName(month)}`}
+              total={formatSpent(everyday.spentCents)}
+              detail={describeComparison({ month, ...everyday })}
+            />
+            <TotalCard
+              to={`/commitments?month=${commitments.month}`}
+              title={`Comprometido em ${formatMonthName(commitments.month)}`}
+              total={money.format(sumOf(groups.flatMap(({ rows }) => rows)) / 100)}
+              detail={describeSums(groups)}
+            />
+          </div>
         </div>
         {count > 0 ? (
           <>
             <PendingNotice month={month} uncategorized={uncategorized} review={review} />
-            <CategoryBreakdown month={month} rows={categoryRows(overview.categories, categories)} />
-            <MonthlyHistory month={month} months={overview.months} />
-            {/* Side by side only with room for the names, which the screen does not tell, because of the sidebar. */}
-            <div className="@container">
-              <div className="grid grid-cols-1 gap-4 lg:gap-6 @2xl:grid-cols-2">
-                <AccountBreakdown
+            <ChoiceField
+              hideLabel
+              label="O que mostrar"
+              className="md:w-64"
+              value={chosenType ?? "all"}
+              options={[
+                { value: "all", label: "Tudo" },
+                { value: "everyday", label: "Dia a dia" },
+              ]}
+              onChange={(value) => onTypeChange(value === "all" ? undefined : value)}
+            />
+            {type && !everyday.count ? (
+              <EmptyPage
+                icon={ArrowLeftRight}
+                title={`Nada do dia a dia em ${formatMonth(month)}`}
+                description="O que conta nesse mês é compromisso ou parcela."
+              />
+            ) : (
+              <>
+                <CategoryBreakdown
                   month={month}
-                  groups={accountGroups(overview.accounts, accounts)}
+                  type={type}
+                  rows={categoryRows(overview.categories, categories)}
                 />
-                <BiggestExpenses
-                  month={month}
-                  transactions={overview.biggest}
-                  categories={categories}
-                  accounts={accounts}
-                  onOpen={(transaction) => setEditing({ opened: { transaction }, open: true })}
-                />
-              </div>
-            </div>
+                <MonthlyHistory month={month} type={chosenType} months={overview.months} />
+                {/* Side by side only with room for the names, which the screen does not tell, because of the sidebar. */}
+                <div className="@container">
+                  <div className="grid grid-cols-1 gap-4 lg:gap-6 @2xl:grid-cols-2">
+                    <AccountBreakdown
+                      month={month}
+                      type={type}
+                      groups={accountGroups(overview.accounts, accounts)}
+                    />
+                    <BiggestExpenses
+                      month={month}
+                      type={type}
+                      transactions={overview.biggest}
+                      categories={categories}
+                      accounts={accounts}
+                      onOpen={(transaction) => setEditing({ opened: { transaction }, open: true })}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </>
         ) : (
           <EmptyPage

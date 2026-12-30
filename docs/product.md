@@ -44,7 +44,7 @@ appear with the card installments, to see how much of a month is already taken.
 
 | Address         | Screen              | State                                                       |
 | --------------- | ------------------- | ----------------------------------------------------------- |
-| `/`             | Visão geral         | What was spent and is committed in a month, and in what     |
+| `/`             | Visão geral         | What was spent, is everyday and is committed, and in what   |
 | `/transactions` | Lançamentos         | List by month, totals, search, filters, corrections, review |
 | `/commitments`  | Compromissos        | What is already taken in a month                            |
 | `/categories`   | Categorias e regras | Two tabs, one for each                                      |
@@ -169,7 +169,17 @@ what they can still change during the month.
 
 ### Overview
 
-- What was spent is the main number. What is committed is beside it, and the two are never added.
+- What was spent is the main number. The [everyday spending](#everyday-spending) and what is committed are beside it,
+  and the three are never added. "Comprometido" is still the estimate described in [Commitments](#commitments), which
+  the mark of a category does not change.
+- A switch, "Tudo" or "Dia a dia", changes the categories, the month by month, the accounts and the biggest expenses,
+  with the month before and the percentages worked out over what is shown. It opens in "Tudo", and the choice stays
+  when the month changes. The three totals and the notice do not follow it.
+- The links to the transactions take the choice along, so that the list matches the number clicked. The total of
+  "Dia a dia" always opens the list of the everyday spending, and the ones of what was spent and of the notice, which
+  are of everything, open the list of everything.
+- A month with something that counts but nothing of the everyday spending says so in place of the panels, when "Dia a
+  dia" is chosen.
 - The comparison is always with the whole month before. In the current month it only says how that one ended, because a
   month that is not over would always look lower. A month to come, or one after a month with nothing that counts, has no
   comparison.
@@ -179,6 +189,7 @@ what they can still change during the month.
 - It opens with the 8 biggest. A button shows them all, and then folds back to those 8.
 - "Mês a mês" shows the twelve months that end in the current one, so that the bars do not move when one is clicked. When
   the open month is not among them, they end in it. The empty months before the first one with something are not shown,
+  by everything that counts, so that switching does not move the bars either,
   and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on this same page. On
   mobile only the open month has its value written.
 - "Por conta e cartão" has the cards and then the accounts, each group with its sum. A row opens the list of the month in

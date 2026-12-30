@@ -36,6 +36,7 @@ export interface Overview {
   /** `null` when nothing counts in the month before. */
   previousSpentCents: number | null;
   count: number;
+  everyday: { spentCents: number; previousSpentCents: number | null; count: number };
   categories: CategorySpent[];
   uncategorized: number;
   review: number;
@@ -47,8 +48,11 @@ export interface Overview {
   biggest: Transaction[];
 }
 
+export type OverviewType = "everyday";
+
 export interface ShownOverview extends Overview {
   month: string;
+  type?: OverviewType | undefined;
 }
 
 export const overviewQueryKey = ["overview"] as const;
@@ -96,7 +100,11 @@ export function formatBarValue(cents: number) {
 }
 
 export function describeComparison(
-  { month, spentCents, previousSpentCents }: ShownOverview,
+  {
+    month,
+    spentCents,
+    previousSpentCents,
+  }: Pick<ShownOverview, "month" | "spentCents" | "previousSpentCents">,
   today = currentMonth(),
 ) {
   if (previousSpentCents === null || month > today) {
@@ -206,18 +214,27 @@ export function describePending(uncategorized: number, review: number) {
   return review ? `${uncategorizedOnes} e ${review} para revisar` : uncategorizedOnes;
 }
 
-export function overviewPath(month: string, today = currentMonth()) {
-  return month === today ? "/" : `/?${new URLSearchParams({ month })}`;
+export function overviewParams(month: string, type?: OverviewType, today = currentMonth()) {
+  return new URLSearchParams({ ...(month !== today && { month }), ...(type && { type }) });
+}
+
+export function overviewPath(month: string, type?: OverviewType, today = currentMonth()) {
+  const params = overviewParams(month, type, today);
+  return params.size ? `/?${params}` : "/";
 }
 
 /** Only IDs and enums may go in an address. */
-export function transactionsPath(filters: {
+export function transactionsPath({
+  type,
+  ...filters
+}: {
   month: string;
+  type?: OverviewType | undefined;
   category?: string;
   account?: string;
   view?: "review";
   sort?: "amount";
   order?: "desc";
 }) {
-  return `/transactions?${new URLSearchParams(filters)}`;
+  return `/transactions?${new URLSearchParams({ ...filters, ...(type && { type }) })}`;
 }

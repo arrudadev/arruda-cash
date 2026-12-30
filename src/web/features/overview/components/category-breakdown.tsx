@@ -13,6 +13,7 @@ import {
   categoriesAtFirst,
   describeShare,
   monthTitle,
+  type OverviewType,
   transactionsPath,
 } from "../lib/overview";
 
@@ -22,10 +23,11 @@ const columns =
 
 interface CategoryBreakdownProps {
   month: string;
+  type: OverviewType | undefined;
   rows: CategoryRow[];
 }
 
-export function CategoryBreakdown({ month, rows }: CategoryBreakdownProps) {
+export function CategoryBreakdown({ month, type, rows }: CategoryBreakdownProps) {
   const [showsAll, setShowsAll] = useState(false);
   const previous = monthTitle(addMonths(month, -1));
 
@@ -44,7 +46,7 @@ export function CategoryBreakdown({ month, rows }: CategoryBreakdownProps) {
         <ul>
           {(showsAll ? rows : rows.slice(0, categoriesAtFirst)).map((row) => (
             <li key={row.categoryId ?? "none"} className="border-t">
-              <Row month={month} previous={previous} row={row} />
+              <Row month={month} type={type} previous={previous} row={row} />
             </li>
           ))}
         </ul>
@@ -62,17 +64,18 @@ export function CategoryBreakdown({ month, rows }: CategoryBreakdownProps) {
 
 interface RowProps {
   month: string;
+  type: OverviewType | undefined;
   previous: string;
   row: CategoryRow;
 }
 
-function Row({ month, previous, row }: RowProps) {
+function Row({ month, type, previous, row }: RowProps) {
   const { categoryId, category, name, share, width } = row;
   const uncategorized = categoryId === null;
 
   return (
     <Link
-      to={transactionsPath({ month, category: categoryId ?? "none" })}
+      to={transactionsPath({ month, type, category: categoryId ?? "none" })}
       className={cn(
         columns,
         "grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",

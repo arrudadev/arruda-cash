@@ -6,10 +6,11 @@ import type { Transaction } from "@/features/transactions/lib/transactions";
 import { buttonVariants } from "@/global/components/ui/button";
 import { Card } from "@/global/components/ui/card";
 import { formatMonthName } from "@/global/lib/dates";
-import { transactionsPath } from "../lib/overview";
+import { type OverviewType, transactionsPath } from "../lib/overview";
 
 interface BiggestExpensesProps {
   month: string;
+  type: OverviewType | undefined;
   transactions: Transaction[];
   categories: Category[];
   accounts: AccountsOverview;
@@ -18,6 +19,7 @@ interface BiggestExpensesProps {
 
 export function BiggestExpenses({
   month,
+  type,
   transactions,
   categories,
   accounts,
@@ -34,7 +36,7 @@ export function BiggestExpenses({
         <div className="flex items-center justify-between gap-3 border-b py-2 pr-2 pl-4">
           <h2 className="font-heading text-base font-medium">Maiores gastos</h2>
           <Link
-            to={transactionsPath({ month, sort: "amount", order: "desc" })}
+            to={transactionsPath({ month, type, sort: "amount", order: "desc" })}
             className={buttonVariants({ variant: "ghost" })}
           >
             Ver todos

@@ -9,6 +9,7 @@ import {
   formatBarValue,
   historyBars,
   type MonthSpent,
+  type OverviewType,
   overviewPath,
 } from "../lib/overview";
 
@@ -16,9 +17,10 @@ interface MonthlyHistoryProps {
   /** The open one. */
   month: string;
   months: MonthSpent[];
+  type: OverviewType | undefined;
 }
 
-export function MonthlyHistory({ month, months }: MonthlyHistoryProps) {
+export function MonthlyHistory({ month, months, type }: MonthlyHistoryProps) {
   const isMobile = useIsMobile();
 
   return (
@@ -31,7 +33,7 @@ export function MonthlyHistory({ month, months }: MonthlyHistoryProps) {
             return (
               <li key={bar.month} className="min-w-0 flex-1">
                 <Link
-                  to={overviewPath(bar.month)}
+                  to={overviewPath(bar.month, type)}
                   aria-label={`${capitalize(formatMonth(bar.month))}: ${formatSpent(bar.spentCents)}`}
                   aria-current={open ? "true" : undefined}
                   className="flex flex-col items-center gap-2 rounded-md py-1 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
