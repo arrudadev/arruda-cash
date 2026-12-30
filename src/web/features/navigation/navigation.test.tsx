@@ -73,6 +73,14 @@ describe("navigation", () => {
     expect(activeLinks(bottomBar())).toEqual([tab]);
   });
 
+  it("names the app above the pages, where there is no sidebar", async () => {
+    await renderAt("/");
+
+    const main = screen.getByRole("main");
+    const appHeader = screen.getAllByRole("banner").find((banner) => !main.contains(banner));
+    expect(appHeader).toHaveTextContent("Arruda Cash");
+  });
+
   it("moves between pages with the sidebar and the bottom bar", async () => {
     const user = await renderAt("/");
 

@@ -50,6 +50,9 @@ appear with the card installments, to see how much of a month is already taken.
 
 Items are edited in a side panel, or a drawer on mobile, never inside the list.
 
+On mobile there is no sidebar, so every screen with the bottom bar has the icon and the name of the app at the top. They
+scroll away with the page, because the height of a phone is precious.
+
 ## Decisions
 
 ### Lists

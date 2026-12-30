@@ -438,7 +438,8 @@ features/<feature>/
   the web app never imports from the worker. Biome enforces both.
 - Code moves to `global` when a second feature needs it.
 - Routes that need a session are children of `RequireAuth` in `routes.tsx`. Under it, `AppLayout`, from the
-  `navigation` feature, draws the sidebar from 768 px up and the bottom bar below that, around the page.
+  `navigation` feature, draws the sidebar from 768 px up around the page, and below that a header with the name of the app
+  and the bottom bar.
 - A page is a `Page` with its title. `EmptyPage` is what it shows when there is nothing to list, and `LoadError`
   when its data did not load. `Notice` is a warning above the content, which may have an action.
 - A form that edits one item opens in `SidePanel`, beside the page or in a drawer on mobile. A failed action
