@@ -146,6 +146,14 @@ describe("new category", () => {
     ]);
   });
 
+  it("offers eighteen colors, each with its own name", async () => {
+    await openNew();
+
+    const names = screen.getAllByRole("radio").map((radio) => radio.getAttribute("aria-label"));
+    expect(names).toHaveLength(18);
+    expect(new Set(names).size).toBe(18);
+  });
+
   it("is created with the chosen color", async () => {
     const user = await openNew();
 

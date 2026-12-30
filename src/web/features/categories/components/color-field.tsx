@@ -16,7 +16,7 @@ export function ColorField({ defaultValue }: { defaultValue: CategoryColor }) {
         defaultValue={defaultValue}
         aria-labelledby={labelId}
         aria-describedby={hintId}
-        className="flex flex-wrap gap-1"
+        className="w-fit grid-cols-6 gap-1"
       >
         {categoryColors.map((color) => (
           <RadioGroupItem
