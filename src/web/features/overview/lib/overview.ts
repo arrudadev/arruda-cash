@@ -1,3 +1,9 @@
+import {
+  type AccountsOverview,
+  enabledAccountsByBank,
+  findAccount,
+  nameOf,
+} from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
 import { formatSpent } from "@/features/transactions/lib/transactions";
 import { addMonths, currentMonth, formatMonthName } from "@/global/lib/dates";
@@ -18,6 +24,11 @@ export interface MonthSpent {
   count: number;
 }
 
+export interface AccountSpent {
+  accountId: string;
+  spentCents: number;
+}
+
 export interface Overview {
   hasAny: boolean;
   /** Expenses less refunds, so it is negative when more came back than was spent. */
@@ -30,6 +41,8 @@ export interface Overview {
   review: number;
   /** The twelve months up to the end of the history, the oldest first. */
   months: MonthSpent[];
+  /** Of the month. */
+  accounts: AccountSpent[];
 }
 
 export interface ShownOverview extends Overview {
@@ -136,6 +149,46 @@ export function categoryRows(totals: CategorySpent[], categories: Category[]): C
     );
 }
 
+export interface AccountRow extends AccountSpent {
+  name: string;
+  /** Whether the list of transactions can be filtered by it, which takes an account that is on. */
+  filterable: boolean;
+}
+
+export interface AccountGroup {
+  label: string;
+  spentCents: number;
+  rows: AccountRow[];
+}
+
+/** The cards and then the other accounts, each from the one with most spent. */
+export function accountGroups(totals: AccountSpent[], overview: AccountsOverview): AccountGroup[] {
+  const enabled = enabledAccountsByBank(overview.banks).flatMap((bank) => bank.accounts);
+  const rows = totals.map((total) => {
+    const account = findAccount(overview, total.accountId);
+    return {
+      ...total,
+      // One just added elsewhere may not be among the ones loaded here.
+      name: account ? nameOf(account) : "Outra conta",
+      card: account?.type === "credit_card",
+      filterable: enabled.some(({ id }) => id === total.accountId),
+    };
+  });
+  rows.sort(
+    (first, second) =>
+      second.spentCents - first.spentCents || first.name.localeCompare(second.name, "pt-BR"),
+  );
+
+  return [
+    { label: "Cartões", rows: rows.filter(({ card }) => card) },
+    { label: "Contas", rows: rows.filter(({ card }) => !card) },
+  ].flatMap(({ label, rows }) =>
+    rows.length
+      ? [{ label, rows, spentCents: rows.reduce((sum, row) => sum + row.spentCents, 0) }]
+      : [],
+  );
+}
+
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 });
 
 export function describeShare(share: number) {
@@ -156,6 +209,11 @@ export function overviewPath(month: string, today = currentMonth()) {
 }
 
 /** Only IDs and enums may go in an address. */
-export function transactionsPath(filters: { month: string; category?: string; view?: "review" }) {
+export function transactionsPath(filters: {
+  month: string;
+  category?: string;
+  account?: string;
+  view?: "review";
+}) {
   return `/transactions?${new URLSearchParams(filters)}`;
 }
