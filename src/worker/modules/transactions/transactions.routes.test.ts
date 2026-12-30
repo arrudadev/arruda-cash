@@ -202,8 +202,9 @@ describe("POST /api/transactions/search", () => {
     await expect(search(ana, { view: "ignored" })).resolves.toMatchObject({
       items: [{ id: ignored, ignoredReason: "other" }],
       total: 1,
-      counts: { all: 3, review: 0, ignored: 1 },
+      counts: { all: 2, review: 0, ignored: 1 },
     });
+    await expect(search(ana, {})).resolves.toMatchObject({ total: 2 });
     await expect(search(ana, { category })).resolves.toMatchObject({
       items: [{ id: categorized, categoryId: category }],
       total: 1,

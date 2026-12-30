@@ -143,7 +143,7 @@ export function TransactionsPage() {
             <MonthTotal month={month} summary={results?.monthSummary} />
           )}
           <TabsList className="max-md:w-full">
-            <ViewTab view="all" label="Todos" count={results?.counts.all} />
+            <ViewTab view="all" label="Gastos" count={results?.counts.all} />
             <ViewTab view="review" label="A revisar" count={results?.counts.review} />
             <ViewTab view="ignored" label="Ignorados" count={results?.counts.ignored} />
           </TabsList>

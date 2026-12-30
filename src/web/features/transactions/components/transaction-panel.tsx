@@ -238,7 +238,7 @@ export function TransactionPanel({
             description={
               draft.counts
                 ? "Entra nas despesas e nos gráficos."
-                : "Continua na lista, mas fora dos totais."
+                : "Fica fora dos totais, na aba Ignorados."
             }
             checked={draft.counts}
             onCheckedChange={(counts) => change({ counts })}

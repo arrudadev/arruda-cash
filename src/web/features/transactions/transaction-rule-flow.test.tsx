@@ -194,7 +194,8 @@ describe("saving with a rule", () => {
         ignoredReason: "card_bill",
       },
     ]);
-    expect(main().getByText(store).closest("tr")).toHaveTextContent("Pagamento de fatura");
+    await user.click(await main().findByRole("tab", { name: "Ignorados 1" }));
+    expect((await main().findByText(store)).closest("tr")).toHaveTextContent("Pagamento de fatura");
   });
 
   it("does not offer nor ask to apply when there are no others", async () => {

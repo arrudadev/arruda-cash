@@ -195,7 +195,7 @@ export class TransactionsRepository {
     const inMonth = countedIn(month);
     const categorized = category ? inCategory(category) : undefined;
     const views = {
-      all: and(inMonth, categorized),
+      all: and(inMonth, isNull(transactionCorrection.ignoredReason), categorized),
       review: and(isNotNull(bankTransaction.missingSince), categorized),
       // Nothing ignored has a category, so filtering by one would always leave it empty.
       ignored: and(inMonth, isNotNull(transactionCorrection.ignoredReason)),

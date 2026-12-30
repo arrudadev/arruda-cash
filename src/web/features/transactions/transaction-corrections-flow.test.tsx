@@ -51,7 +51,7 @@ async function open(stored?: Partial<Transaction>) {
   if (stored) {
     api.transactions = [transaction(stored)];
   }
-  const user = render();
+  const user = render(stored?.ignoredReason ? "?view=ignored" : "");
   await screen.findByText("Mercado Exemplo");
   return user;
 }
@@ -161,13 +161,17 @@ describe("correcting a transaction", () => {
 
     await user.click(counts());
     expect(screen.queryByRole("combobox", { name: "Categoria" })).not.toBeInTheDocument();
-    expect(screen.getByText("Continua na lista, mas fora dos totais.")).toBeInTheDocument();
+    expect(screen.getByText("Fica fora dos totais, na aba Ignorados.")).toBeInTheDocument();
     expect(save()).toBeDisabled();
     await choose(user, "Motivo", label);
     await user.click(save());
 
     await closed();
     expect(saves()[0]?.body).toEqual({ ignoredReason });
+    await waitFor(() => expect(main().queryByText("Mercado Exemplo")).not.toBeInTheDocument());
+
+    await user.click(main().getByRole("tab", { name: "Ignorados 1" }));
+    await main().findByText("Mercado Exemplo");
     expect(rowText("Mercado Exemplo")).toContain(label);
   });
 
@@ -181,6 +185,8 @@ describe("correcting a transaction", () => {
 
     await closed();
     expect(saves()[0]?.body).toEqual({ categoryId: null });
+    await user.click(main().getByRole("tab", { name: /^Gastos/ }));
+    await main().findByText("Mercado Exemplo");
     expect(rowText("Mercado Exemplo")).toContain("Sem categoria");
   });
 
@@ -404,7 +410,7 @@ describe("filtering by category and listing the ignored ones", () => {
 
   async function openList(address = "") {
     const user = render(address);
-    await screen.findByRole("tab", { name: /^Todos/ });
+    await screen.findByRole("tab", { name: /^Gastos/ });
     await waitFor(() =>
       expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument(),
     );
@@ -421,7 +427,7 @@ describe("filtering by category and listing the ignored ones", () => {
     expect(searches().at(-1)).toMatchObject({ category: "category-1" });
 
     await choose(user, "Categoria", "Todas as categorias");
-    await shows("Mercado Exemplo", "Padaria", "Pagamento do cartão");
+    await shows("Mercado Exemplo", "Padaria");
     expect(router.state.location.search).toBe("");
   });
 
@@ -439,7 +445,7 @@ describe("filtering by category and listing the ignored ones", () => {
     await openList("?category=deleted");
 
     await waitFor(() => expect(searches().at(-1)).not.toHaveProperty("category"));
-    await shows("Mercado Exemplo", "Padaria", "Pagamento do cartão");
+    await shows("Mercado Exemplo", "Padaria");
     expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent(
       "Todas as categorias",
     );
@@ -455,8 +461,8 @@ describe("filtering by category and listing the ignored ones", () => {
     expect(main().getByRole("button", { name: /^Mês: / })).toBeInTheDocument();
     expect(searches().at(-1)).toMatchObject({ view: "ignored" });
 
-    await user.click(main().getByRole("tab", { name: /^Todos/ }));
-    await shows("Mercado Exemplo", "Padaria", "Pagamento do cartão");
+    await user.click(main().getByRole("tab", { name: /^Gastos/ }));
+    await shows("Mercado Exemplo", "Padaria");
     expect(router.state.location.search).toBe("");
   });
 
@@ -492,7 +498,7 @@ describe("filtering by category and listing the ignored ones", () => {
     await shows("Pagamento do cartão");
     expect(screen.queryByRole("combobox", { name: "Categoria" })).not.toBeInTheDocument();
 
-    await user.click(main().getByRole("tab", { name: /^Todos/ }));
+    await user.click(main().getByRole("tab", { name: /^Gastos/ }));
     await shows("Mercado Exemplo");
     expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Mercado");
   });

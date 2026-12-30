@@ -49,7 +49,7 @@ export function search(
         : item.categoryId === category),
   );
   const counted = (item: Transaction) => countedMonth(item) === month;
-  const ofMonth = categorized.filter(counted);
+  const ofMonth = categorized.filter((item) => counted(item) && !item.ignoredReason);
   const toReview = categorized.filter((item) => item.needsReview);
   const ignored = matching.filter((item) => counted(item) && item.ignoredReason);
   const inView = { all: ofMonth, review: toReview, ignored }[view];

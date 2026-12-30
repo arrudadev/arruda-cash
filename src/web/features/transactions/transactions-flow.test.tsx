@@ -734,7 +734,7 @@ describe("transactions to review", () => {
 
   it("points them out and shows the ones of every month", async () => {
     const user = await open("?month=2026-01");
-    expect(main().getByRole("tab", { name: "Todos 2" })).toHaveAttribute("aria-selected", "true");
+    expect(main().getByRole("tab", { name: "Gastos 2" })).toHaveAttribute("aria-selected", "true");
     expect(main().getByText("2 lançamentos para revisar")).toBeInTheDocument();
     expect(row("Assinatura")).toHaveTextContent("Não aparece mais no banco");
     expect(row("Mercado Exemplo")).not.toHaveTextContent("Não aparece mais no banco");
@@ -751,7 +751,7 @@ describe("transactions to review", () => {
     expect(main().queryByText("2 lançamentos para revisar")).not.toBeInTheDocument();
     expect(address()).toBe("?month=2026-01&view=review");
 
-    await user.click(main().getByRole("tab", { name: /^Todos/ }));
+    await user.click(main().getByRole("tab", { name: /^Gastos/ }));
     expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
   });
 

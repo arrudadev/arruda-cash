@@ -183,6 +183,9 @@ scroll away with the page, because the height of a phone is precious.
 
 ### Lists of transactions
 
+- What is ignored is listed only in the "Ignorados" tab, because by default the person does not want to see it. The
+  first tab has the other transactions of the month and is called "Gastos", as "Todos" would not be true of it. The tab
+  of what is to review still has everything that waits, ignored or not, or one of them could not be answered.
 - Search only looks inside the open month.
 - With a sort, the list is not divided by day and has no day totals.
 - A category filter or sort has no effect in "Ignorados", where nothing has a category. Both stay in the address and come

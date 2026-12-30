@@ -466,7 +466,7 @@ describe("search", () => {
     return { ...people, category };
   }
 
-  it("returns what was corrected, counting the ignored ones in the month", async () => {
+  it("returns what was corrected, leaving the ignored ones to their own tab", async () => {
     const { owner, category } = await correctedScenario();
 
     const { items, counts } = await repository.search(owner, query());
@@ -480,10 +480,9 @@ describe("search", () => {
       ),
     ).toEqual({
       Categorized: [category, null],
-      Ignored: [null, "card_bill"],
       Untouched: [null, null],
     });
-    expect(counts).toEqual({ all: 3, review: 0, ignored: 1 });
+    expect(counts).toEqual({ all: 2, review: 0, ignored: 1 });
   });
 
   it("lists only the ignored ones of the month", async () => {
@@ -492,7 +491,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ view: "ignored" }));
 
     expect(descriptionsOf(result)).toEqual(["Ignored"]);
-    expect(result.counts).toEqual({ all: 3, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({ all: 2, review: 0, ignored: 1 });
   });
 
   it("filters the items and the counts by category", async () => {
@@ -834,16 +833,34 @@ describe("search sorted", () => {
   const ignored = ["Ignored newer", "Ignored older"];
 
   it.each<[Direction, string[]]>([
-    ["asc", ["Bar", "Zoo newer", "Zoo older", ...uncategorized, ...ignored]],
-    ["desc", ["Zoo newer", "Zoo older", "Bar", ...uncategorized, ...ignored]],
-  ])(
-    "sorts by category, then what has none and then the ignored, %s",
-    async (direction, expected) => {
-      const { owner, ids } = await categorizedScenario();
+    ["asc", ["Bar", "Zoo newer", "Zoo older", ...uncategorized]],
+    ["desc", ["Zoo newer", "Zoo older", "Bar", ...uncategorized]],
+  ])("sorts by category, then what has none, %s", async (direction, expected) => {
+    const { owner, ids } = await categorizedScenario();
 
-      await expect(sorted(owner, { key: "category", direction, ids })).resolves.toEqual(expected);
-    },
-  );
+    await expect(sorted(owner, { key: "category", direction, ids })).resolves.toEqual(expected);
+  });
+
+  // Only what waits for review lists the ignored together with the others.
+  it("puts the ignored after what has no category", async () => {
+    const { owner, ids } = await categorizedScenario();
+    await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1000 WHERE user_id = ?")
+      .bind(owner)
+      .run();
+
+    const result = await repository.search(
+      owner,
+      query({ view: "review", order: { key: "category", direction: "asc", ids } }),
+    );
+
+    expect(descriptionsOf(result)).toEqual([
+      "Bar",
+      "Zoo newer",
+      "Zoo older",
+      ...uncategorized,
+      ...ignored,
+    ]);
+  });
 
   it("sorts the ignored ones by the newest when asked for their category", async () => {
     const { owner, ids } = await categorizedScenario();
@@ -1434,7 +1451,7 @@ describe("search by description", () => {
 
     await expect(repository.search(owner, { ...found, view: "ignored" })).resolves.toMatchObject({
       items: [{ id }],
-      counts: { all: 1, review: 0, ignored: 1 },
+      counts: { all: 0, review: 0, ignored: 1 },
     });
 
     await change(id, "missing_since", 1000);
