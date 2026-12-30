@@ -3,16 +3,25 @@ import { and, count, eq, isNotNull, or, sql } from "drizzle-orm";
 import { correctionOfTransaction, datedIn, inTotals, spent } from "./transactions.repository";
 import { bankTransaction, transactionCorrection } from "./transactions.schema";
 
+/** Months as `2026-12`. */
+export interface Period {
+  month: string;
+  previousMonth: string;
+  firstMonth: string;
+  until: string;
+}
+
 export class OverviewRepository {
   constructor(private readonly database: Database) {}
 
   // One batch, so that the numbers agree with each other.
-  async read(userId: string, month: string, previousMonth: string) {
+  async read(userId: string, { month, previousMonth, firstMonth, until }: Period) {
     const ofUser = eq(bankTransaction.userId, userId);
     const inMonth = datedIn(month);
     const inPrevious = datedIn(previousMonth);
+    const monthOfDate = sql<string>`substr(${bankTransaction.date}, 1, 7)`;
 
-    const [categories, [review], any] = await this.database.batch([
+    const [categories, [review], any, months] = await this.database.batch([
       this.database
         .select({
           categoryId: transactionCorrection.categoryId,
@@ -34,8 +43,18 @@ export class OverviewRepository {
         .from(bankTransaction)
         .where(and(ofUser, isNotNull(bankTransaction.missingSince))),
       this.database.select({ id: bankTransaction.id }).from(bankTransaction).where(ofUser).limit(1),
+      this.database
+        .select({
+          month: monthOfDate.as("month"),
+          spentCents: spent.as("month_spent"),
+          count: sql<number>`count(*)`.as("month_count"),
+        })
+        .from(bankTransaction)
+        .leftJoin(transactionCorrection, correctionOfTransaction)
+        .where(and(ofUser, datedIn(firstMonth, until), inTotals))
+        .groupBy(monthOfDate),
     ]);
 
-    return { categories, review: review?.total ?? 0, hasAny: any.length > 0 };
+    return { categories, months, review: review?.total ?? 0, hasAny: any.length > 0 };
   }
 }

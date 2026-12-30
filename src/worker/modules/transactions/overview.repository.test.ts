@@ -47,8 +47,12 @@ async function putInReview(id: string) {
     .run();
 }
 
-const read = (userId: string, month = "2026-03", previousMonth = "2026-02") =>
-  repository.read(userId, month, previousMonth);
+const read = (
+  userId: string,
+  month = "2026-03",
+  previousMonth = "2026-02",
+  { firstMonth = "2025-04", until = month } = {},
+) => repository.read(userId, { month, previousMonth, firstMonth, until });
 
 async function categoriesOf(userId: string, month?: string, previousMonth?: string) {
   const { categories } = await read(userId, month, previousMonth);
@@ -123,7 +127,7 @@ describe("read", () => {
     const owner = await userWithAccount();
     await save(owner);
 
-    await expect(read(owner.userId, "2026-06", "2026-05")).resolves.toEqual({
+    await expect(read(owner.userId, "2026-06", "2026-05")).resolves.toMatchObject({
       categories: [],
       review: 0,
       hasAny: true,
@@ -140,6 +144,47 @@ describe("read", () => {
     await expect(read(owner.userId)).resolves.toMatchObject({ review: 2 });
   });
 
+  it("totals each month of the window, across the turn of a year", async () => {
+    const owner = await userWithAccount();
+    for (const [date, amountCents] of [
+      ["2025-03-31", -9999],
+      ["2025-04-01", -100],
+      ["2025-12-31", -200],
+      ["2026-01-01", -300],
+      ["2026-01-31", -400],
+      ["2026-03-31", -500],
+      ["2026-04-01", -9999],
+    ] as const) {
+      await save(owner, { date, amountCents });
+    }
+
+    const { months } = await read(owner.userId);
+
+    expect(months).toHaveLength(4);
+    expect(months).toEqual(
+      expect.arrayContaining([
+        { month: "2025-04", spentCents: 100, count: 1 },
+        { month: "2025-12", spentCents: 200, count: 1 },
+        { month: "2026-01", spentCents: 700, count: 2 },
+        { month: "2026-03", spentCents: 500, count: 1 },
+      ]),
+    );
+  });
+
+  it("totals the months with refunds, without what is ignored or in review", async () => {
+    const owner = await userWithAccount();
+    await save(owner, { date: "2026-01-10", amountCents: -100 });
+    await save(owner, { date: "2026-01-11", amountCents: 400 });
+    await transactions.correct(owner.userId, await save(owner, { date: "2026-02-10" }), {
+      ignoredReason: "other",
+    });
+    await putInReview(await save(owner, { date: "2026-02-11" }));
+
+    await expect(read(owner.userId)).resolves.toMatchObject({
+      months: [{ month: "2026-01", spentCents: -300, count: 2 }],
+    });
+  });
+
   it("does not count anything of another user", async () => {
     const other = await userWithAccount();
     const category = await createCategory(other.userId);
@@ -148,6 +193,11 @@ describe("read", () => {
     await putInReview(await save(other));
     const userId = await createUser();
 
-    await expect(read(userId)).resolves.toEqual({ categories: [], review: 0, hasAny: false });
+    await expect(read(userId)).resolves.toEqual({
+      categories: [],
+      months: [],
+      review: 0,
+      hasAny: false,
+    });
   });
 });
