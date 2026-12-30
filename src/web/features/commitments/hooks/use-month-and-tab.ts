@@ -11,6 +11,8 @@ export function useMonthAndTab() {
   function change(name: "month" | "tab", value: string) {
     setParams((current) => {
       const next = new URLSearchParams(current);
+      // Another month or tab is another list, which starts on its first page. The sort stays.
+      next.delete("page");
       if (value) {
         next.set(name, value);
       } else {

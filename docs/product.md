@@ -193,6 +193,11 @@ scroll away with the page, because the height of a phone is precious.
 
 - They are planning: how much of a month is already taken. That is every commitment and every card installment of the month,
   whatever the tab, and it is never added to what was spent.
+- "Todos" is one list, with the type of each in a column, or in the second line on mobile. It is not divided by type,
+  which looked cluttered. It goes by due day and then name, what has no day last, and the columns sort it. Between 768
+  and 1023 px the day and the end are under the name, and there is no control to sort by them.
+- The search is by name, inside the open tab and month, and says how many were found and their sum, so that the ones
+  named with the same beginning can be summed. The total of the month never follows the search nor the tab.
 - The amounts typed by the person are estimates. Nothing says whether one was paid or is late, and none is linked to a
   transaction, a category or a rule.
 - Editing one changes the past months too. Ending one is filling its last month. Deleting takes it out of every month.

@@ -1,5 +1,6 @@
 import { addMonths, formatMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
+import type { SortColumn } from "@/global/lib/sort";
 
 // The order of the keys is the one in which the kinds are shown.
 export const kinds = {
@@ -27,12 +28,11 @@ export const commitmentKinds = Object.keys(kinds) as CommitmentKind[];
 
 // The installments come from the bank, so they are not a kind that the user can choose.
 export const sections = {
-  fixed_bill: { ...kinds.fixed_bill, heading: kinds.fixed_bill.group },
-  subscription: { ...kinds.subscription, heading: kinds.subscription.group },
+  ...kinds,
   installments: {
+    name: "Parcela",
     group: "Parcelas",
     shortGroup: "Parcelas",
-    heading: "Parcelas do cartão, entram sozinhas",
     noun: ["parcela", "parcelas"],
     none: "Nenhuma parcela",
     hint: "As compras parceladas no cartão entram aqui sozinhas.",
@@ -82,9 +82,13 @@ export const maxNameLength = 60;
 
 export interface CommitmentRow {
   id: string;
+  kind: SectionKey;
   name: string;
   amountCents: number;
   dueDay: number | null;
+  /** As `2026-12`. */
+  endMonth: string | null;
+  /** How the end is told in the open month. */
   end: string;
   commitment?: Commitment;
 }
@@ -100,25 +104,69 @@ export function groupRows(shown: ShownMonth | undefined): CommitmentGroup[] {
 
 function rowsOf({ items, installments, month }: ShownMonth, key: SectionKey): CommitmentRow[] {
   if (key === "installments") {
-    return installments.map((installment) => ({
-      id: installment.id,
-      name: installment.description,
-      amountCents: installment.amountCents,
-      dueDay: Number(installment.date.slice(8)),
-      end: describeInstallment(installment, month),
-    }));
+    return installments.map((installment) => {
+      // From its date, as the open month may be one the user moved it to.
+      const lastMonth = addMonths(
+        installment.date.slice(0, 7),
+        installment.total - installment.number,
+      );
+      return {
+        id: installment.id,
+        kind: key,
+        name: installment.description,
+        amountCents: installment.amountCents,
+        dueDay: Number(installment.date.slice(8)),
+        endMonth: lastMonth,
+        end: describeInstallment(installment, lastMonth, month),
+      };
+    });
   }
   return items
     .filter((commitment) => commitment.kind === key)
     .map((commitment) => ({
       id: commitment.id,
+      kind: key,
       name: commitment.name,
       amountCents: commitment.amountCents,
       dueDay: commitment.dueDay,
+      endMonth: commitment.endMonth,
       end: describeEndIn(commitment.endMonth, month),
       commitment,
     }));
 }
+
+const names = new Intl.Collator("pt-BR", { numeric: true });
+
+export function byDueDayAndName(first: CommitmentRow, second: CommitmentRow) {
+  const afterAnyDay = 32;
+  return (
+    (first.dueDay ?? afterAnyDay) - (second.dueDay ?? afterAnyDay) ||
+    names.compare(first.name, second.name)
+  );
+}
+
+export const sortColumns = {
+  name: { label: "Nome", value: ({ name }) => name },
+  kind: { label: "Tipo", value: ({ kind }) => sections[kind].name },
+  dueDay: {
+    label: "Vence",
+    labels: { asc: "Vence antes", desc: "Vence depois" },
+    value: ({ dueDay }) => dueDay ?? "",
+  },
+  end: {
+    label: "Termina",
+    labels: { asc: "Termina antes", desc: "Termina depois" },
+    value: ({ endMonth }) => endMonth ?? "",
+  },
+  amount: {
+    label: "Valor",
+    numeric: true,
+    labels: { desc: "Maior valor", asc: "Menor valor" },
+    value: ({ amountCents }) => amountCents,
+  },
+} satisfies Record<string, SortColumn<CommitmentRow>>;
+
+export type CommitmentSortKey = keyof typeof sortColumns;
 
 export function sumOf(rows: CommitmentRow[]) {
   return rows.reduce((sum, { amountCents }) => sum + amountCents, 0);
@@ -133,9 +181,7 @@ export function describeSums(groups: CommitmentGroup[]) {
   return `${list.format(sums)}.`;
 }
 
-function describeInstallment({ number, total, date }: Installment, month: string) {
-  // From its date, as the open month may be one the user moved it to.
-  const last = addMonths(date.slice(0, 7), total - number);
+function describeInstallment({ number, total }: Installment, last: string, month: string) {
   const sameYear = last.slice(0, 4) === month.slice(0, 4);
   return `${number} de ${total}, até ${sameYear ? formatMonthName(last) : formatMonth(last)}`;
 }
@@ -154,6 +200,11 @@ export function describeDueDay(dueDay: number | null) {
 
 export function describeSchedule({ dueDay, end }: CommitmentRow) {
   return dueDay ? `${describeDueDay(dueDay)}, ${end.toLowerCase()}` : end;
+}
+
+export function describeKindAndSchedule(row: CommitmentRow) {
+  const schedule = describeSchedule(row);
+  return `${sections[row.kind].name}, ${schedule.charAt(0).toLowerCase()}${schedule.slice(1)}`;
 }
 
 export function describeAbsence({ name, startMonth, endMonth }: CommitmentData, month: string) {

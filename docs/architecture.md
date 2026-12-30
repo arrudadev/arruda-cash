@@ -434,10 +434,11 @@ features/<feature>/
 - A [sorted](#sorting) list of transactions has no days: it shows the date of each one, and the headers of the table,
   or the filters on mobile, change the sort. Between `md` and `lg` the column of the account is hidden, and its header
   with it.
-- The API sends the categories and the rules whole, so their lists search, sort and page in the browser, with
-  `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
-  only in the state of the list. Text is compared without accents or case. Between `md` and `lg` the table of the rules
-  has no column of the reason, which goes under the result.
+- The API sends the categories, the rules and the commitments of a month whole, so their lists search, sort and page in
+  the browser, with `useListView` and `ListFrame`, from `global`. The commitments and the installments are one list
+  there, and another tab or month goes back to the first page of it. The page and the sort are in the address, and the
+  text of the search only in the state of the list. Text is compared without accents or case. Between `md` and `lg` the
+  table of the rules has no column of the reason, which goes under the result.
 - A list with a search has its tabs and, below them, `ListToolbar`, from `global`: the search field and, as its
   children, the filters from 768 px up or one icon button below that. `ListFrame` draws it for the lists above, and the
   transactions draw it themselves. It stays out of what waits for data, so that typing does not lose the focus; where it
