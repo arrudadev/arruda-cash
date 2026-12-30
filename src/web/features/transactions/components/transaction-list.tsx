@@ -271,7 +271,7 @@ function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
       {ownMonth && (
         <span className="flex items-center gap-1.5 text-muted-foreground">
           <CalendarClock aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">{ownMonth}</span>
+          {ownMonth}
         </span>
       )}
       {needsReview && (
