@@ -59,6 +59,7 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
       searchLabel="Buscar regra"
       notFoundTitle="Nenhuma regra encontrada"
       noun={["regra", "regras"]}
+      hint="Se duas regras servirem, vale a de texto mais longo."
     >
       <div className="overflow-hidden rounded-xl border bg-card">
         {isMobile ? (
