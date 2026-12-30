@@ -30,7 +30,12 @@ export function OverviewSkeleton() {
           ))}
         </div>
       </div>
-      <Rows />
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-4 lg:gap-6 @2xl:grid-cols-2">
+          <Rows />
+          <Rows />
+        </div>
+      </div>
     </div>
   );
 }

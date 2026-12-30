@@ -5,7 +5,7 @@ import {
   nameOf,
 } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
-import { formatSpent } from "@/features/transactions/lib/transactions";
+import { formatSpent, type Transaction } from "@/features/transactions/lib/transactions";
 import { addMonths, currentMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 import { plural } from "@/global/lib/plural";
@@ -43,6 +43,8 @@ export interface Overview {
   months: MonthSpent[];
   /** Of the month. */
   accounts: AccountSpent[];
+  /** The biggest expenses of the month, the biggest first. */
+  biggest: Transaction[];
 }
 
 export interface ShownOverview extends Overview {
@@ -214,6 +216,8 @@ export function transactionsPath(filters: {
   category?: string;
   account?: string;
   view?: "review";
+  sort?: "amount";
+  order?: "desc";
 }) {
   return `/transactions?${new URLSearchParams(filters)}`;
 }
