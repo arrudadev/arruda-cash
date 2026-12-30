@@ -12,7 +12,7 @@ import type {
 } from "./transactions.repository";
 
 export interface TransactionSearch
-  extends Pick<TransactionQuery, "view" | "month" | "accountId" | "category"> {
+  extends Pick<TransactionQuery, "view" | "reviewReason" | "month" | "accountId" | "category"> {
   page: number;
   pageSize: number;
   text?: string | undefined;
@@ -61,7 +61,8 @@ export function toListedTransaction({
 export interface TransactionList {
   items: ListedTransaction[];
   total: number;
-  counts: { all: number; review: number; ignored: number };
+  /** `missing` is what of the review the bank stopped sending, whatever the reason that is asked for. */
+  counts: { all: number; review: number; ignored: number; missing: number };
   /** Of everything that `total` counts, in every page: the sum of what is in the totals, and how many are not. */
   found: { spentCents: number; uncounted: number };
   hasAny: boolean;
@@ -86,7 +87,18 @@ export class TransactionsService {
 
   async search(
     userId: string,
-    { view, month, page, pageSize, accountId, category, type, text, sort }: TransactionSearch,
+    {
+      view,
+      reviewReason,
+      month,
+      page,
+      pageSize,
+      accountId,
+      category,
+      type,
+      text,
+      sort,
+    }: TransactionSearch,
   ): Promise<TransactionList> {
     const order = sort && (await this.orderOf(userId, sort));
     const typeFilter = type && {
@@ -95,6 +107,7 @@ export class TransactionsService {
     };
     const { items, counts, found, hasAny, monthSummary } = await this.repository.search(userId, {
       view,
+      reviewReason,
       month,
       accountId,
       category,

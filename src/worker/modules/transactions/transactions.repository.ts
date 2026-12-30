@@ -106,8 +106,12 @@ export function ofType({ type, commitmentIds }: TypeFilter): SQL {
 
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
+/** Why something is to review. What the bank stopped sending does not count, so it is never `uncategorized`. */
+export type ReviewReason = "missing" | "uncategorized";
+
 export interface TransactionQuery {
   view: "all" | "review" | "ignored";
+  reviewReason?: ReviewReason | undefined;
   /** As `2026-12`. */
   month: string;
   accountId?: string | undefined;
@@ -217,6 +221,7 @@ export class TransactionsRepository {
     userId: string,
     {
       view,
+      reviewReason,
       month,
       accountId,
       category,
@@ -237,9 +242,14 @@ export class TransactionsRepository {
       category ? inCategory(category) : undefined,
       typeFilter && ofType(typeFilter),
     );
+    const missing = isNotNull(bankTransaction.missingSince);
+    const uncategorized = and(inMonth, inTotals, isNull(transactionCorrection.categoryId));
+    const toReview = reviewReason
+      ? { missing, uncategorized }[reviewReason]
+      : or(missing, uncategorized);
     const views = {
       all: and(inMonth, isNull(transactionCorrection.ignoredReason), filtered),
-      review: and(isNotNull(bankTransaction.missingSince), filtered),
+      review: and(toReview, filtered),
       // Nothing ignored has a category, so filtering by one would always leave it empty.
       ignored: and(inMonth, isNotNull(transactionCorrection.ignoredReason)),
     };
@@ -267,11 +277,20 @@ export class TransactionsRepository {
         .offset(offset),
       this.database
         .select({
-          all: sql<number>`count(*) FILTER (WHERE ${views.all})`,
-          review: sql<number>`count(*) FILTER (WHERE ${views.review})`,
-          ignored: sql<number>`count(*) FILTER (WHERE ${views.ignored})`,
-          spentCents: sql<number>`coalesce(${spent} FILTER (WHERE ${listedInTotals}), 0)`,
-          uncounted: sql<number>`count(*) FILTER (WHERE ${and(views[view], not(sql`(${inTotals})`))})`,
+          // Named, because D1 answers a batch by column name, and two of these may be the same SQL.
+          all: sql<number>`count(*) FILTER (WHERE ${views.all})`.as("all_count"),
+          review: sql<number>`count(*) FILTER (WHERE ${views.review})`.as("review_count"),
+          ignored: sql<number>`count(*) FILTER (WHERE ${views.ignored})`.as("ignored_count"),
+          missing: sql<number>`count(*) FILTER (WHERE ${and(missing, filtered)})`.as(
+            "missing_count",
+          ),
+          spentCents: sql<number>`coalesce(${spent} FILTER (WHERE ${listedInTotals}), 0)`.as(
+            "listed_spent",
+          ),
+          uncounted:
+            sql<number>`count(*) FILTER (WHERE ${and(views[view], not(sql`(${inTotals})`))})`.as(
+              "listed_uncounted",
+            ),
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
@@ -299,6 +318,7 @@ export class TransactionsRepository {
       all: 0,
       review: 0,
       ignored: 0,
+      missing: 0,
       spentCents: 0,
       uncounted: 0,
     };

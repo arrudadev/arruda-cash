@@ -11,6 +11,8 @@ import { type RuleResult, RulesRepository } from "./rules.repository";
 import { toMatchText, toSearchText } from "./search-text";
 import { type TransactionType, transactionTypes } from "./transaction-types";
 import {
+  type Correction,
+  type ReviewReason,
   type TransactionData,
   type TransactionOrder,
   type TransactionQuery,
@@ -354,7 +356,7 @@ describe("search", () => {
     const result = await repository.search(owner, query());
 
     expect(descriptionsOf(result)).toEqual(["Later that day", "Last day", "First day"]);
-    expect(result).toMatchObject({ counts: { all: 3, review: 0, ignored: 0 }, hasAny: true });
+    expect(result).toMatchObject({ counts: { all: 3, review: 3, ignored: 0 }, hasAny: true });
   });
 
   it("returns only the fields of the list", async () => {
@@ -408,7 +410,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ view: "review", month: "2020-01" }));
 
     expect(result.items).toMatchObject([{ id, missingSince: new Date(1000) }]);
-    expect(result.counts).toEqual({ all: 0, review: 1, ignored: 0 });
+    expect(result.counts).toEqual({ all: 0, review: 1, ignored: 0, missing: 1 });
   });
 
   it("filters the items and the counts by account", async () => {
@@ -419,9 +421,9 @@ describe("search", () => {
     const result = await repository.search(owner, query({ accountId: second.id }));
 
     expect(descriptionsOf(result)).toEqual(["Second"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 0 });
+    expect(result.counts).toEqual({ all: 1, review: 1, ignored: 0, missing: 0 });
     const everything = await repository.search(owner, query());
-    expect(everything.counts).toEqual({ all: 2, review: 1, ignored: 0 });
+    expect(everything.counts).toEqual({ all: 2, review: 2, ignored: 0, missing: 1 });
     expect(everything.items.map((item) => item.id)).toContain(id);
   });
 
@@ -484,7 +486,7 @@ describe("search", () => {
       Categorized: [category, null],
       Untouched: [null, null],
     });
-    expect(counts).toEqual({ all: 2, review: 0, ignored: 1 });
+    expect(counts).toEqual({ all: 2, review: 1, ignored: 1, missing: 0 });
   });
 
   it("lists only the ignored ones of the month", async () => {
@@ -493,7 +495,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ view: "ignored" }));
 
     expect(descriptionsOf(result)).toEqual(["Ignored"]);
-    expect(result.counts).toEqual({ all: 2, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({ all: 2, review: 1, ignored: 1, missing: 0 });
   });
 
   it("filters the items and the counts by category", async () => {
@@ -502,7 +504,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ category }));
 
     expect(descriptionsOf(result)).toEqual(["Categorized"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1, missing: 0 });
   });
 
   it("finds without category what has no reason not to count either", async () => {
@@ -511,7 +513,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ category: "none" }));
 
     expect(descriptionsOf(result)).toEqual(["Untouched"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({ all: 1, review: 1, ignored: 1, missing: 0 });
   });
 
   // Nothing ignored has a category, so a filter by one would always leave the tab empty.
@@ -534,7 +536,7 @@ describe("search", () => {
     const category = await createCategory(owner);
     const nothing = {
       items: [],
-      counts: { all: 0, review: 0, ignored: 0 },
+      counts: { all: 0, review: 0, ignored: 0, missing: 0 },
       found: { spentCents: 0, uncounted: 0 },
       hasAny: false,
       monthSummary: noSummary,
@@ -642,7 +644,7 @@ describe("search totals", () => {
     ["the text of what is in review", { searchText: "sumido" }, 0, 1],
     ["what has no category", { category: "none" }, 8000, 1],
     ["the tab of the ignored", { view: "ignored" }, 0, 2],
-    ["the tab of the review", { view: "review" }, 0, 2],
+    ["the tab of the review", { view: "review" }, 8000, 2],
     ["the page", { limit: 1, offset: 1 }, 38000, 1],
   ])(
     "adds what is listed with %s, leaving out what does not count",
@@ -684,6 +686,123 @@ describe("search totals", () => {
     });
     await expect(repository.search(owner, query())).resolves.toMatchObject({ monthSummary: march });
   });
+});
+
+describe("search review", () => {
+  async function pendingScenario() {
+    const people = await scenario();
+    const { owner, account } = people;
+    const spent = (description: string, date: string, amountCents: number) =>
+      received({ description, date, amountCents });
+    await repository.savePage(owner, account.id, "run-1", [
+      spent("Gone", "2026-03-12", -100),
+      spent("Gone categorized", "2026-03-11", -200),
+      spent("Loose", "2026-03-10", -400),
+      spent("Ignored", "2026-03-09", -800),
+      spent("Categorized", "2026-03-08", -1600),
+      spent("Gone in February", "2026-02-11", -3200),
+      spent("Loose in February", "2026-02-10", -6400),
+    ]);
+    const stored = await storedTransactions(owner);
+    const idOf = (description: string) =>
+      stored.find((row) => row.description === description)?.id ?? "";
+    const category = await createCategory(owner);
+    for (const description of ["Gone categorized", "Categorized"]) {
+      await repository.correct(owner, idOf(description), { categoryId: category });
+    }
+    await repository.correct(owner, idOf("Ignored"), { ignoredReason: "other" });
+    for (const description of ["Gone", "Gone categorized", "Gone in February"]) {
+      await change(idOf(description), "missing_since", 1000);
+    }
+    return { ...people, category, idOf };
+  }
+
+  const review = (changes: Partial<TransactionQuery> = {}) => query({ view: "review", ...changes });
+
+  it("has what is without category in the month and what the bank stopped sending in any, once", async () => {
+    const { owner } = await pendingScenario();
+
+    const result = await repository.search(owner, review());
+
+    expect(descriptionsOf(result)).toEqual([
+      "Gone",
+      "Gone categorized",
+      "Loose",
+      "Gone in February",
+    ]);
+    expect(result.counts).toMatchObject({ review: 4, missing: 3 });
+  });
+
+  it.each<[ReviewReason, string[], number]>([
+    ["missing", ["Gone", "Gone categorized", "Gone in February"], 0],
+    ["uncategorized", ["Loose"], 400],
+  ])("narrows to the %s", async (reviewReason, expected, spentCents) => {
+    const { owner } = await pendingScenario();
+
+    const result = await repository.search(owner, review({ reviewReason }));
+
+    expect(descriptionsOf(result)).toEqual(expected);
+    expect(result.counts).toMatchObject({ review: expected.length, missing: 3 });
+    expect(result.found).toEqual({
+      spentCents,
+      uncounted: reviewReason === "missing" ? 3 : 0,
+    });
+  });
+
+  it("takes what has no category from the month in which it counts", async () => {
+    const { owner, idOf } = await pendingScenario();
+    const uncategorized = async (month: string) =>
+      descriptionsOf(
+        await repository.search(owner, review({ month, reviewReason: "uncategorized" })),
+      );
+
+    await expect(uncategorized("2026-02")).resolves.toEqual(["Loose in February"]);
+    await repository.moveToMonth(owner, idOf("Loose in February"), "2026-03");
+
+    await expect(uncategorized("2026-02")).resolves.toEqual([]);
+    await expect(uncategorized("2026-03")).resolves.toEqual(["Loose", "Loose in February"]);
+  });
+
+  it.each<[string, Correction]>([
+    ["a reason not to count", { ignoredReason: "other" }],
+    ["a category", { categoryId: "" }],
+  ])("loses one that gets %s", async (_, correction) => {
+    const { owner, category, idOf } = await pendingScenario();
+
+    await repository.correct(
+      owner,
+      idOf("Loose"),
+      "categoryId" in correction ? { categoryId: category } : correction,
+    );
+
+    const result = await repository.search(owner, review());
+    expect(descriptionsOf(result)).toEqual(["Gone", "Gone categorized", "Gone in February"]);
+    expect(result.counts.review).toBe(3);
+  });
+
+  it("follows the filters in both of them", async () => {
+    const { owner, category } = await pendingScenario();
+
+    const withText = await repository.search(owner, review({ searchText: "february" }));
+    const withCategory = await repository.search(owner, review({ category }));
+
+    expect(descriptionsOf(withText)).toEqual(["Gone in February"]);
+    expect(descriptionsOf(withCategory)).toEqual(["Gone categorized"]);
+    expect(withCategory.counts).toMatchObject({ review: 1, missing: 1 });
+  });
+
+  it.each([undefined, "missing", "uncategorized"] as const)(
+    "has nothing of another user, narrowed to %s",
+    async (reviewReason) => {
+      const { other } = await pendingScenario();
+
+      const result = await repository.search(other, review({ reviewReason }));
+
+      expect(result.items).toEqual([]);
+      expect(result.counts).toEqual({ all: 0, review: 0, ignored: 0, missing: 0 });
+      expect(result.found).toEqual({ spentCents: 0, uncounted: 0 });
+    },
+  );
 });
 
 describe("search sorted", () => {
@@ -1066,7 +1185,7 @@ describe("correct", () => {
     await expect(storedCorrections(owner)).resolves.toEqual([takenBack(id)]);
     await expect(repository.search(owner, query({ category: "none" }))).resolves.toMatchObject({
       items: [{ id, categoryId: null, ignoredReason: null }],
-      counts: { all: 1, review: 0, ignored: 0 },
+      counts: { all: 1, review: 1, ignored: 0 },
     });
   });
 
@@ -1325,7 +1444,7 @@ describe("moveToMonth", () => {
     });
     await expect(repository.search(owner, query({ month: "2026-04" }))).resolves.toMatchObject({
       items: [{ id, date: "2026-03-10", ownMonth: "2026-04" }],
-      counts: { all: 1, review: 0, ignored: 0 },
+      counts: { all: 1, review: 1, ignored: 0 },
       monthSummary: { spentCents: 1000, expenses: 1 },
     });
     await expect(repository.search(owner, query())).resolves.toMatchObject({
@@ -1408,7 +1527,7 @@ describe("search by description", () => {
 
     await expect(repository.search(owner, query({ searchText: text }))).resolves.toMatchObject({
       items: [{ id }],
-      counts: { all: 1, review: 0, ignored: 0 },
+      counts: { all: 1, review: 1, ignored: 0 },
     });
   });
 
@@ -1474,18 +1593,23 @@ describe("search by type", () => {
     return { ...people, commitmentIds: [rent], market, idOf };
   }
 
-  it.each<[TransactionType, string[]]>([
-    ["everyday", ["Bakery", "Fridge back"]],
-    ["commitments", ["Rent", "Fridge", "Rent back", "Numbered back"]],
-    ["installments", ["Fridge", "Numbered back"]],
-    ["no_installments", ["Bakery", "Rent", "Fridge back", "Rent back"]],
-  ])("lists and counts only the %s", async (type, expected) => {
+  it.each<[TransactionType, string[], number]>([
+    ["everyday", ["Bakery", "Fridge back"], 2],
+    ["commitments", ["Rent", "Fridge", "Rent back", "Numbered back"], 1],
+    ["installments", ["Fridge", "Numbered back"], 1],
+    ["no_installments", ["Bakery", "Rent", "Fridge back", "Rent back"], 2],
+  ])("lists and counts only the %s", async (type, expected, uncategorized) => {
     const { owner, commitmentIds } = await typedScenario();
 
     const result = await repository.search(owner, query({ typeFilter: { type, commitmentIds } }));
 
     expect(descriptionsOf(result)).toEqual(expected);
-    expect(result.counts).toEqual({ all: expected.length, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({
+      all: expected.length,
+      review: uncategorized,
+      ignored: 1,
+      missing: 0,
+    });
   });
 
   it("keeps the total of the month whatever the type", async () => {
@@ -1534,7 +1658,7 @@ describe("search by type", () => {
       query({ view: "ignored", typeFilter: { type: "everyday", commitmentIds } }),
     );
 
-    expect(descriptionsOf(review)).toEqual(["Rent"]);
+    expect(descriptionsOf(review)).toEqual(["Rent", "Numbered back"]);
     expect(descriptionsOf(ignored)).toEqual(["Ignored"]);
   });
 

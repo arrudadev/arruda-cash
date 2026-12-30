@@ -68,9 +68,12 @@ describe("describeMonth", () => {
     ],
     [{ refunds: 2, refundCents: 8617 }, "Nenhum gasto, só R$ 86,17 de 2 estornos."],
     [{ expenses: 2, ignored: 1 }, "2 gastos. Fica fora 1 ignorado."],
-    [{ expenses: 2, review: 1 }, "2 gastos. Fica fora 1 a revisar."],
-    [{ expenses: 2, review: 3 }, "2 gastos. Ficam fora 3 a revisar."],
-    [{ expenses: 2, ignored: 1, review: 1 }, "2 gastos. Ficam fora 1 ignorado e 1 a revisar."],
+    [{ expenses: 2, review: 1 }, "2 gastos. Fica fora 1 que não aparece mais no banco."],
+    [{ expenses: 2, review: 3 }, "2 gastos. Ficam fora 3 que não aparecem mais no banco."],
+    [
+      { expenses: 2, ignored: 1, review: 1 },
+      "2 gastos. Ficam fora 1 ignorado e 1 que não aparece mais no banco.",
+    ],
     [{ ignored: 2 }, "Nenhum lançamento conta ainda. Ficam fora 2 ignorados."],
   ])("says what %o is made of", (changes, text) => {
     expect(describeMonth(summary(changes)).replace(/\s/g, " ")).toBe(text);

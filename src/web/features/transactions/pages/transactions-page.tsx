@@ -18,6 +18,7 @@ import { Badge } from "@/global/components/ui/badge";
 import { Button } from "@/global/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/global/components/ui/tabs";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { formatMonthName } from "@/global/lib/dates";
 import { pageCount } from "@/global/lib/page-count";
 import { plural } from "@/global/lib/plural";
 import { Filters } from "../components/filters";
@@ -35,6 +36,7 @@ import { useTransactions } from "../hooks/use-transactions";
 import {
   maxTextLength,
   type NarrowedBy,
+  type ReviewReason,
   type Transaction,
   type TransactionResults,
   type View,
@@ -48,7 +50,7 @@ export function TransactionsPage() {
   const search = useSearch();
   const searchField = useRef<HTMLInputElement>(null);
   const transactions = useTransactions(search.search);
-  const { view, month } = search.search;
+  const { view, month, reviewReason } = search.search;
 
   const overview = accounts.data;
   const results = transactions.data;
@@ -90,7 +92,6 @@ export function TransactionsPage() {
   }
 
   const monthPicker = (className?: string) =>
-    view !== "review" &&
     !neverImported && (
       <MonthPicker month={month} onChange={search.setMonth} {...(className && { className })} />
     );
@@ -126,17 +127,21 @@ export function TransactionsPage() {
           onValueChange={(value: View) => search.setView(value)}
           className="flex-1 gap-4 md:gap-6"
         >
-          {view === "all" && !!results?.counts.review && (
+          {view === "all" && !!results?.counts.missing && (
             <Notice
               icon={TriangleAlert}
-              title={`${plural(results.counts.review, "lançamento", "lançamentos")} para revisar`}
+              title={plural(
+                results.counts.missing,
+                "lançamento não aparece mais no banco",
+                "lançamentos não aparecem mais no banco",
+              )}
               description={
-                results.counts.review === 1
-                  ? "Ele não aparece mais no banco. Confira se foi cancelado."
-                  : "Eles não aparecem mais no banco. Confira se foram cancelados."
+                results.counts.missing === 1
+                  ? "Confira se foi cancelado."
+                  : "Confira se foram cancelados."
               }
             >
-              <Button variant="outline" onClick={() => search.setView("review")}>
+              <Button variant="outline" onClick={search.showMissing}>
                 Revisar
               </Button>
             </Notice>
@@ -166,12 +171,26 @@ export function TransactionsPage() {
             )}
           </ListToolbar>
           <TabsContent value={view} className="flex flex-col gap-4 md:gap-6">
+            {view === "review" && (
+              <p className="text-sm text-muted-foreground">{describeReview(month, reviewReason)}</p>
+            )}
             {body()}
           </TabsContent>
         </Tabs>
       )}
     </Page>
   );
+}
+
+function describeReview(month: string, reason: ReviewReason | undefined) {
+  const name = formatMonthName(month);
+  if (reason === "missing") {
+    return "O que o banco deixou de mostrar, de qualquer mês.";
+  }
+  if (reason === "uncategorized") {
+    return `O que conta em ${name} e está sem categoria.`;
+  }
+  return `Sem categoria em ${name}, e o que o banco deixou de mostrar, de qualquer mês.`;
 }
 
 function ViewTab({

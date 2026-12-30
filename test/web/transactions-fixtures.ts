@@ -33,7 +33,18 @@ export function transactions(count: number, changes: Partial<Transaction> = {}) 
 
 export function search(
   all: Transaction[],
-  { view, month, page, pageSize, accountId, category, type, text, sort }: TransactionSearch,
+  {
+    view,
+    reviewReason,
+    month,
+    page,
+    pageSize,
+    accountId,
+    category,
+    type,
+    text,
+    sort,
+  }: TransactionSearch,
   categories: Category[] = [],
 ): TransactionResults {
   const matching = all.filter(
@@ -54,7 +65,13 @@ export function search(
   );
   const counted = (item: Transaction) => countedMonth(item) === month;
   const ofMonth = categorized.filter((item) => counted(item) && !item.ignoredReason);
-  const toReview = categorized.filter((item) => item.needsReview);
+  const missing = categorized.filter((item) => item.needsReview);
+  const uncategorized = ofMonth.filter((item) => counts(item) && !item.categoryId);
+  const toReview = categorized.filter(
+    (item) =>
+      (reviewReason !== "uncategorized" && missing.includes(item)) ||
+      (reviewReason !== "missing" && uncategorized.includes(item)),
+  );
   const ignored = matching.filter((item) => counted(item) && item.ignoredReason);
   const inView = { all: ofMonth, review: toReview, ignored }[view];
   // Only by amount: the order is the job of the API, which has its own tests.
@@ -72,7 +89,12 @@ export function search(
   return {
     items,
     total: shown.length,
-    counts: { all: ofMonth.length, review: toReview.length, ignored: ignored.length },
+    counts: {
+      all: ofMonth.length,
+      review: toReview.length,
+      ignored: ignored.length,
+      missing: missing.length,
+    },
     found: { spentCents: spentIn(shown), uncounted: shown.filter((item) => !counts(item)).length },
     hasAny: all.length > 0,
     monthSummary: summarize(month, wholeMonth),

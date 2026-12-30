@@ -291,7 +291,7 @@ list, so they never disagree with it:
 
 - `monthSummary` covers the whole month, whatever the search, the filters, the tab or the page. It also says how many
   expenses and refunds it is made of, and how many were ignored or are waiting for review. One that is both is counted
-  as ignored. The tab of what is to review is not by month, so it does not show it.
+  as ignored. The tab of what is to review is not only of the month, so it does not show it.
 - `found` follows the search, the filters and the tab, of every page: the sum of what is in the totals among what is
   listed, and how many of those listed are not. The web app only shows it when something narrowed the list, and shows no
   sum when nothing listed counts.
@@ -299,6 +299,15 @@ list, so they never disagree with it:
   so the controller sends it until no such app may be open.
 
 Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
+
+### Review
+
+`view: "review"` of `POST /api/transactions/search` is one condition with two sides: what has `missingSince`, of every
+month, and what is in the totals of the month and has no category. So a row is never listed twice, and the two sides never
+overlap. A `reviewReason`, `missing` or `uncategorized`, narrows it to one of them.
+
+- `counts.review` follows the reason asked for, as `total` does. `counts.missing` does not, because it is for the notice
+  above the list of the month, which is only of what vanished.
 
 ### Everyday spending
 
@@ -458,8 +467,8 @@ features/<feature>/
   `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
   it ends, it loads the accounts, the transactions, the categories, the rules, the commitments and the overview again
   and tells the result with a toast, on any page.
-- `useSearch`, in `transactions`, keeps the month, the page, the tab, the category, the account and the sort in the
-  address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
+- `useSearch`, in `transactions`, keeps the month, the page, the tab, the reason of the review, the category, the account,
+  the type and the sort in the address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
   does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.
 - The headers of the table of transactions, or the filters on mobile, change the [sort](#sorting). Without one the list
   goes by date, so its header shows that direction, the `defaultDirection` of the column, and only the other one is

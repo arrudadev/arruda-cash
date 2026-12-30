@@ -62,7 +62,7 @@ const spaced = (text: string | null) => text?.replace(/\s/g, " ");
 const shown = () => spaced(monthTotal().textContent);
 
 const january =
-  "Gastos em janeiroR$ 510,002 gastos, menos R$ 41,17 de 1 estorno. Ficam fora 1 ignorado e 1 a revisar.";
+  "Gastos em janeiroR$ 510,002 gastos, menos R$ 41,17 de 1 estorno. Ficam fora 1 ignorado e 1 que não aparece mais no banco.";
 
 describe("total of the month", () => {
   it.each([
@@ -87,7 +87,7 @@ describe("total of the month", () => {
     expect(shown()).toBe(january);
   });
 
-  it("is not shown in the tab of what is to review, which is not by month", async () => {
+  it("is not shown in the tab of what is to review, which is not only of the month", async () => {
     await open("?view=review");
 
     expect(main().getByText("Loja Sumida")).toBeInTheDocument();
@@ -142,7 +142,7 @@ describe("total of the month", () => {
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
     await waitFor(() => expect(shown()).toContain("R$ 300,00"));
-    expect(shown()).toContain("Ficam fora 2 ignorados e 1 a revisar.");
+    expect(shown()).toContain("Ficam fora 2 ignorados e 1 que não aparece mais no banco.");
   });
 
   it.each([

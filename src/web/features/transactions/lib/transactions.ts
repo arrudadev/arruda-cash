@@ -29,6 +29,17 @@ export function isTransactionType(value: string | null): value is TransactionTyp
   return !!value && Object.hasOwn(transactionTypes, value);
 }
 
+export const reviewReasons = {
+  missing: "Sumiu do banco",
+  uncategorized: "Sem categoria",
+};
+
+export type ReviewReason = keyof typeof reviewReasons;
+
+export function isReviewReason(value: string | null): value is ReviewReason {
+  return !!value && Object.hasOwn(reviewReasons, value);
+}
+
 /** A `null` category takes back both the category and the reason. */
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
@@ -65,6 +76,7 @@ export type SortKey = keyof typeof sortColumns;
 
 export interface TransactionSearch {
   view: View;
+  reviewReason?: ReviewReason;
   month: string;
   page: number;
   pageSize: PageSize;
@@ -97,7 +109,8 @@ export interface Found {
 export interface TransactionResults {
   items: Transaction[];
   total: number;
-  counts: { all: number; review: number; ignored: number };
+  /** `missing` is what of the review the bank stopped sending, whatever the reason that is asked for. */
+  counts: { all: number; review: number; ignored: number; missing: number };
   found: Found;
   hasAny: boolean;
   monthSummary: MonthSummary;
@@ -108,6 +121,7 @@ export type NarrowedBy = "search" | "filter";
 /** What narrowed the list down, if anything did. Only the account narrows the ignored ones. */
 export function narrowedBy({
   view,
+  reviewReason,
   text,
   accountId,
   category,
@@ -117,7 +131,7 @@ export function narrowedBy({
     return "search";
   }
   const byCorrection = view !== "ignored" && (category || type);
-  return accountId || byCorrection ? "filter" : undefined;
+  return accountId || byCorrection || reviewReason ? "filter" : undefined;
 }
 
 export const transactionsQueryKey = ["transactions"] as const;
@@ -174,7 +188,7 @@ export function describeMonth({ expenses, refunds, refundCents, ignored, review 
 
   const left = [
     ignored && plural(ignored, "ignorado", "ignorados"),
-    review && `${review} a revisar`,
+    review && `${review} que não ${review === 1 ? "aparece" : "aparecem"} mais no banco`,
   ].filter(Boolean);
   if (!left.length) {
     return counted;
