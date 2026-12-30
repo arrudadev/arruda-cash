@@ -132,6 +132,14 @@ scroll away with the page, because the height of a phone is precious.
 - Editing or deleting a rule does not undo what it did.
 - It matches whole words in sequence. The longest text wins.
 - The count shown before applying is of everything the rule reaches, including what already has that result.
+- The panel of a transaction lists the rules whose words are in its bank description, in the order in which they win,
+  also after a correction by hand. Below them, folded as a category may have dozens, are the other rules that give the
+  category chosen there, or the reason when it does not count. It is how to reach a rule without looking for it among
+  all of them.
+- A rule opens there over the transaction and does what it does in its own page, including being deleted. Changing it
+  there changes the transaction only if it is applied, as anywhere else.
+- When an applied rule changes the transaction that is open, what was not changed in its panel shows the new value, and
+  what was changed stays.
 
 ### Totals
 

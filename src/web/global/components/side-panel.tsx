@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import type { FormEvent, ReactNode, RefObject } from "react";
+import type { ComponentProps, FormEvent, ReactNode, RefObject } from "react";
 import { Button } from "@/global/components/ui/button";
 import {
   Drawer,
@@ -19,6 +19,8 @@ interface SidePanelProps {
   description?: string;
   onSubmit: (fields: FormData) => void;
   initialFocus?: RefObject<HTMLElement | null>;
+  /** Where the focus goes on closing, when what opened the panel may be gone by then. */
+  finalFocus?: ComponentProps<typeof DrawerContent>["finalFocus"];
   children: ReactNode;
   /** One of the buttons should submit. */
   footer: ReactNode;
@@ -33,6 +35,7 @@ export function SidePanel({
   description,
   onSubmit,
   initialFocus,
+  finalFocus,
   children,
   footer,
   overlay,
@@ -53,6 +56,7 @@ export function SidePanel({
     >
       <DrawerContent
         {...(initialFocus && { initialFocus })}
+        {...(finalFocus && { finalFocus })}
         className="data-[swipe-direction=right]:rounded-none data-[swipe-axis=x]:sm:[--drawer-content-width:--spacing(110)]"
       >
         {/* Posting keeps the fields out of the address, were the form ever sent by the browser. */}

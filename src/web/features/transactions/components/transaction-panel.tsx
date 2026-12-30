@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type AccountsOverview, findAccount, nameOf } from "@/features/accounts/lib/accounts";
 import { CategoryPanel } from "@/features/categories/components/category-panel";
 import type { Category } from "@/features/categories/lib/categories";
+import { type OpenedRule, RulePanel } from "@/features/rules/components/rule-panel";
 import { TransactionRuleFields } from "@/features/rules/components/transaction-rule-fields";
+import { TransactionRules } from "@/features/rules/components/transaction-rules";
+import { useMatchingRules } from "@/features/rules/hooks/use-matching-rules";
 import { useRulePreview } from "@/features/rules/hooks/use-rule-preview";
+import { useRules } from "@/features/rules/hooks/use-rules";
 import { useSaveRule } from "@/features/rules/hooks/use-save-rule";
 import { ruleErrorMessage } from "@/features/rules/lib/error-message";
 import { hasEnoughText, type RuleResult, suggestRuleText } from "@/features/rules/lib/rules";
@@ -42,6 +46,13 @@ interface Draft {
   applyToOthers: boolean;
 }
 
+interface Edited {
+  of: Opened;
+  changes: Partial<Draft>;
+  /** The result that was saved when the one of the panel was last changed. */
+  from: Correction | undefined;
+}
+
 export interface Opened {
   transaction: Transaction;
 }
@@ -66,23 +77,39 @@ export function TransactionPanel({
   const move = useMoveTransaction();
   const correct = useCorrectTransaction();
   const saveRule = useSaveRule();
-  const [edited, setEdited] = useState<{ of: Opened; draft: Draft }>();
+  const rules = useRules({ paused: !open });
+  const [edited, setEdited] = useState<Edited>();
   // The name or the month may be saved while what comes after them fails.
   const [stored, setStored] = useState<{ of: Opened; changes: Partial<Transaction> }>();
   const [creating, setCreating] = useState(false);
+  const [editingRule, setEditingRule] = useState<{ opened: OpenedRule; open: boolean }>();
+  const ruleRow = useRef<Element | null>(null);
+  const rulesArea = useRef<HTMLDivElement>(null);
+  const [opening, setOpening] = useState({ of: opened, number: 0 });
+  if (opening.of !== opened) {
+    setOpening({ of: opened, number: opening.number + 1 });
+  }
   const transaction = opened?.transaction;
+  const matching = useMatchingRules(transaction?.id, { opening: opening.number, paused: !open });
   const current = transaction && {
     ...transaction,
+    // A rule saved over this panel may have changed it.
+    ...(matching.data && {
+      categoryId: matching.data.categoryId,
+      ignoredReason: matching.data.ignoredReason,
+    }),
     ...(stored?.of === opened && stored?.changes),
   };
   const saved = savedDraft(current);
-  const draft = edited && edited.of === opened ? edited.draft : saved;
+  const edits = edited && edited.of === opened ? edited : undefined;
+  const draft = draftOf(saved, edits);
   const correction = toCorrection(draft);
   const ruleResult = toRuleResult(correction);
   const newRule = draft.createsRule ? ruleResult : undefined;
   const search = useRulePreview(draft.ruleText, {
     transactionId: transaction?.id,
-    paused: !open || !newRule,
+    // Asking again when the panel of a rule closes, as what it saved changes what is found.
+    paused: !open || !newRule || !!editingRule?.open,
   });
   // Without a preview, the API still refuses words that the transaction does not have.
   const takesIt =
@@ -94,9 +121,21 @@ export function TransactionPanel({
   const failure = newRule ? saveRule.error : correct.error;
 
   function change(changes: Partial<Draft>) {
-    if (opened) {
-      setEdited({ of: opened, draft: { ...draft, ...changes } });
+    if (!opened) {
+      return;
     }
+    // The category and the reason are one choice, so they are kept together.
+    const choosesResult = "counts" in changes || "categoryId" in changes || "reason" in changes;
+    const { counts, categoryId, reason } = { ...draft, ...changes };
+    setEdited({
+      of: opened,
+      changes: {
+        ...edits?.changes,
+        ...changes,
+        ...(choosesResult && { counts, categoryId, reason }),
+      },
+      from: choosesResult ? toCorrection(saved) : edits?.from,
+    });
   }
 
   function resetFailures() {
@@ -109,6 +148,7 @@ export function TransactionPanel({
   function close() {
     resetFailures();
     setCreating(false);
+    setEditingRule(undefined);
     onClose();
   }
 
@@ -193,12 +233,22 @@ export function TransactionPanel({
       {...(transaction && { description: summaryOf(transaction, overview) })}
       onSubmit={submit}
       overlay={
-        <CategoryPanel
-          category={undefined}
-          open={creating}
-          onClose={() => setCreating(false)}
-          onCreated={(categoryId) => change({ categoryId })}
-        />
+        <>
+          <CategoryPanel
+            category={undefined}
+            open={creating}
+            onClose={() => setCreating(false)}
+            onCreated={(categoryId) => change({ categoryId })}
+          />
+          <RulePanel
+            opened={editingRule?.opened}
+            categories={categories}
+            open={!!editingRule?.open}
+            onClose={() => setEditingRule((current) => current && { ...current, open: false })}
+            // Deleting the rule, or moving it to another category, takes its row away.
+            finalFocus={() => ruleRow.current?.isConnected || rulesArea.current}
+          />
+        </>
       }
       footer={
         <>
@@ -268,6 +318,30 @@ export function TransactionPanel({
               search={search}
             />
           )}
+          <div
+            ref={rulesArea}
+            tabIndex={-1}
+            className="flex flex-col gap-6 outline-none empty:hidden"
+          >
+            <TransactionRules
+              key={opening.number}
+              rules={rules.data}
+              matchingIds={matching.data?.ruleIds}
+              result={ruleResult}
+              categories={categories}
+              failed={rules.isError || matching.isError}
+              retrying={rules.isFetching || matching.isFetching}
+              onRetry={() => {
+                void rules.refetch();
+                void matching.refetch();
+              }}
+              onOpen={(rule) => {
+                ruleRow.current = document.activeElement;
+                resetFailures();
+                setEditingRule({ opened: { rule }, open: true });
+              }}
+            />
+          </div>
         </>
       )}
     </SidePanel>
@@ -287,7 +361,17 @@ function savedDraft(transaction: Transaction | undefined): Draft {
   };
 }
 
-function isSame(first: Correction, second: Correction | undefined) {
+// A result left as it was found follows the one that a rule gave meanwhile, like a field never touched.
+function draftOf(saved: Draft, edited: Edited | undefined): Draft {
+  const draft = { ...saved, ...edited?.changes };
+  const result = toCorrection(saved);
+  const follows =
+    !!edited?.from && !isSame(edited.from, result) && isSame(edited.from, toCorrection(draft));
+  const { counts, categoryId, reason } = saved;
+  return follows ? { ...draft, counts, categoryId, reason } : draft;
+}
+
+function isSame(first: Correction | undefined, second: Correction | undefined) {
   return JSON.stringify(first) === JSON.stringify(second);
 }
 
