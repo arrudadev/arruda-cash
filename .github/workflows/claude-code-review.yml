@@ -1,19 +1,44 @@
 name: Claude Code Review
 
+# Each run spends the subscription of the owner, so only the owner starts one, and only for a branch of this repository.
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened]
     # The design is a Pencil document of several MB, which only Pencil can show.
     paths-ignore:
       - design/**
+  issue_comment:
+    types: [created]
 
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
+  # Any comment starts this workflow, even one that the job skips, and must not cancel or delay a review.
+  group: >-
+    claude-review-${{
+      github.event_name == 'issue_comment' &&
+      !(github.actor == github.repository_owner && startsWith(github.event.comment.body, '@claude review')) &&
+      github.run_id || github.event.pull_request.number || github.event.issue.number
+    }}
   cancel-in-progress: true
+
+env:
+  NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
 
 jobs:
   claude-review:
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    if: >-
+      github.actor == github.repository_owner && (
+        (
+          github.event_name == 'pull_request' &&
+          !github.event.pull_request.draft &&
+          github.event.pull_request.user.login == github.repository_owner &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ) || (
+          github.event_name == 'issue_comment' &&
+          github.event.issue.pull_request &&
+          github.event.comment.user.login == github.repository_owner &&
+          startsWith(github.event.comment.body, '@claude review')
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -22,16 +47,30 @@ jobs:
       issues: read
       id-token: write
     steps:
+      - name: Refuse a branch from outside of the repository
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          allowed=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,state \
+            --jq '(.isCrossRepository | not) and .state == "OPEN"')
+          [ "$allowed" = true ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A comment runs on `main`, and not on the branch of the pull request.
+          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', env.NUMBER) || '' }}
           # The review compares with main and reads REVIEW.md from it.
           fetch-depth: 0
           persist-credentials: false
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: "/code-review high --comment ${{ github.event.pull_request.number }}"
+          prompt: "/pr-review ${{ env.NUMBER }} --comment"
+          # Opus searches the whole new change, and Sonnet, which costs less, the reviews asked for after it. The evaluation
+          # always runs on the model in .claude/agents/review-evaluator.md.
           claude_args: |
-            --model opus
+            --model ${{ github.event_name == 'issue_comment' && 'sonnet' || 'opus' }}
             --effort high
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)"
+            --max-budget-usd 5
+            --permission-mode dontAsk
+            --allowedTools "Skill,Agent,Read,Grep,Glob,WebFetch(domain:developers.cloudflare.com),Edit(/.review/**),Write(/.review/**),mcp__github_inline_comment__create_inline_comment,Bash(bash .claude/skills/pr-review/context.sh:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment ${{ env.NUMBER }} --body-file .review/summary.md)"

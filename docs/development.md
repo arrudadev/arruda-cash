@@ -87,11 +87,17 @@ a file out of it to make a change pass. If one of them is wrong, say so.
 Push the branch and open a pull request against `main`. Agents do this only when asked, and never merge.
 
 - The title follows the commit format. The description uses the sections below.
-- Claude reviews every push to a pull request that is not a draft, unless it only changes `design/`. Open it as a
-  draft while it is unfinished, check each finding against the code before acting on it, and answer the ones that
-  are wrong.
-- Fix every Important finding that holds up. Fix the Nits worth fixing together, once, and do not push again only
-  for new ones.
+- Claude reviews a pull request once, when it is opened or stops being a draft, unless it only changes `design/`. Open it as a
+  draft while it is unfinished. After fixing what matters, comment `@claude review` for another review before the merge.
+- Check each finding against the code before acting on it.
+- To run the same review here without posting anything, use `claude --setting-sources project "/pr-review <number>"`. The
+  option leaves personal skills out, because one called `code-review` would take the place of the one of Claude Code. What
+  each step wrote stays in `.review/`.
+- An **Important** has a comment on its line, and is fixed or answered before the merge, with its conversation resolved. An
+  answer says why it stays. If the reason is a decision, write it in [product.md](product.md), or the next review will not know
+  it.
+- The **Bugs** are together in one comment. Fix the ones that are worth it. The others can stay without an answer: a reviewer
+  always finds something, and fixing everything adds code that nobody needs.
 - CI must pass. Merge with "Rebase and merge", which keeps the atomic commits. GitHub deletes the remote
   branch. To delete the local one, switch to `main`, run `git pull --prune` and then `git branch -D <branch>`, which
   also discards any commit that was not pushed.
