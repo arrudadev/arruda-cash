@@ -40,7 +40,7 @@ export function createApp(platform: Platform) {
   app.route("/api/categories", createCategoriesRoutes(categories));
   const installments = new InstallmentsService(new TransactionsRepository(database));
   app.route("/api/commitments", createCommitmentsRoutes({ database, installments }));
-  app.route("/api/overview", createOverviewRoutes({ database }));
+  app.route("/api/overview", createOverviewRoutes({ database, categories }));
   app.route("/api/rules", createRulesRoutes({ database, categories }));
   app.route("/api/sync", createSyncRoutes(createSyncService(platform, pluggy)));
   app.route("/api/transactions", createTransactionsRoutes({ database, categories, accounts }));

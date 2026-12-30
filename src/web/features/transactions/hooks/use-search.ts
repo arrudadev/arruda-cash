@@ -6,10 +6,17 @@ import { useCategories } from "@/features/categories/hooks/use-categories";
 import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
 import { currentMonth, isMonth } from "@/global/lib/dates";
 import { nextSort, type Sort } from "@/global/lib/sort";
-import { type SortKey, sortColumns, type TransactionSearch, type View } from "../lib/transactions";
+import {
+  isTransactionType,
+  type SortKey,
+  sortColumns,
+  type TransactionSearch,
+  type TransactionType,
+  type View,
+} from "../lib/transactions";
 
 type Params = Partial<
-  Record<"view" | "month" | "page" | "account" | "category" | "sort" | "order", string>
+  Record<"view" | "month" | "page" | "account" | "category" | "type" | "sort" | "order", string>
 >;
 
 /** The text of the search is not in the address, because it may be personal, so it is lost when the page is left. */
@@ -31,6 +38,7 @@ export function useSearch() {
   const view = params.get("view");
   const accountId = params.get("account");
   const category = params.get("category");
+  const type = params.get("type");
   const sortKey = params.get("sort");
   const direction = params.get("order");
   const shownView = view === "review" || view === "ignored" ? view : "all";
@@ -58,6 +66,7 @@ export function useSearch() {
     pageSize,
     ...(accountId && canFilterAccount && { accountId }),
     ...(category && canFilterCategory && { category }),
+    ...(isTransactionType(type) && { type }),
     ...(searchedText && { text: searchedText }),
     ...(sort && { sort }),
   };
@@ -104,6 +113,7 @@ export function useSearch() {
     setMonth: (value: string) => change({ month: value === currentMonth() ? "" : value }),
     setAccountId: (id: string | undefined) => change({ account: id ?? "" }),
     setCategory: (value: string | undefined) => change({ category: value ?? "" }),
+    setType: (value: TransactionType | undefined) => change({ type: value ?? "" }),
     setSort,
     toggleSort: (key: SortKey) => setSort(nextSort(sort, key, sortColumns[key])),
     setPage: (value: number, options?: { replace: boolean }) =>
@@ -116,7 +126,7 @@ export function useSearch() {
         firstPage();
       }),
     clearFilters: () => {
-      change({ account: "", category: "" });
+      change({ account: "", category: "", type: "" });
     },
   };
 }

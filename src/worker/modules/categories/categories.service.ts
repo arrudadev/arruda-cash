@@ -7,7 +7,7 @@ import {
 } from "./categories.errors";
 import type { CategoriesRepository, Category, CategoryData } from "./categories.repository";
 
-export type CategoryInput = Pick<CategoryData, "name" | "color">;
+export type CategoryInput = Pick<CategoryData, "name" | "color" | "commitment">;
 
 export type ListedCategory = Category & { transactionCount: number; ruleCount: number };
 
@@ -44,22 +44,28 @@ export class CategoriesService {
       .map(({ id }) => id);
   }
 
+  async listCommitmentIds(userId: string) {
+    const categories = await this.repository.listByUser(userId);
+    return categories.filter(({ commitment }) => commitment).map(({ id }) => id);
+  }
+
   async assertExists(userId: string, id: string) {
     if (!(await this.repository.exists(userId, id))) {
       throw new NotFoundError("Category not found");
     }
   }
 
-  async create(userId: string, { name, color }: CategoryInput): Promise<Category> {
+  async create(userId: string, { name, color, commitment = false }: CategoryInput) {
     const id = crypto.randomUUID();
-    if (!(await this.repository.create(userId, id, { name, color, nameKey: toNameKey(name) }))) {
+    const data = { name, color, commitment };
+    if (!(await this.repository.create(userId, id, { ...data, nameKey: toNameKey(name) }))) {
       throw new CategoryNameTakenError();
     }
-    return { id, name, color };
+    return { id, ...data } satisfies Category;
   }
 
-  async update(userId: string, id: string, { name, color }: CategoryInput) {
-    if (await this.repository.update(userId, id, { name, color, nameKey: toNameKey(name) })) {
+  async update(userId: string, id: string, input: CategoryInput) {
+    if (await this.repository.update(userId, id, { ...input, nameKey: toNameKey(input.name) })) {
       return;
     }
     await this.assertExists(userId, id);

@@ -1,12 +1,29 @@
-import type { Overview } from "@/features/overview/lib/overview";
+import type { Category } from "@/features/categories/lib/categories";
+import type { Overview, OverviewType } from "@/features/overview/lib/overview";
 import { countedMonth, type Transaction } from "@/features/transactions/lib/transactions";
 import { addMonths } from "@/global/lib/dates";
+import { isOfType } from "./transactions-fixtures";
 
-export function monthOverview(all: Transaction[], month: string, until = month): Overview {
+interface Asked {
+  month: string;
+  until?: string;
+  type?: OverviewType | undefined;
+  categories?: Category[];
+}
+
+export function monthOverview(
+  all: Transaction[],
+  { month, until = month, type, categories = [] }: Asked,
+): Overview {
   const countedIn = (of: string) =>
     all.filter((item) => countedMonth(item) === of && !item.needsReview && !item.ignoredReason);
-  const current = countedIn(month);
-  const previous = countedIn(addMonths(month, -1));
+  const everyday = (items: Transaction[]) =>
+    items.filter((item) => isOfType(item, "everyday", categories));
+  const shown = (items: Transaction[]) => (type ? everyday(items) : items);
+  const counted = countedIn(month);
+  const current = shown(counted);
+  const previous = shown(countedIn(addMonths(month, -1)));
+  const everydayPrevious = everyday(countedIn(addMonths(month, -1)));
   const spentIn = (items: Transaction[]) =>
     items.reduce((total, { amountCents }) => total - amountCents, 0);
   const ids = [...new Set([...current, ...previous].map(({ categoryId }) => categoryId))];
@@ -14,15 +31,22 @@ export function monthOverview(all: Transaction[], month: string, until = month):
 
   return {
     hasAny: all.length > 0,
-    spentCents: spentIn(current),
-    previousSpentCents: previous.length ? spentIn(previous) : null,
-    count: current.length,
+    spentCents: spentIn(counted),
+    previousSpentCents: countedIn(addMonths(month, -1)).length
+      ? spentIn(countedIn(addMonths(month, -1)))
+      : null,
+    count: counted.length,
+    everyday: {
+      spentCents: spentIn(everyday(counted)),
+      previousSpentCents: everydayPrevious.length ? spentIn(everydayPrevious) : null,
+      count: everyday(counted).length,
+    },
     categories: ids.map((categoryId) => ({
       categoryId,
       spentCents: spentIn(current.filter(of(categoryId))),
       previousSpentCents: spentIn(previous.filter(of(categoryId))),
     })),
-    uncategorized: current.filter(of(null)).length,
+    uncategorized: counted.filter(of(null)).length,
     review: all.filter(({ needsReview }) => needsReview).length,
     biggest: current
       .filter(({ amountCents }) => amountCents < 0)
@@ -33,9 +57,9 @@ export function monthOverview(all: Transaction[], month: string, until = month):
       spentCents: spentIn(current.filter((item) => item.accountId === accountId)),
     })),
     months: Array.from({ length: 12 }, (_, index) => {
-      const shown = addMonths(until, index - 11);
-      const counted = countedIn(shown);
-      return { month: shown, spentCents: spentIn(counted), count: counted.length };
+      const listed = addMonths(until, index - 11);
+      const items = countedIn(listed);
+      return { month: listed, spentCents: spentIn(shown(items)), count: items.length };
     }),
   };
 }

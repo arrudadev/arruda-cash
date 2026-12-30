@@ -53,6 +53,7 @@ describe("GET /api/overview", () => {
     "?month=2026-03&until=2026-13",
     "?month=2026-03&until=2026-02",
     "?month=2026-03&until=2027-03",
+    "?month=2026-03&type=commitments",
   ])("refuses %j", async (query) => {
     const response = await request(`/overview${query}`, ana);
 
@@ -81,6 +82,7 @@ describe("GET /api/overview", () => {
       spentCents: 2000,
       previousSpentCents: null,
       count: 2,
+      everyday: { spentCents: 2000, previousSpentCents: null, count: 2 },
       categories: expect.arrayContaining([
         { categoryId, spentCents: 1000, previousSpentCents: 0 },
         { categoryId: null, spentCents: 1000, previousSpentCents: 0 },
@@ -114,6 +116,26 @@ describe("GET /api/overview", () => {
     const { items } = (await response.json()) as TransactionList;
 
     await expect(overview(ana)).resolves.toMatchObject({ biggest: items });
+  });
+
+  it("totals the everyday spending as the list of transactions filters it", async () => {
+    await env.DB.prepare("UPDATE category SET commitment = 1 WHERE id = ?").bind(categoryId).run();
+    const list = await request("/transactions/search", ana, {
+      view: "all",
+      month: "2026-03",
+      page: 1,
+      type: "everyday",
+    });
+    const { items } = (await list.json()) as TransactionList;
+    const response = await request("/overview?month=2026-03&type=everyday", ana);
+    const found = (await response.json()) as Overview;
+    await env.DB.prepare("UPDATE category SET commitment = 0 WHERE id = ?").bind(categoryId).run();
+
+    expect(found).toMatchObject({ spentCents: 2000, everyday: { spentCents: 1000, count: 1 } });
+    expect(found.categories).toEqual([
+      { categoryId: null, spentCents: 1000, previousSpentCents: 0 },
+    ]);
+    expect(found.biggest).toEqual(items);
   });
 
   it("does not count what is of another user", async () => {

@@ -299,6 +299,18 @@ list, so they never disagree with it:
 
 Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
 
+### Everyday spending
+
+A category has a `commitment` flag, and nothing about it is stored in the transactions, so changing it changes every month
+at once. `ofType`, in `TransactionsRepository`, is the one definition of what is a commitment: an installment, or what is
+in one of the marked categories. The list and the [overview](#overview) both take it from there.
+
+- `categories` owns the flag, so `transactions` asks `CategoriesService.listCommitmentIds`, and the repository receives the
+  IDs in one JSON parameter.
+- `POST /api/transactions/search` may receive a `type`: `everyday`, `commitments`, `installments` or `no_installments`. It
+  filters like the category, and the tab of the ignored leaves both out.
+- A category saved in the web app invalidates what shows transactions, through `refresh.ts`, of `transactions`.
+
 ### Sorting
 
 `POST /api/transactions/search` may receive a `sort`, with a `key` of `description`, `category`, `account` or `amount`
@@ -343,11 +355,15 @@ count in what is committed too.
 
 ### Overview
 
-`GET /api/overview?month=&until=` answers with what the start page shows of the transactions of a month. It is in
+`GET /api/overview?month=&until=&type=` answers with what the start page shows of the transactions of a month. It is in
 `transactions`, which owns the tables, and reads them in one batch, so that its numbers agree with each other.
 
-- The repository totals each category, in the month and in the one before. The service sums those into the totals, which
-  therefore cannot disagree with the categories, and are the ones of the [list of transactions](#totals).
+- The repository totals each category, in the month and in the one before, of everything and of the
+  [everyday spending](#everyday-spending). The service sums those into the totals, which therefore cannot disagree with
+  the categories, and are the ones of the [list of transactions](#totals).
+- With `type=everyday`, the categories, the months, the accounts and the biggest expenses are only of the everyday
+  spending, while the totals of everything stay. The count of each month is always of everything, so that the history
+  starts in the same month either way.
 - It also totals each account of the month and each of the twelve months that end in `until`, all grouped in SQL with
   the same condition as the totals. The service adds the months with nothing, so there are always twelve.
 - The web app works out `until`, so that the server does not depend on the clock. It goes from `month` to 11 months
@@ -359,10 +375,10 @@ count in what is committed too.
   `transactions` still does not know `commitments`. The page dims while either one loads another month.
 - The bars are HTML elements with the colors of the theme, as a chart library would weigh on the start page. Each amount
   is also written, so the bars are hidden from screen readers.
-- The rows of the categories, and the pair of the accounts and the biggest expenses, change with a container query and
-  not with `md`, because the sidebar takes a width that the screen does not tell.
-- The month is in the address, and the end of the history is not, as it follows from the month. A change in the
-  transactions invalidates the overview, through `refresh.ts`.
+- The three totals, the rows of the categories, and the pair of the accounts and the biggest expenses, change with a
+  container query and not with `md`, because the sidebar takes a width that the screen does not tell.
+- The month and the type are in the address, and the end of the history is not, as it follows from the month. A change
+  in the transactions invalidates the overview, through `refresh.ts`.
 
 ### Synchronizing
 

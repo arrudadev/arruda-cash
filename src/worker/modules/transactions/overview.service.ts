@@ -1,3 +1,4 @@
+import type { CategoriesService } from "@worker/modules/categories/categories.service";
 import { addMonths } from "./months";
 import type { OverviewRepository } from "./overview.repository";
 import { type ListedTransaction, toListedTransaction } from "./transactions.service";
@@ -9,6 +10,7 @@ export interface Overview {
   /** `null` when nothing counts in the month before. */
   previousSpentCents: number | null;
   count: number;
+  everyday: { spentCents: number; previousSpentCents: number | null; count: number };
   categories: { categoryId: string | null; spentCents: number; previousSpentCents: number }[];
   uncategorized: number;
   review: number;
@@ -22,22 +24,42 @@ export interface Overview {
 
 export const monthsShown = 12;
 
-export class OverviewService {
-  constructor(private readonly repository: OverviewRepository) {}
+export interface OverviewQuery {
+  month: string;
+  until?: string | undefined;
+  type?: "everyday" | undefined;
+}
 
-  async get(userId: string, month: string, until = month): Promise<Overview> {
+export class OverviewService {
+  constructor(
+    private readonly repository: OverviewRepository,
+    private readonly categories: CategoriesService,
+  ) {}
+
+  async get(userId: string, { month, until = month, type }: OverviewQuery): Promise<Overview> {
     const firstMonth = addMonths(until, 1 - monthsShown);
+    const everydayOnly = type === "everyday";
     const { categories, months, accounts, biggest, review, hasAny } = await this.repository.read(
       userId,
-      {
-        month,
-        previousMonth: addMonths(month, -1),
-        firstMonth,
-        until,
-      },
+      { month, previousMonth: addMonths(month, -1), firstMonth, until },
+      { commitmentIds: await this.categories.listCommitmentIds(userId), everydayOnly },
     );
     // Summed here and not asked for, so that the totals cannot disagree with the categories.
     const previousCount = sum(categories.map((category) => category.previousCount));
+    const everydayPreviousCount = sum(categories.map((category) => category.everydayPreviousCount));
+    const listed = everydayOnly
+      ? categories
+          .filter((category) => category.everydayCount || category.everydayPreviousCount)
+          .map((category) => ({
+            categoryId: category.categoryId,
+            spentCents: category.everydaySpentCents,
+            previousSpentCents: category.everydayPreviousSpentCents,
+          }))
+      : categories.map(({ categoryId, spentCents, previousSpentCents }) => ({
+          categoryId,
+          spentCents,
+          previousSpentCents,
+        }));
 
     return {
       hasAny,
@@ -46,11 +68,14 @@ export class OverviewService {
         ? sum(categories.map((category) => category.previousSpentCents))
         : null,
       count: sum(categories.map((category) => category.count)),
-      categories: categories.map(({ categoryId, spentCents, previousSpentCents }) => ({
-        categoryId,
-        spentCents,
-        previousSpentCents,
-      })),
+      everyday: {
+        spentCents: sum(categories.map((category) => category.everydaySpentCents)),
+        previousSpentCents: everydayPreviousCount
+          ? sum(categories.map((category) => category.everydayPreviousSpentCents))
+          : null,
+        count: sum(categories.map((category) => category.everydayCount)),
+      },
+      categories: listed,
       uncategorized: categories.find(({ categoryId }) => categoryId === null)?.count ?? 0,
       review,
       months: Array.from({ length: monthsShown }, (_, index) => {

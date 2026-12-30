@@ -9,10 +9,14 @@ const categoryColumns = {
   id: category.id,
   name: category.name,
   color: category.color,
+  commitment: category.commitment,
 };
 
 export type Category = Pick<typeof category.$inferSelect, keyof typeof categoryColumns>;
-export type CategoryData = Pick<typeof category.$inferSelect, "name" | "nameKey" | "color">;
+export type CategoryData = Pick<typeof category.$inferSelect, "name" | "nameKey" | "color"> & {
+  /** Left as it is when missing, because the app left open during a deploy does not send it. */
+  commitment?: boolean | undefined;
+};
 
 export class CategoriesRepository {
   constructor(private readonly database: Database) {}

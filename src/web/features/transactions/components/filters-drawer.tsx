@@ -12,6 +12,7 @@ import type { Search } from "../hooks/use-search";
 import { sortColumns } from "../lib/transactions";
 import { AccountSelect } from "./account-select";
 import { CategorySelect } from "./category-select";
+import { TypeSelect } from "./type-select";
 
 interface FiltersDrawerProps {
   search: Search;
@@ -23,13 +24,16 @@ interface FiltersDrawerProps {
 
 export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawerProps) {
   const [open, setOpen] = useState(false);
+  const typeId = useId();
   const categoryId = useId();
   const accountId = useId();
   const sortId = useId();
-  const { view, category, accountId: filteredAccount, sort } = search.search;
+  const { view, category, type, accountId: filteredAccount, sort } = search.search;
   const byCategory = view !== "ignored";
   const { category: categorySort, ...otherSorts } = sortColumns;
-  const active = [byCategory && category, filteredAccount].filter(Boolean).length;
+  const active = [byCategory && type, byCategory && category, filteredAccount].filter(
+    Boolean,
+  ).length;
 
   return (
     <>
@@ -63,16 +67,22 @@ export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawe
         }
       >
         {byCategory && (
-          <Field>
-            <FieldLabel htmlFor={categoryId}>Categoria</FieldLabel>
-            <CategorySelect
-              id={categoryId}
-              categories={categories}
-              category={category}
-              onChange={search.setCategory}
-              className="w-full"
-            />
-          </Field>
+          <>
+            <Field>
+              <FieldLabel htmlFor={typeId}>Tipo</FieldLabel>
+              <TypeSelect id={typeId} type={type} onChange={search.setType} className="w-full" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={categoryId}>Categoria</FieldLabel>
+              <CategorySelect
+                id={categoryId}
+                categories={categories}
+                category={category}
+                onChange={search.setCategory}
+                className="w-full"
+              />
+            </Field>
+          </>
         )}
         <Field>
           <FieldLabel htmlFor={accountId}>Conta</FieldLabel>

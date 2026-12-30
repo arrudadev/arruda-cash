@@ -78,7 +78,7 @@ describe("total of the month", () => {
 
     expect(shown()).toBe(january);
 
-    await user.click(main().getByRole("tab", { name: /^Todos/ }));
+    await user.click(main().getByRole("tab", { name: /^Gastos/ }));
     await user.type(main().getByRole("searchbox"), "posto");
     await waitFor(() => expect(main().queryByText("Mercado Exemplo")).not.toBeInTheDocument());
 
@@ -176,7 +176,7 @@ describe("total of each day", () => {
     api.transactions = [
       ...transactions,
       transaction({ id: "back", date: "2026-01-14", amountCents: 1000 }),
-      transaction({ id: "moved", date: "2026-01-13", ignoredReason: "own_transfer" }),
+      transaction({ id: "gone", date: "2026-01-13", needsReview: true }),
     ];
   });
 

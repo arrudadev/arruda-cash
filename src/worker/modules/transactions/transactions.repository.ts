@@ -16,6 +16,7 @@ import {
   isNull,
   lt,
   ne,
+  not,
   notExists,
   or,
   type SQL,
@@ -25,6 +26,7 @@ import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
 import { inheritNames, namedWith, purchaseNaming } from "./purchases.repository";
 import { applyRules } from "./rules.repository";
+import type { TransactionType } from "./transaction-types";
 import { bankTransaction, transactionCorrection, transactionRule } from "./transactions.schema";
 
 type Row = typeof bankTransaction.$inferSelect;
@@ -75,6 +77,33 @@ export const inTotals = and(
 
 export const spent = sql<number>`-sum(${bankTransaction.amountCents})`;
 
+export interface TypeFilter {
+  type: TransactionType;
+  /** The categories of the user that are marked as commitments, which are of another module. */
+  commitmentIds: string[];
+}
+
+/**
+ * Every installment is a commitment, and so is what is in a category marked as one. Everyday spending is what is
+ * `inTotals` and is of the type `everyday`, and both the list and the overview take it from here.
+ */
+export function ofType({ type, commitmentIds }: TypeFilter): SQL {
+  const installment = isNotNull(bankTransaction.installmentTotal);
+  // Without `coalesce`, what has no category would be neither in the list nor out of it.
+  const committed = sql`(${installment} OR coalesce(${transactionCorrection.categoryId}, '') IN (SELECT value FROM json_each(${JSON.stringify(commitmentIds)})))`;
+
+  switch (type) {
+    case "everyday":
+      return not(committed);
+    case "commitments":
+      return committed;
+    case "installments":
+      return installment;
+    case "no_installments":
+      return isNull(bankTransaction.installmentTotal);
+  }
+}
+
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
 export interface TransactionQuery {
@@ -83,6 +112,7 @@ export interface TransactionQuery {
   month: string;
   accountId?: string | undefined;
   category?: string | undefined;
+  typeFilter?: TypeFilter | undefined;
   /** In the format of `toSearchText`. */
   searchText?: string | undefined;
   order?: TransactionOrder | undefined;
@@ -185,7 +215,17 @@ export class TransactionsRepository {
 
   async search(
     userId: string,
-    { view, month, accountId, category, searchText, order, limit, offset }: TransactionQuery,
+    {
+      view,
+      month,
+      accountId,
+      category,
+      typeFilter,
+      searchText,
+      order,
+      limit,
+      offset,
+    }: TransactionQuery,
   ) {
     const matches = and(
       eq(bankTransaction.userId, userId),
@@ -193,10 +233,13 @@ export class TransactionsRepository {
       searchText ? described(searchText) : undefined,
     );
     const inMonth = countedIn(month);
-    const categorized = category ? inCategory(category) : undefined;
+    const filtered = and(
+      category ? inCategory(category) : undefined,
+      typeFilter && ofType(typeFilter),
+    );
     const views = {
-      all: and(inMonth, categorized),
-      review: and(isNotNull(bankTransaction.missingSince), categorized),
+      all: and(inMonth, isNull(transactionCorrection.ignoredReason), filtered),
+      review: and(isNotNull(bankTransaction.missingSince), filtered),
       // Nothing ignored has a category, so filtering by one would always leave it empty.
       ignored: and(inMonth, isNotNull(transactionCorrection.ignoredReason)),
     };

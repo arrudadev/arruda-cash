@@ -93,10 +93,20 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (path === "/api/overview") {
         const month = url.searchParams.get("month") ?? "";
         const until = url.searchParams.get("until") ?? month;
-        return Response.json(monthOverview(api.transactions, month, until));
+        const type = url.searchParams.get("type") === "everyday" ? "everyday" : undefined;
+        return Response.json(
+          monthOverview(api.transactions, {
+            month,
+            until,
+            type,
+            categories: api.categories,
+          }),
+        );
       }
       if (path === "/api/transactions/search") {
-        return Response.json(search(api.transactions, JSON.parse(String(init?.body))));
+        return Response.json(
+          search(api.transactions, JSON.parse(String(init?.body)), api.categories),
+        );
       }
       const [, categoryPath, categoryId] = path.match(/^\/api\/categories(\/([^/]+))?$/) ?? [];
       if (categoryPath !== undefined || path === "/api/categories") {
@@ -173,7 +183,7 @@ function categories(
     );
     return new Response(null, { status: 204 });
   }
-  const data = JSON.parse(String(body)) as Pick<Category, "name" | "color">;
+  const data = JSON.parse(String(body)) as Pick<Category, "name" | "color" | "commitment">;
   if (method === "POST") {
     const created = { id: crypto.randomUUID(), transactionCount: 0, ruleCount: 0, ...data };
     api.categories = [...api.categories, created];

@@ -3,7 +3,9 @@ import { Link } from "react-router";
 import { EmptyPage } from "@/global/components/empty-page";
 import { Button, buttonVariants } from "@/global/components/ui/button";
 import { formatMonth } from "@/global/lib/dates";
+import { plural } from "@/global/lib/plural";
 import type { Search } from "../hooks/use-search";
+import type { TransactionType } from "../lib/transactions";
 
 export function NeverImported({ syncing }: { syncing: boolean }) {
   return (
@@ -27,12 +29,14 @@ export function NeverImported({ syncing }: { syncing: boolean }) {
 
 interface NothingFoundProps {
   search: Search;
+  ignored: number;
   onClearSearch: () => void;
 }
 
-export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
+export function NothingFound({ search, ignored, onClearSearch }: NothingFoundProps) {
   const { view, month, accountId, text } = search.search;
   const category = view === "ignored" ? undefined : search.search.category;
+  const type = view === "ignored" ? undefined : search.search.type;
   const where = {
     all: `Nada em ${formatMonth(month)}`,
     review: "Nada na revisão",
@@ -52,13 +56,13 @@ export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
       </EmptyPage>
     );
   }
-  if (accountId || category) {
+  if (accountId || category || type) {
     return (
       <EmptyPage
         icon={SearchX}
-        title={filteredTitle(accountId, category)}
+        title={filteredTitle(accountId, category, type)}
         description={
-          view === "review" && !category ? "Ela não tem nada para revisar." : `${where}.`
+          view === "review" && !category && !type ? "Ela não tem nada para revisar." : `${where}.`
         }
       >
         <Button variant="outline" onClick={search.clearFilters}>
@@ -76,12 +80,25 @@ export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
       />
     );
   }
-  return view === "review" ? (
+  if (view === "review") {
+    return (
+      <EmptyPage
+        icon={CircleCheck}
+        title="Nada para revisar"
+        description="Quando o banco deixar de mostrar um lançamento, ele aparece aqui."
+      />
+    );
+  }
+  return ignored > 0 ? (
     <EmptyPage
-      icon={CircleCheck}
-      title="Nada para revisar"
-      description="Quando o banco deixar de mostrar um lançamento, ele aparece aqui."
-    />
+      icon={EyeOff}
+      title={`Nada nos gastos de ${formatMonth(month)}`}
+      description={`${plural(ignored, "lançamento desse mês está", "lançamentos desse mês estão")} na aba Ignorados.`}
+    >
+      <Button variant="outline" onClick={() => search.setView("ignored")}>
+        Ver ignorados
+      </Button>
+    </EmptyPage>
   ) : (
     <EmptyPage
       icon={ArrowLeftRight}
@@ -91,9 +108,23 @@ export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
   );
 }
 
-function filteredTitle(accountId: string | undefined, category: string | undefined) {
-  if (accountId && category) {
+const typeTitles: Record<TransactionType, string> = {
+  everyday: "Nenhum lançamento do dia a dia",
+  commitments: "Nenhum lançamento de compromisso",
+  installments: "Nenhuma parcela",
+  no_installments: "Nenhum lançamento sem parcelas",
+};
+
+function filteredTitle(
+  accountId: string | undefined,
+  category: string | undefined,
+  type: TransactionType | undefined,
+) {
+  if ([accountId, category, type].filter(Boolean).length > 1) {
     return "Nenhum lançamento com esses filtros";
+  }
+  if (type) {
+    return typeTitles[type];
   }
   if (category) {
     return category === "none"

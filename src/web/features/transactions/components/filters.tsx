@@ -3,6 +3,7 @@ import type { Category } from "@/features/categories/lib/categories";
 import type { Search } from "../hooks/use-search";
 import { AccountSelect } from "./account-select";
 import { CategorySelect } from "./category-select";
+import { TypeSelect } from "./type-select";
 
 interface FiltersProps {
   search: Search;
@@ -14,13 +15,21 @@ export function Filters({ search, banks, categories }: FiltersProps) {
   return (
     <>
       {search.search.view !== "ignored" && (
-        <CategorySelect
-          categories={categories}
-          category={search.search.category}
-          onChange={search.setCategory}
-          aria-label="Categoria"
-          className="w-48"
-        />
+        <>
+          <TypeSelect
+            type={search.search.type}
+            onChange={search.setType}
+            aria-label="Tipo"
+            className="w-40"
+          />
+          <CategorySelect
+            categories={categories}
+            category={search.search.category}
+            onChange={search.setCategory}
+            aria-label="Categoria"
+            className="w-48"
+          />
+        </>
       )}
       <AccountSelect
         banks={banks}

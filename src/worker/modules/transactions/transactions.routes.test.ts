@@ -202,8 +202,9 @@ describe("POST /api/transactions/search", () => {
     await expect(search(ana, { view: "ignored" })).resolves.toMatchObject({
       items: [{ id: ignored, ignoredReason: "other" }],
       total: 1,
-      counts: { all: 3, review: 0, ignored: 1 },
+      counts: { all: 2, review: 0, ignored: 1 },
     });
+    await expect(search(ana, {})).resolves.toMatchObject({ total: 2 });
     await expect(search(ana, { category })).resolves.toMatchObject({
       items: [{ id: categorized, categoryId: category }],
       total: 1,
@@ -278,6 +279,32 @@ describe("POST /api/transactions/search", () => {
       code: "VALIDATION_ERROR",
       issues: [{ path }],
     });
+  });
+});
+
+describe("POST /api/transactions/search with a type", () => {
+  it("takes the commitments from the categories of the user", async () => {
+    const [rent, bakery] = [await saveOne(), await saveOne()];
+    await save({ installmentNumber: 1, installmentTotal: 2 });
+    const category = await createCategory(ana.id);
+    await call(ana, "PUT", `/${rent}/correction`, { categoryId: category });
+    await env.DB.prepare("UPDATE category SET commitment = 1 WHERE id = ?").bind(category).run();
+
+    await expect(search(ana, { type: "everyday" })).resolves.toMatchObject({
+      items: [{ id: bakery }],
+      total: 1,
+      monthSummary: { expenses: 3 },
+    });
+    await expect(search(ana, { type: "commitments" })).resolves.toMatchObject({ total: 2 });
+    await expect(search(ana, { type: "installments" })).resolves.toMatchObject({ total: 1 });
+    await expect(search(ana, { type: "no_installments" })).resolves.toMatchObject({ total: 2 });
+    await expect(search(bia, { type: "commitments" })).resolves.toMatchObject({ total: 0 });
+  });
+
+  it("refuses a type that is not one", async () => {
+    const response = await call(ana, "POST", "/search", { ...firstPage, type: "fixed" });
+
+    expect(response.status).toBe(400);
   });
 });
 

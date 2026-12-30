@@ -16,6 +16,19 @@ export const ignoredReasons = {
 
 export type IgnoredReason = keyof typeof ignoredReasons;
 
+export const transactionTypes = {
+  everyday: "Dia a dia",
+  commitments: "Compromissos",
+  installments: "Só parcelas",
+  no_installments: "Sem parcelas",
+};
+
+export type TransactionType = keyof typeof transactionTypes;
+
+export function isTransactionType(value: string | null): value is TransactionType {
+  return !!value && Object.hasOwn(transactionTypes, value);
+}
+
 /** A `null` category takes back both the category and the reason. */
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
@@ -52,6 +65,7 @@ export interface TransactionSearch {
   accountId?: string;
   /** An ID, or `none` for what has no category and counts. */
   category?: string;
+  type?: TransactionType;
   text?: string;
   /** From the newest to the oldest without one. */
   sort?: Sort<SortKey>;

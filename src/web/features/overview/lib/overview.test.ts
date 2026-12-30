@@ -22,6 +22,7 @@ const month = (changes: Partial<ShownOverview> = {}): ShownOverview => ({
   spentCents: 100000,
   previousSpentCents: 448620,
   count: 1,
+  everyday: { spentCents: 100000, previousSpentCents: 448620, count: 1 },
   categories: [],
   uncategorized: 0,
   review: 0,
@@ -148,6 +149,15 @@ describe("transactionsPath", () => {
       "/transactions?month=2026-01&category=none",
     );
   });
+
+  it("takes the type along when there is one", () => {
+    expect(transactionsPath({ month: "2026-01", type: "everyday" })).toBe(
+      "/transactions?month=2026-01&type=everyday",
+    );
+    expect(transactionsPath({ month: "2026-01", type: undefined })).toBe(
+      "/transactions?month=2026-01",
+    );
+  });
 });
 
 describe("historyEnd", () => {
@@ -203,7 +213,12 @@ describe("formatBarValue", () => {
 
 describe("overviewPath", () => {
   it("leaves the current month out of the address", () => {
-    expect(overviewPath("2026-01", "2026-01")).toBe("/");
-    expect(overviewPath("2025-12", "2026-01")).toBe("/?month=2025-12");
+    expect(overviewPath("2026-01", undefined, "2026-01")).toBe("/");
+    expect(overviewPath("2025-12", undefined, "2026-01")).toBe("/?month=2025-12");
+  });
+
+  it("keeps the type", () => {
+    expect(overviewPath("2026-01", "everyday", "2026-01")).toBe("/?type=everyday");
+    expect(overviewPath("2025-12", "everyday", "2026-01")).toBe("/?month=2025-12&type=everyday");
   });
 });

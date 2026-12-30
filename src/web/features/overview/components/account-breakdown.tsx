@@ -2,16 +2,22 @@ import { cn } from "cn";
 import { Link } from "react-router";
 import { formatSpent } from "@/features/transactions/lib/transactions";
 import { Card } from "@/global/components/ui/card";
-import { type AccountGroup, type AccountRow, transactionsPath } from "../lib/overview";
+import {
+  type AccountGroup,
+  type AccountRow,
+  type OverviewType,
+  transactionsPath,
+} from "../lib/overview";
 
 const line = "flex min-h-10 items-center justify-between gap-3 px-4";
 
 interface AccountBreakdownProps {
   month: string;
+  type: OverviewType | undefined;
   groups: AccountGroup[];
 }
 
-export function AccountBreakdown({ month, groups }: AccountBreakdownProps) {
+export function AccountBreakdown({ month, type, groups }: AccountBreakdownProps) {
   return (
     <section aria-label="Por conta e cartão" className="min-w-0">
       <Card className="h-full gap-0 py-0">
@@ -25,7 +31,7 @@ export function AccountBreakdown({ month, groups }: AccountBreakdownProps) {
             <ul>
               {group.rows.map((row) => (
                 <li key={row.accountId}>
-                  <Row month={month} row={row} />
+                  <Row month={month} type={type} row={row} />
                 </li>
               ))}
             </ul>
@@ -36,7 +42,7 @@ export function AccountBreakdown({ month, groups }: AccountBreakdownProps) {
   );
 }
 
-function Row({ month, row }: { month: string; row: AccountRow }) {
+function Row({ month, type, row }: Omit<AccountBreakdownProps, "groups"> & { row: AccountRow }) {
   const content = (
     <>
       <span className="truncate">{row.name}</span>
@@ -51,7 +57,7 @@ function Row({ month, row }: { month: string; row: AccountRow }) {
   }
   return (
     <Link
-      to={transactionsPath({ month, account: row.accountId })}
+      to={transactionsPath({ month, type, account: row.accountId })}
       className={cn(
         line,
         "outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",

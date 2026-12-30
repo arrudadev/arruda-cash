@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
+import { SwitchField } from "@/global/components/switch-field";
 import { Button } from "@/global/components/ui/button";
 import { Field, FieldLabel } from "@/global/components/ui/field";
 import { Input } from "@/global/components/ui/input";
@@ -42,6 +43,7 @@ export function CategoryPanel({ category, open, onClose, onCreated }: CategoryPa
       {
         name: String(fields.get("name")),
         color: fields.get("color") as CategoryColor,
+        commitment: fields.has("commitment"),
         ...(category && { id: category.id }),
       },
       {
@@ -93,6 +95,12 @@ export function CategoryPanel({ category, open, onClose, onCreated }: CategoryPa
           />
         </Field>
         <ColorField current={category?.color} />
+        <SwitchField
+          name="commitment"
+          label="É compromisso"
+          description="O que está nela não entra no dia a dia, em nenhum mês."
+          defaultChecked={category?.commitment ?? false}
+        />
         {category && (
           <>
             <Separator />

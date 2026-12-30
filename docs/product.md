@@ -13,7 +13,8 @@ was spent, and shows the total of each month and what it went to.
 
 The person organizes the expenses in categories, by hand or with rules that do it on import, and leaves out what was not
 really an expense, such as a transfer between their own accounts. They can also note fixed bills and subscriptions, which
-appear with the card installments, to see how much of a month is already taken.
+appear with the card installments, to see how much of a month is already taken. Apart from those, they see how much of
+the month went to everyday spending.
 
 - It is about expenses, so income gets no attention.
 - It is for personal use today, with few users. Data is still isolated by user as if there were many.
@@ -36,13 +37,15 @@ appear with the card installments, to see how much of a month is already taken.
 | own month            | Conta em          | The month the user chose for a transaction to count in                              |
 | `commitment`         | Compromisso       | A fixed bill or a subscription typed by the user, with an estimated amount          |
 | installment          | Parcela           | One part of a card purchase, which the bank sends as a transaction of its own       |
+| `commitment` flag    | É compromisso     | The mark of a category whose transactions are all taken for commitments             |
+| everyday spending    | Dia a dia         | What counts in the totals and is neither an installment nor in a marked category    |
 | synchronization, run | Sincronização     | Reading the banks and importing what is new                                         |
 
 ## Screens
 
 | Address         | Screen              | State                                                       |
 | --------------- | ------------------- | ----------------------------------------------------------- |
-| `/`             | Visão geral         | What was spent and is committed in a month, and in what     |
+| `/`             | Visão geral         | What was spent, is everyday and is committed, and in what   |
 | `/transactions` | Lançamentos         | List by month, totals, search, filters, corrections, review |
 | `/commitments`  | Compromissos        | What is already taken in a month                            |
 | `/categories`   | Categorias e regras | Two tabs, one for each                                      |
@@ -108,6 +111,19 @@ scroll away with the page, because the height of a phone is precious.
 - Deleting a category in use asks where its transactions and rules go. With "Sem categoria", its rules are deleted.
 - The own description only changes what is shown and searched. Rules and synchronizations use the one from the bank.
 
+### Everyday spending
+
+The person already knows their fixed bills, subscriptions and installments. What they want to watch is the rest, which is
+what they can still change during the month.
+
+- A category may be marked as a commitment, with "É compromisso" in its panel, off by default. Everything in it leaves the
+  everyday spending, in every month, at once. No rule or transaction is marked, and nothing is linked to the
+  [commitments](#commitments) typed by hand.
+- Every installment is a commitment, the first one too, whatever its category.
+- Everyday spending is what counts in the totals and is neither. What has no category is everyday spending.
+- A refund follows its own category and installment. So the refund of a purchase in installments, which the bank sends
+  without a number, lowers the everyday spending and not the commitments. That is accepted.
+
 ### The name of an installment
 
 - A new name for an installment is for every installment of the same purchase, the future ones too, from whichever screen
@@ -162,7 +178,17 @@ scroll away with the page, because the height of a phone is precious.
 
 ### Overview
 
-- What was spent is the main number. What is committed is beside it, and the two are never added.
+- What was spent is the main number. The [everyday spending](#everyday-spending) and what is committed are beside it,
+  and the three are never added. "Comprometido" is still the estimate described in [Commitments](#commitments), which
+  the mark of a category does not change.
+- A switch, "Tudo" or "Dia a dia", changes the categories, the month by month, the accounts and the biggest expenses,
+  with the month before and the percentages worked out over what is shown. It opens in "Tudo", and the choice stays
+  when the month changes. The three totals and the notice do not follow it.
+- The links to the transactions take the choice along, so that the list matches the number clicked. The total of
+  "Dia a dia" always opens the list of the everyday spending, and the ones of what was spent and of the notice, which
+  are of everything, open the list of everything.
+- A month with something that counts but nothing of the everyday spending says so in place of the panels, when "Dia a
+  dia" is chosen.
 - The comparison is always with the whole month before. In the current month it only says how that one ended, because a
   month that is not over would always look lower. A month to come, or one after a month with nothing that counts, has no
   comparison.
@@ -173,7 +199,8 @@ scroll away with the page, because the height of a phone is precious.
 - "Mês a mês" shows the twelve months that end in the current one, so that the bars do not move when one is clicked. When
   the open month is not among them, they end in it. The empty months before the first one with something are not shown,
   and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on this same page. On
-  mobile only the open month has its value written.
+  mobile only the open month has its value written. Which months are empty does not depend on "Tudo" or "Dia a dia", so
+  that the switch does not move the bars.
 - "Por conta e cartão" has the cards and then the accounts, each group with its sum. A row opens the list of the month in
   that account. An account that is off and has something in the month is there, because it counts in the total, but
   opens nothing, as the filter of the list does not take it.
@@ -184,17 +211,25 @@ scroll away with the page, because the height of a phone is precious.
   show one that waits for review, and that difference is accepted.
 - What is to review is of every month, like its tab.
 - Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
-  nothing keeps the two totals, and says so instead of the panels. It has no notice of what is pending, even when
+  nothing keeps the three totals, and says so instead of the panels. It has no notice of what is pending, even when
   something waits for review.
 - The synchronization button, the time of the last one and the banks with problems are as in Lançamentos.
-- It has no filters, no forecast of how the month will end, and does not compare what was committed with what was spent.
+- It has no filters besides that switch, no forecast of how the month will end, and does not compare what was committed
+  with what was spent.
 
 ### Lists of transactions
 
+- What is ignored is listed only in the "Ignorados" tab, because by default the person does not want to see it. The
+  first tab has the other transactions of the month and is called "Gastos", as "Todos" would not be true of it. The tab
+  of what is to review still has everything that waits, ignored or not, or one of them could not be answered.
+- The list has a filter by type: "Tudo", "Dia a dia", "Compromissos", "Só parcelas" and "Sem parcelas". "Dia a dia" and
+  "Compromissos" split the list by the [everyday spending](#everyday-spending), and the other two by the installments
+  alone. It joins the other filters, and the total of the month does not follow it. What waits for review is listed by it
+  too, although it does not count, as with "Sem categoria".
 - Search only looks inside the open month.
 - With a sort, the list is not divided by day and has no day totals.
-- A category filter or sort has no effect in "Ignorados", where nothing has a category. Both stay in the address and come
-  back in the other tabs.
+- A category filter or sort has no effect in "Ignorados", where nothing has a category, and neither has the filter by
+  type. They stay in the address and come back in the other tabs.
 - Between 768 and 1023 px the account column is hidden, and there is no control to sort by it.
 
 ### Commitments

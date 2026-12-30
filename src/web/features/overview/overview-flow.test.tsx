@@ -652,3 +652,140 @@ describe("overview on mobile", () => {
     ).toBeInTheDocument();
   });
 });
+
+const everyday = (month = "janeiro") =>
+  main().getByRole("link", { name: new RegExp(`^Dia a dia em ${month}`) });
+const choose = async (user: UserEvent, option: "Tudo" | "Dia a dia") => {
+  await user.click(main().getByRole("button", { name: option }));
+  await loaded();
+};
+
+describe("everyday spending", () => {
+  beforeEach(() => {
+    api.categories = [
+      ...api.categories,
+      category({ id: "home", name: "Moradia", commitment: true }),
+    ];
+    api.transactions = [
+      transaction({ id: "1", amountCents: -10000, categoryId: "category-1" }),
+      transaction({ id: "2", amountCents: -200000, categoryId: "home" }),
+      transaction({
+        id: "3",
+        amountCents: -9000,
+        accountId: "account-1",
+        description: "Loja Parcelada",
+        installment: { number: 1, total: 3 },
+      }),
+      transaction({ id: "4", date: "2025-12-10", amountCents: -4000, categoryId: "category-1" }),
+      transaction({ id: "5", date: "2025-12-11", amountCents: -200000, categoryId: "home" }),
+    ];
+  });
+
+  it("has its total beside what was spent, whatever is shown", async () => {
+    await open();
+
+    expect(spent()).toHaveTextContent("R$ 2.190,00");
+    expect(everyday()).toHaveTextContent("R$ 100,00");
+    expect(everyday()).toHaveTextContent("Dezembro fechou em R$ 40,00.");
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("opens with everything, and shows only the everyday spending when chosen", async () => {
+    const user = await open();
+    expect(main().getByRole("button", { name: "Tudo" })).toHaveAttribute("aria-pressed", "true");
+
+    await choose(user, "Dia a dia");
+
+    expect(location()).toBe("/?type=everyday");
+    expect(asked()).toContain("/api/overview?month=2026-01&until=2026-01&type=everyday");
+    expect(spent()).toHaveTextContent("R$ 2.190,00");
+    expect(rows()).toEqual(["MercadoR$ 100,00100%Em dezembro: R$ 40,00"]);
+    expect(bars()).toEqual(["Dezembro de 2025: R$ 40,00", "Janeiro de 2026: R$ 100,00"]);
+    expect(accountLines()).toEqual(["CartõesR$ 100,00", "Cartão 0000R$ 100,00"]);
+    expect(expenses()).toHaveLength(1);
+
+    await choose(user, "Tudo");
+
+    expect(location()).toBe("/");
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("keeps the choice when the month changes, from the picker or a bar", async () => {
+    const user = await open("/?type=everyday");
+
+    await user.click(history().getByRole("link", { name: /^Dezembro de 2025/ }));
+    await loaded();
+    expect(location()).toBe("/?month=2025-12&type=everyday");
+
+    await chooseMonth(user, "novembro de 2025");
+    expect(location()).toBe("/?month=2025-11&type=everyday");
+  });
+
+  it.each([
+    ["the everyday total, from any choice", "/", () => everyday(), "?month=2026-01&type=everyday"],
+    ["what was spent, which is of everything", "/?type=everyday", () => spent(), "?month=2026-01"],
+    [
+      "a category",
+      "/?type=everyday",
+      () => categories().getByRole("link", { name: /^Mercado/ }),
+      "?month=2026-01&category=category-1&type=everyday",
+    ],
+    [
+      "an account",
+      "/?type=everyday",
+      () => accounts().getByRole("link", { name: /^Cartão 0000/ }),
+      "?month=2026-01&account=account-2&type=everyday",
+    ],
+    [
+      "Ver todos",
+      "/?type=everyday",
+      () => biggest().getByRole("link", { name: "Ver todos" }),
+      "?month=2026-01&sort=amount&order=desc&type=everyday",
+    ],
+  ])("goes from %s to the list that adds up to it", async (_, from, link, search) => {
+    const user = await open(from);
+
+    await user.click(link());
+
+    const { search: found } = router.state.location;
+    expect(Object.fromEntries(new URLSearchParams(found))).toEqual(
+      Object.fromEntries(new URLSearchParams(search)),
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Lançamentos");
+  });
+
+  it("says so in place of the panels when the whole month is commitments", async () => {
+    api.transactions = [transaction({ amountCents: -200000, categoryId: "home" })];
+    const user = await open();
+
+    await choose(user, "Dia a dia");
+
+    expect(
+      main().getByRole("heading", { name: "Nada do dia a dia em janeiro de 2026" }),
+    ).toBeInTheDocument();
+    expect(everyday()).toHaveTextContent("R$ 0,00");
+    expect(main().queryByRole("region", { name: "Por categoria" })).not.toBeInTheDocument();
+    expect(main().getByRole("button", { name: "Tudo" })).toBeInTheDocument();
+  });
+
+  it("has no choice in a month with nothing", async () => {
+    await open("/?month=2025-10");
+
+    expect(everyday("outubro")).toHaveTextContent("R$ 0,00");
+    expect(main().queryByRole("button", { name: "Dia a dia" })).not.toBeInTheDocument();
+  });
+
+  it("follows the mark of a category as soon as it is saved", async () => {
+    const user = await open();
+    const sidebar = () => within(screen.getByRole("navigation", { name: "Menu lateral" }));
+    await user.click(sidebar().getByRole("link", { name: "Categorias e regras" }));
+    await user.click(await screen.findByRole("button", { name: "Mercado" }));
+    await user.click(await screen.findByRole("switch", { name: "É compromisso" }));
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(sidebar().getByRole("link", { name: "Visão geral" }));
+
+    await waitFor(() => expect(everyday()).toHaveTextContent("R$ 0,00"));
+  });
+});

@@ -5,7 +5,7 @@ import { createAccount } from "../../../../test/worker/create-account";
 import { createCategory } from "../../../../test/worker/create-category";
 import { createUser } from "../../../../test/worker/create-user";
 import { storedTransactions } from "../../../../test/worker/stored-transactions";
-import { OverviewRepository } from "./overview.repository";
+import { OverviewRepository, type Shown } from "./overview.repository";
 import { toMatchText, toSearchText } from "./search-text";
 import { type TransactionData, TransactionsRepository } from "./transactions.repository";
 
@@ -52,11 +52,17 @@ const read = (
   month = "2026-03",
   previousMonth = "2026-02",
   { firstMonth = "2025-04", until = month } = {},
-) => repository.read(userId, { month, previousMonth, firstMonth, until });
+  shown: Shown = { commitmentIds: [], everydayOnly: false },
+) => repository.read(userId, { month, previousMonth, firstMonth, until }, shown);
 
 async function categoriesOf(userId: string, month?: string, previousMonth?: string) {
   const { categories } = await read(userId, month, previousMonth);
-  return new Map(categories.map(({ categoryId, ...totals }) => [categoryId, totals]));
+  return new Map(
+    categories.map(({ categoryId, spentCents, previousSpentCents, count, previousCount }) => [
+      categoryId,
+      { spentCents, previousSpentCents, count, previousCount },
+    ]),
+  );
 }
 
 describe("read", () => {
@@ -267,7 +273,7 @@ describe("read", () => {
 
     const found = await read(owner.userId);
 
-    expect(found.categories).toEqual([
+    expect(found.categories).toMatchObject([
       { categoryId: null, spentCents: 500, previousSpentCents: 900, count: 2, previousCount: 1 },
     ]);
     expect(found.months).toEqual([
@@ -279,6 +285,76 @@ describe("read", () => {
       { id: toMarch, date: "2026-02-27" },
       expect.objectContaining({ date: "2026-03-10" }),
     ]);
+  });
+
+  async function typedScenario() {
+    const owner = await userWithAccount();
+    const rent = await createCategory(owner.userId);
+    const installment = { installmentNumber: 2, installmentTotal: 3 };
+    await save(owner, { amountCents: -100 });
+    await save(owner, { amountCents: 30 });
+    await save(owner, { amountCents: -400, ...installment });
+    await save(owner, { date: "2026-02-10", amountCents: -500 });
+    await save(owner, { date: "2026-02-10", amountCents: -600, ...installment });
+    await transactions.correct(owner.userId, await save(owner, { amountCents: -200 }), {
+      categoryId: rent,
+    });
+    return { owner, rent };
+  }
+
+  it("totals the everyday spending beside everything, without installments and marked ones", async () => {
+    const { owner, rent } = await typedScenario();
+
+    const { categories } = await read(owner.userId, "2026-03", "2026-02", undefined, {
+      commitmentIds: [rent],
+      everydayOnly: false,
+    });
+
+    expect(categories).toEqual(
+      expect.arrayContaining([
+        {
+          categoryId: null,
+          spentCents: 470,
+          previousSpentCents: 1100,
+          count: 3,
+          previousCount: 2,
+          everydaySpentCents: 70,
+          everydayPreviousSpentCents: 500,
+          everydayCount: 2,
+          everydayPreviousCount: 1,
+        },
+        expect.objectContaining({ categoryId: rent, spentCents: 200, everydayCount: 0 }),
+      ]),
+    );
+  });
+
+  it("keeps to the everyday spending in the months, accounts and biggest when asked", async () => {
+    const { owner, rent } = await typedScenario();
+
+    const found = await read(owner.userId, "2026-03", "2026-02", undefined, {
+      commitmentIds: [rent],
+      everydayOnly: true,
+    });
+
+    expect(found.months).toEqual([
+      // The counts are of everything.
+      { month: "2026-02", spentCents: 500, count: 2 },
+      { month: "2026-03", spentCents: 70, count: 4 },
+    ]);
+    expect(found.accounts).toEqual([{ accountId: owner.accountId, spentCents: 70 }]);
+    expect(found.biggest.map(({ amountCents }) => amountCents)).toEqual([-100]);
+  });
+
+  it("does not total the everyday spending of another user", async () => {
+    const { rent } = await typedScenario();
+    const userId = await createUser();
+
+    const found = await read(userId, "2026-03", "2026-02", undefined, {
+      commitmentIds: [rent],
+      everydayOnly: true,
+    });
+
+    expect(found).toMatchObject({ categories: [], months: [], accounts: [], biggest: [] });
   });
 
   it("does not count anything of another user", async () => {

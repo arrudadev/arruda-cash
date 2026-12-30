@@ -14,6 +14,7 @@ const overviewQuery = z
     month,
     // The app left open during a deploy does not send it.
     until: month.optional(),
+    type: z.literal("everyday").optional(),
   })
   .refine(
     ({ month, until }) => {
@@ -27,7 +28,6 @@ export class OverviewController {
   constructor(private readonly service: OverviewService) {}
 
   get = factory.createHandlers(validate("query", overviewQuery), async (c) => {
-    const { month, until } = c.req.valid("query");
-    return c.json(await this.service.get(c.var.user.id, month, until));
+    return c.json(await this.service.get(c.var.user.id, c.req.valid("query")));
   });
 }

@@ -4,12 +4,19 @@ import { describe, expect, it } from "vitest";
 import { createCategory } from "../../../../test/worker/create-category";
 import { createTransaction } from "../../../../test/worker/create-transaction";
 import { createUser } from "../../../../test/worker/create-user";
+import { CategoriesRepository } from "../categories/categories.repository";
+import { CategoriesService } from "../categories/categories.service";
+import { CategoryUsageService } from "./category-usage.service";
 import { OverviewRepository } from "./overview.repository";
 import { OverviewService } from "./overview.service";
 import { TransactionsRepository } from "./transactions.repository";
 
 const transactions = new TransactionsRepository(createDatabase(env.DB));
-const service = new OverviewService(new OverviewRepository(createDatabase(env.DB)));
+const categories = new CategoriesService(
+  new CategoriesRepository(createDatabase(env.DB)),
+  new CategoryUsageService(transactions),
+);
+const service = new OverviewService(new OverviewRepository(createDatabase(env.DB)), categories);
 
 describe("get", () => {
   it("adds up the categories into the totals of the month", async () => {
@@ -19,11 +26,12 @@ describe("get", () => {
     await createTransaction(userId, category);
     await createTransaction(userId);
 
-    await expect(service.get(userId, "2026-03")).resolves.toEqual({
+    await expect(service.get(userId, { month: "2026-03" })).resolves.toEqual({
       hasAny: true,
       spentCents: 3000,
       previousSpentCents: null,
       count: 3,
+      everyday: { spentCents: 3000, previousSpentCents: null, count: 3 },
       categories: expect.arrayContaining([
         { categoryId: category, spentCents: 2000, previousSpentCents: 0 },
         { categoryId: null, spentCents: 1000, previousSpentCents: 0 },
@@ -40,7 +48,7 @@ describe("get", () => {
     const userId = await createUser();
     await createTransaction(userId);
 
-    const { months } = await service.get(userId, "2026-03");
+    const { months } = await service.get(userId, { month: "2026-03" });
 
     expect(months.map(({ month }) => month)).toEqual([
       "2025-04",
@@ -64,7 +72,7 @@ describe("get", () => {
     const userId = await createUser();
     await createTransaction(userId);
 
-    const overview = await service.get(userId, "2026-03", "2027-02");
+    const overview = await service.get(userId, { month: "2026-03", until: "2027-02" });
 
     expect(overview.spentCents).toBe(1000);
     expect(overview.months[0]).toEqual({ month: "2026-03", spentCents: 1000, count: 1 });
@@ -80,7 +88,7 @@ describe("get", () => {
       .bind(refunded)
       .run();
 
-    const overview = await service.get(userId, "2026-03", "2026-06");
+    const overview = await service.get(userId, { month: "2026-03", until: "2026-06" });
 
     const accounts = overview.accounts.reduce((total, { spentCents }) => total + spentCents, 0);
     expect(overview.spentCents).toBe(1750);
@@ -92,7 +100,7 @@ describe("get", () => {
     const userId = await createUser();
     const id = await createTransaction(userId);
 
-    const { biggest } = await service.get(userId, "2026-03");
+    const { biggest } = await service.get(userId, { month: "2026-03" });
 
     expect(biggest).toEqual([
       {
@@ -115,7 +123,7 @@ describe("get", () => {
     const userId = await createUser();
     await createTransaction(userId);
 
-    await expect(service.get(userId, "2026-04")).resolves.toMatchObject({
+    await expect(service.get(userId, { month: "2026-04" })).resolves.toMatchObject({
       spentCents: 0,
       previousSpentCents: 1000,
       count: 0,
@@ -131,7 +139,7 @@ describe("get", () => {
       .bind(refunded)
       .run();
 
-    await expect(service.get(userId, "2026-04")).resolves.toMatchObject({
+    await expect(service.get(userId, { month: "2026-04" })).resolves.toMatchObject({
       previousSpentCents: 0,
     });
   });
@@ -141,18 +149,51 @@ describe("get", () => {
     const ignored = await createTransaction(userId);
     await transactions.correct(userId, ignored, { ignoredReason: "card_bill" });
 
-    await expect(service.get(userId, "2026-04")).resolves.toMatchObject({
+    await expect(service.get(userId, { month: "2026-04" })).resolves.toMatchObject({
       hasAny: true,
       previousSpentCents: null,
     });
   });
 
+  it("totals the everyday spending, and lists only its categories when asked", async () => {
+    const userId = await createUser();
+    const rent = await categories.create(userId, {
+      name: "Moradia",
+      color: "blue",
+      commitment: true,
+    });
+    const market = await categories.create(userId, { name: "Mercado", color: "pink" });
+    await createTransaction(userId, rent.id);
+    await createTransaction(userId, market.id);
+
+    const everything = await service.get(userId, { month: "2026-03" });
+    const everyday = await service.get(userId, { month: "2026-03", type: "everyday" });
+    const after = await service.get(userId, { month: "2026-04", type: "everyday" });
+
+    expect(everything).toMatchObject({
+      spentCents: 2000,
+      everyday: { spentCents: 1000, count: 1 },
+    });
+    expect(everything.categories).toHaveLength(2);
+    expect(everyday).toMatchObject({
+      spentCents: 2000,
+      count: 2,
+      everyday: { spentCents: 1000, previousSpentCents: null, count: 1 },
+      categories: [{ categoryId: market.id, spentCents: 1000, previousSpentCents: 0 }],
+    });
+    expect(after).toMatchObject({
+      everyday: { spentCents: 0, previousSpentCents: 1000, count: 0 },
+      categories: [{ categoryId: market.id, spentCents: 0, previousSpentCents: 1000 }],
+    });
+  });
+
   it("answers a user without transactions", async () => {
-    await expect(service.get(await createUser(), "2026-03")).resolves.toEqual({
+    await expect(service.get(await createUser(), { month: "2026-03" })).resolves.toEqual({
       hasAny: false,
       spentCents: 0,
       previousSpentCents: null,
       count: 0,
+      everyday: { spentCents: 0, previousSpentCents: null, count: 0 },
       categories: [],
       uncategorized: 0,
       review: 0,

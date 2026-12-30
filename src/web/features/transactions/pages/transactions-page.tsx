@@ -143,7 +143,7 @@ export function TransactionsPage() {
             <MonthTotal month={month} summary={results?.monthSummary} />
           )}
           <TabsList className="max-md:w-full">
-            <ViewTab view="all" label="Todos" count={results?.counts.all} />
+            <ViewTab view="all" label="Gastos" count={results?.counts.all} />
             <ViewTab view="review" label="A revisar" count={results?.counts.review} />
             <ViewTab view="ignored" label="Ignorados" count={results?.counts.ignored} />
           </TabsList>
@@ -182,7 +182,7 @@ function ViewTab({
   count?: number | undefined;
 }) {
   return (
-    <TabsTrigger value={view} className="max-md:px-2">
+    <TabsTrigger value={view} className="max-md:gap-1 max-md:px-1">
       {label} {count !== undefined && <Badge variant="secondary">{count}</Badge>}
     </TabsTrigger>
   );
@@ -253,7 +253,11 @@ function Results({ results, overview, categories, search, updating, onClearSearc
           (updating ? (
             <TransactionsSkeleton />
           ) : (
-            <NothingFound search={search} onClearSearch={onClearSearch} />
+            <NothingFound
+              search={search}
+              ignored={results.counts.ignored}
+              onClearSearch={onClearSearch}
+            />
           ))}
       </div>
       <ReviewPanel

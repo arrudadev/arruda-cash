@@ -6,6 +6,7 @@ import {
   inTotals,
   listedColumns,
   newestFirst,
+  ofType,
   spent,
 } from "./transactions.repository";
 import { bankTransaction, transactionCorrection } from "./transactions.schema";
@@ -18,16 +19,27 @@ export interface Period {
   until: string;
 }
 
+export interface Shown {
+  commitmentIds: string[];
+  everydayOnly: boolean;
+}
+
 export const biggestShown = 5;
 
 export class OverviewRepository {
   constructor(private readonly database: Database) {}
 
   // One batch, so that the numbers agree with each other.
-  async read(userId: string, { month, previousMonth, firstMonth, until }: Period) {
+  async read(
+    userId: string,
+    { month, previousMonth, firstMonth, until }: Period,
+    { commitmentIds, everydayOnly }: Shown,
+  ) {
     const ofUser = eq(bankTransaction.userId, userId);
     const inMonth = countedIn(month);
     const inPrevious = countedIn(previousMonth);
+    const everyday = ofType({ type: "everyday", commitmentIds });
+    const shown = everydayOnly ? everyday : undefined;
 
     const [categories, [review], any, months, accounts, biggest] = await this.database.batch([
       this.database
@@ -40,6 +52,21 @@ export class OverviewRepository {
           ),
           count: sql<number>`count(*) FILTER (WHERE ${inMonth})`.as("current_count"),
           previousCount: sql<number>`count(*) FILTER (WHERE ${inPrevious})`.as("previous_count"),
+          everydaySpentCents:
+            sql<number>`coalesce(${spent} FILTER (WHERE ${and(inMonth, everyday)}), 0)`.as(
+              "everyday_current",
+            ),
+          everydayPreviousSpentCents:
+            sql<number>`coalesce(${spent} FILTER (WHERE ${and(inPrevious, everyday)}), 0)`.as(
+              "everyday_previous",
+            ),
+          everydayCount: sql<number>`count(*) FILTER (WHERE ${and(inMonth, everyday)})`.as(
+            "everyday_current_count",
+          ),
+          everydayPreviousCount:
+            sql<number>`count(*) FILTER (WHERE ${and(inPrevious, everyday)})`.as(
+              "everyday_previous_count",
+            ),
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
@@ -54,7 +81,11 @@ export class OverviewRepository {
       this.database
         .select({
           month: sql<string>`${bankTransaction.month}`.as("month"),
-          spentCents: spent.as("month_spent"),
+          spentCents: (shown
+            ? sql<number>`coalesce(${spent} FILTER (WHERE ${shown}), 0)`
+            : spent
+          ).as("month_spent"),
+          // Of everything, so that the history starts in the same month whatever is shown.
           count: sql<number>`count(*)`.as("month_count"),
         })
         .from(bankTransaction)
@@ -68,13 +99,13 @@ export class OverviewRepository {
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, inMonth, inTotals))
+        .where(and(ofUser, inMonth, inTotals, shown))
         .groupBy(bankTransaction.accountId),
       this.database
         .select(listedColumns)
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, inMonth, inTotals, lt(bankTransaction.amountCents, 0)))
+        .where(and(ofUser, inMonth, inTotals, shown, lt(bankTransaction.amountCents, 0)))
         // Expenses are negative, so the biggest one is the lowest amount.
         .orderBy(asc(bankTransaction.amountCents), ...newestFirst)
         .limit(biggestShown),

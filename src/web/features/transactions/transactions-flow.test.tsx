@@ -149,6 +149,23 @@ describe("transactions list", () => {
     expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
+  it.each([
+    [1, "1 lançamento desse mês está na aba Ignorados."],
+    [2, "2 lançamentos desse mês estão na aba Ignorados."],
+  ])("points to the ignored when the month has nothing else (%i)", async (count, description) => {
+    api.transactions = Array.from({ length: count }, (_, index) =>
+      transaction({ id: `${index}`, ignoredReason: "other" }),
+    );
+    const user = await open();
+
+    expect(main().getByText("Nada nos gastos de janeiro de 2026")).toBeInTheDocument();
+    expect(main().getByText(description)).toBeInTheDocument();
+    await user.click(main().getByRole("button", { name: "Ver ignorados" }));
+
+    expect(await main().findAllByText("Mercado Exemplo")).toHaveLength(count);
+    expect(address()).toBe("?view=ignored");
+  });
+
   describe("month picker", () => {
     it("opens on the selected month and applies another one, in the address", async () => {
       api.transactions = [transaction({ date: "2025-12-10" })];
@@ -734,7 +751,7 @@ describe("transactions to review", () => {
 
   it("points them out and shows the ones of every month", async () => {
     const user = await open("?month=2026-01");
-    expect(main().getByRole("tab", { name: "Todos 2" })).toHaveAttribute("aria-selected", "true");
+    expect(main().getByRole("tab", { name: "Gastos 2" })).toHaveAttribute("aria-selected", "true");
     expect(main().getByText("2 lançamentos para revisar")).toBeInTheDocument();
     expect(row("Assinatura")).toHaveTextContent("Não aparece mais no banco");
     expect(row("Mercado Exemplo")).not.toHaveTextContent("Não aparece mais no banco");
@@ -751,7 +768,7 @@ describe("transactions to review", () => {
     expect(main().queryByText("2 lançamentos para revisar")).not.toBeInTheDocument();
     expect(address()).toBe("?month=2026-01&view=review");
 
-    await user.click(main().getByRole("tab", { name: /^Todos/ }));
+    await user.click(main().getByRole("tab", { name: /^Gastos/ }));
     expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
   });
 

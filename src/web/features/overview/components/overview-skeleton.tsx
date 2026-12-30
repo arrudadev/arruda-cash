@@ -1,24 +1,26 @@
 import { cn } from "cn";
 import { Skeleton } from "@/global/components/ui/skeleton";
 
-const cards = ["spent", "committed"];
+const cards = ["spent", "everyday", "committed"];
 const rows = ["first", "second", "third", "fourth"];
 const bars = ["h-20", "h-24", "h-28", "h-16", "h-24", "h-32", "h-20", "h-28", "h-24", "h-32"];
 
 export function OverviewSkeleton() {
   return (
     <div role="status" aria-label="Carregando" className="flex flex-col gap-4 md:gap-6">
-      <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
-        {cards.map((card) => (
-          <div
-            key={card}
-            className="flex flex-col gap-2 rounded-xl border bg-card p-4 md:px-3 lg:px-6"
-          >
-            <Skeleton className="h-3 w-32" />
-            <Skeleton className="h-10 w-40" />
-            <Skeleton className="h-3 w-48" />
-          </div>
-        ))}
+      <div className="@container">
+        <div className="grid gap-4 lg:gap-6 @lg:grid-cols-2 @3xl:grid-cols-3">
+          {cards.map((card) => (
+            <div
+              key={card}
+              className="flex flex-col gap-2 rounded-xl border bg-card p-4 md:px-3 lg:px-6 @lg:first:col-span-2 @3xl:first:col-span-1"
+            >
+              <Skeleton className="h-3 w-32 max-w-full" />
+              <Skeleton className="h-10 w-40 max-w-full" />
+              <Skeleton className="h-3 w-48 max-w-full" />
+            </div>
+          ))}
+        </div>
       </div>
       <Rows />
       <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">

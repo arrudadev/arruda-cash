@@ -3,6 +3,7 @@ import { validate } from "@worker/platform/http/validate";
 import { createFactory } from "hono/factory";
 import { z } from "zod";
 import { ignoredReasons } from "./ignored-reasons";
+import { transactionTypes } from "./transaction-types";
 import type { TransactionsService } from "./transactions.service";
 
 const factory = createFactory<AuthenticatedEnv>();
@@ -19,6 +20,7 @@ const searchSchema = z.object({
   pageSize: z.literal([25, 50, 100]).default(25),
   accountId: z.uuid().optional(),
   category: z.union([z.uuid(), z.literal("none")]).optional(),
+  type: z.enum(transactionTypes).optional(),
   text: z.string().trim().max(100).optional(),
   sort: z
     .strictObject({
