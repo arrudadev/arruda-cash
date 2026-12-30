@@ -146,7 +146,7 @@ describe("overview panel", () => {
     expect(totalOf("Sem categoria")).toBe("R$ 20,00Gastos em janeiro");
     expect(listed(panel)).toEqual(["Padaria ExemploSem categoria−R$ 20,0015/01"]);
     expect(
-      panel.getByText("1 lançamento a revisar fica fora da soma e desta lista."),
+      panel.getByText("1 lançamento não aparece mais no banco e fica fora da soma e desta lista."),
     ).toBeInTheDocument();
     expect(searches()).toMatchObject([{ category: "none" }]);
   });
@@ -166,7 +166,9 @@ describe("overview panel", () => {
     expect(listed(panel)).toEqual([]);
     expect(panel.getByText("Nada entra nesta soma em janeiro.")).toBeInTheDocument();
     expect(
-      panel.getByText("2 lançamentos a revisar ficam fora da soma e desta lista."),
+      panel.getByText(
+        "2 lançamentos não aparecem mais no banco e ficam fora da soma e desta lista.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -374,12 +376,14 @@ describe("overview panel", () => {
     const user = await open();
     const panel = await openCategory(user, "Mercado");
 
-    expect(panel.queryByText(/a revisar/)).not.toBeInTheDocument();
+    expect(panel.queryByText(/no banco/)).not.toBeInTheDocument();
 
     await user.click(panel.getByRole("button", { name: "Carregar mais" }));
 
     expect(
-      await panel.findByText("2 lançamentos a revisar ficam fora da soma e desta lista."),
+      await panel.findByText(
+        "2 lançamentos não aparecem mais no banco e ficam fora da soma e desta lista.",
+      ),
     ).toBeInTheDocument();
   });
 

@@ -222,8 +222,11 @@ function Transactions({ query, month, categories, accounts, onOpen }: Transactio
       {/* The pages not loaded yet may have more of them. */}
       {!hasNextPage && waiting > 0 && (
         <p className="text-muted-foreground">
-          {plural(waiting, "lançamento", "lançamentos")} a revisar{" "}
-          {waiting === 1 ? "fica" : "ficam"} fora da soma e desta lista.
+          {plural(waiting, "lançamento", "lançamentos")}{" "}
+          {waiting === 1
+            ? "não aparece mais no banco e fica"
+            : "não aparecem mais no banco e ficam"}{" "}
+          fora da soma e desta lista.
         </p>
       )}
       {isError ? (
