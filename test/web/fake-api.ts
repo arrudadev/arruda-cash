@@ -93,7 +93,9 @@ export function fakeApi(initial: AccountsOverview = overview()) {
         return Response.json(monthOverview(api.transactions, month, until));
       }
       if (path === "/api/transactions/search") {
-        return Response.json(search(api.transactions, JSON.parse(String(init?.body))));
+        return Response.json(
+          search(api.transactions, JSON.parse(String(init?.body)), api.categories),
+        );
       }
       const [, categoryPath, categoryId] = path.match(/^\/api\/categories(\/([^/]+))?$/) ?? [];
       if (categoryPath !== undefined || path === "/api/categories") {

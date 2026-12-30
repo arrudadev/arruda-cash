@@ -3,6 +3,7 @@ import type { CategoriesService } from "@worker/modules/categories/categories.se
 import { NotFoundError } from "@worker/platform/http/app-error";
 import type { IgnoredReason } from "./ignored-reasons";
 import { toSearchText } from "./search-text";
+import type { TransactionType } from "./transaction-types";
 import type {
   Correction,
   TransactionOrder,
@@ -16,6 +17,7 @@ export interface TransactionSearch
   pageSize: number;
   text?: string | undefined;
   sort?: TransactionSort | undefined;
+  type?: TransactionType | undefined;
 }
 
 export interface TransactionSort {
@@ -83,9 +85,13 @@ export class TransactionsService {
 
   async search(
     userId: string,
-    { view, month, page, pageSize, accountId, category, text, sort }: TransactionSearch,
+    { view, month, page, pageSize, accountId, category, type, text, sort }: TransactionSearch,
   ): Promise<TransactionList> {
     const order = sort && (await this.orderOf(userId, sort));
+    const typeFilter = type && {
+      type,
+      commitmentIds: await this.categories.listCommitmentIds(userId),
+    };
     const { items, counts, hasAny, monthSummary, dayTotals } = await this.repository.search(
       userId,
       {
@@ -93,6 +99,7 @@ export class TransactionsService {
         month,
         accountId,
         category,
+        typeFilter,
         searchText: text && toSearchText(text),
         order,
         limit: pageSize,

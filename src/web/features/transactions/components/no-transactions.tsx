@@ -4,6 +4,7 @@ import { EmptyPage } from "@/global/components/empty-page";
 import { Button, buttonVariants } from "@/global/components/ui/button";
 import { formatMonth } from "@/global/lib/dates";
 import type { Search } from "../hooks/use-search";
+import type { TransactionType } from "../lib/transactions";
 
 export function NeverImported({ syncing }: { syncing: boolean }) {
   return (
@@ -33,6 +34,7 @@ interface NothingFoundProps {
 export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
   const { view, month, accountId, text } = search.search;
   const category = view === "ignored" ? undefined : search.search.category;
+  const type = view === "ignored" ? undefined : search.search.type;
   const where = {
     all: `Nada em ${formatMonth(month)}`,
     review: "Nada na revisão",
@@ -52,13 +54,13 @@ export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
       </EmptyPage>
     );
   }
-  if (accountId || category) {
+  if (accountId || category || type) {
     return (
       <EmptyPage
         icon={SearchX}
-        title={filteredTitle(accountId, category)}
+        title={filteredTitle(accountId, category, type)}
         description={
-          view === "review" && !category ? "Ela não tem nada para revisar." : `${where}.`
+          view === "review" && !category && !type ? "Ela não tem nada para revisar." : `${where}.`
         }
       >
         <Button variant="outline" onClick={search.clearFilters}>
@@ -91,9 +93,23 @@ export function NothingFound({ search, onClearSearch }: NothingFoundProps) {
   );
 }
 
-function filteredTitle(accountId: string | undefined, category: string | undefined) {
-  if (accountId && category) {
+const typeTitles: Record<TransactionType, string> = {
+  everyday: "Nenhum lançamento do dia a dia",
+  commitments: "Nenhum lançamento de compromisso",
+  installments: "Nenhuma parcela",
+  no_installments: "Nenhum lançamento sem parcelas",
+};
+
+function filteredTitle(
+  accountId: string | undefined,
+  category: string | undefined,
+  type: TransactionType | undefined,
+) {
+  if ([accountId, category, type].filter(Boolean).length > 1) {
     return "Nenhum lançamento com esses filtros";
+  }
+  if (type) {
+    return typeTitles[type];
   }
   if (category) {
     return category === "none"

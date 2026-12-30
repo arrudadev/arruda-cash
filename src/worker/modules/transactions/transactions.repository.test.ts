@@ -9,11 +9,13 @@ import { storedCorrections, storedTransactions } from "../../../../test/worker/s
 import { DestinationNotFoundError } from "../categories/categories.errors";
 import { type RuleResult, RulesRepository } from "./rules.repository";
 import { toMatchText, toSearchText } from "./search-text";
+import { type TransactionType, transactionTypes } from "./transaction-types";
 import {
   type TransactionData,
   type TransactionOrder,
   type TransactionQuery,
   TransactionsRepository,
+  type TypeFilter,
 } from "./transactions.repository";
 
 const repository = new TransactionsRepository(createDatabase(env.DB));
@@ -1470,6 +1472,115 @@ describe("search by description", () => {
     await expect(repository.search(other, query({ searchText: "padaria" }))).resolves.toMatchObject(
       { items: [], counts: { all: 0 }, dayTotals: [] },
     );
+  });
+});
+
+describe("search by type", () => {
+  async function typedScenario() {
+    const people = await scenario();
+    const { owner, account } = people;
+    const installment = { installmentNumber: 2, installmentTotal: 3 };
+    await repository.savePage(owner, account.id, "run-1", [
+      received({ description: "Bakery", date: "2026-03-09", amountCents: -100 }),
+      received({ description: "Rent", date: "2026-03-08", amountCents: -200 }),
+      received({ description: "Fridge", date: "2026-03-07", amountCents: -400, ...installment }),
+      received({ description: "Fridge back", date: "2026-03-06", amountCents: 30 }),
+      received({ description: "Rent back", date: "2026-03-05", amountCents: 50 }),
+      received({
+        description: "Numbered back",
+        date: "2026-03-04",
+        amountCents: 70,
+        ...installment,
+      }),
+      received({ description: "Ignored", date: "2026-03-03", ...installment }),
+    ]);
+    const stored = await storedTransactions(owner);
+    const idOf = (description: string) =>
+      stored.find((transaction) => transaction.description === description)?.id ?? "";
+    const rent = await createCategory(owner);
+    const market = await createCategory(owner);
+    for (const description of ["Rent", "Rent back"]) {
+      await repository.correct(owner, idOf(description), { categoryId: rent });
+    }
+    await repository.correct(owner, idOf("Fridge"), { categoryId: market });
+    await repository.correct(owner, idOf("Ignored"), { ignoredReason: "other" });
+    return { ...people, commitmentIds: [rent], market, idOf };
+  }
+
+  it.each<[TransactionType, string[]]>([
+    ["everyday", ["Bakery", "Fridge back"]],
+    ["commitments", ["Rent", "Fridge", "Rent back", "Numbered back"]],
+    ["installments", ["Fridge", "Numbered back"]],
+    ["no_installments", ["Bakery", "Rent", "Fridge back", "Rent back"]],
+  ])("lists and counts only the %s", async (type, expected) => {
+    const { owner, commitmentIds } = await typedScenario();
+
+    const result = await repository.search(owner, query({ typeFilter: { type, commitmentIds } }));
+
+    expect(descriptionsOf(result)).toEqual(expected);
+    expect(result.counts).toEqual({ all: expected.length, review: 0, ignored: 1 });
+  });
+
+  it("totals the days with the type, and the month without it", async () => {
+    const { owner, commitmentIds } = await typedScenario();
+
+    const result = await repository.search(
+      owner,
+      query({ typeFilter: { type: "everyday", commitmentIds } }),
+    );
+
+    expect(result.dayTotals).toEqual([
+      { date: "2026-03-09", spentCents: 100 },
+      { date: "2026-03-06", spentCents: -30 },
+    ]);
+    expect(result.monthSummary.spentCents).toBe(550);
+  });
+
+  it("takes everything for everyday when no category is marked", async () => {
+    const { owner } = await typedScenario();
+
+    const result = await repository.search(
+      owner,
+      query({ typeFilter: { type: "everyday", commitmentIds: [] } }),
+    );
+
+    expect(descriptionsOf(result)).toEqual(["Bakery", "Rent", "Fridge back", "Rent back"]);
+  });
+
+  it("joins the category", async () => {
+    const { owner, commitmentIds, market } = await typedScenario();
+
+    const result = await repository.search(
+      owner,
+      query({ category: market, typeFilter: { type: "everyday", commitmentIds } }),
+    );
+
+    expect(result.items).toEqual([]);
+  });
+
+  it("follows the type in what waits for review, and not in the ignored", async () => {
+    const { owner, commitmentIds, idOf } = await typedScenario();
+    await env.DB.prepare("UPDATE bank_transaction SET missing_since = 1000 WHERE id IN (?, ?)")
+      .bind(idOf("Bakery"), idOf("Rent"))
+      .run();
+    const typeFilter: TypeFilter = { type: "commitments", commitmentIds };
+
+    const review = await repository.search(owner, query({ view: "review", typeFilter }));
+    const ignored = await repository.search(
+      owner,
+      query({ view: "ignored", typeFilter: { type: "everyday", commitmentIds } }),
+    );
+
+    expect(descriptionsOf(review)).toEqual(["Rent"]);
+    expect(descriptionsOf(ignored)).toEqual(["Ignored"]);
+  });
+
+  it.each(transactionTypes)("does not list %s of another user", async (type) => {
+    const { other, commitmentIds } = await typedScenario();
+
+    const result = await repository.search(other, query({ typeFilter: { type, commitmentIds } }));
+
+    expect(result.items).toEqual([]);
   });
 });
 

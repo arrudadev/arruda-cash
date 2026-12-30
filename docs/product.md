@@ -36,6 +36,8 @@ appear with the card installments, to see how much of a month is already taken.
 | own month            | Conta em          | The month the user chose for a transaction to count in                              |
 | `commitment`         | Compromisso       | A fixed bill or a subscription typed by the user, with an estimated amount          |
 | installment          | Parcela           | One part of a card purchase, which the bank sends as a transaction of its own       |
+| `commitment` flag    | É compromisso     | The mark of a category whose transactions are all taken for commitments             |
+| everyday spending    | Dia a dia         | What counts in the totals and is neither an installment nor in a marked category    |
 | synchronization, run | Sincronização     | Reading the banks and importing what is new                                         |
 
 ## Screens
@@ -107,6 +109,19 @@ scroll away with the page, because the height of a phone is precious.
 - Saving a panel in which nothing changed saves nothing. If a rule was applied in another tab meanwhile, its result stays.
 - Deleting a category in use asks where its transactions and rules go. With "Sem categoria", its rules are deleted.
 - The own description only changes what is shown and searched. Rules and synchronizations use the one from the bank.
+
+### Everyday spending
+
+The person already knows their fixed bills, subscriptions and installments. What they want to watch is the rest, which is
+what they can still change during the month.
+
+- A category may be marked as a commitment, with "É compromisso" in its panel, off by default. Everything in it leaves the
+  everyday spending, in every month, at once. No rule or transaction is marked, and nothing is linked to the
+  [commitments](#commitments) typed by hand.
+- Every installment is a commitment, the first one too, whatever its category.
+- Everyday spending is what counts in the totals and is neither. What has no category is everyday spending.
+- A refund follows its own category and installment. So the refund of a purchase in installments, which the bank sends
+  without a number, lowers the everyday spending and not the commitments. That is accepted.
 
 ### The name of an installment
 
@@ -186,10 +201,14 @@ scroll away with the page, because the height of a phone is precious.
 - What is ignored is listed only in the "Ignorados" tab, because by default the person does not want to see it. The
   first tab has the other transactions of the month and is called "Gastos", as "Todos" would not be true of it. The tab
   of what is to review still has everything that waits, ignored or not, or one of them could not be answered.
+- The list has a filter by type: "Tudo", "Dia a dia", "Compromissos", "Só parcelas" and "Sem parcelas". "Dia a dia" and
+  "Compromissos" split the list by the [everyday spending](#everyday-spending), and the other two by the installments
+  alone. It joins the other filters, and the total of the month does not follow it. What waits for review is listed by it
+  too, although it does not count, as with "Sem categoria".
 - Search only looks inside the open month.
 - With a sort, the list is not divided by day and has no day totals.
-- A category filter or sort has no effect in "Ignorados", where nothing has a category. Both stay in the address and come
-  back in the other tabs.
+- A category filter or sort has no effect in "Ignorados", where nothing has a category, and neither has the filter by
+  type. They stay in the address and come back in the other tabs.
 - Between 768 and 1023 px the account column is hidden, and there is no control to sort by it.
 
 ### Commitments

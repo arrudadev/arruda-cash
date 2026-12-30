@@ -1,9 +1,11 @@
+import type { Category } from "@/features/categories/lib/categories";
 import {
   countedMonth,
   type MonthSummary,
   type Transaction,
   type TransactionResults,
   type TransactionSearch,
+  type TransactionType,
 } from "@/features/transactions/lib/transactions";
 
 export function transaction(changes: Partial<Transaction> = {}): Transaction {
@@ -31,7 +33,8 @@ export function transactions(count: number, changes: Partial<Transaction> = {}) 
 
 export function search(
   all: Transaction[],
-  { view, month, page, pageSize, accountId, category, text, sort }: TransactionSearch,
+  { view, month, page, pageSize, accountId, category, type, text, sort }: TransactionSearch,
+  categories: Category[] = [],
 ): TransactionResults {
   const matching = all.filter(
     (item) =>
@@ -43,10 +46,11 @@ export function search(
   );
   const categorized = matching.filter(
     (item) =>
-      !category ||
-      (category === "none"
-        ? !item.categoryId && !item.ignoredReason
-        : item.categoryId === category),
+      (!type || isOfType(item, type, categories)) &&
+      (!category ||
+        (category === "none"
+          ? !item.categoryId && !item.ignoredReason
+          : item.categoryId === category)),
   );
   const counted = (item: Transaction) => countedMonth(item) === month;
   const ofMonth = categorized.filter((item) => counted(item) && !item.ignoredReason);
@@ -77,6 +81,18 @@ export function search(
     monthSummary: summarize(month, wholeMonth),
     dayTotals,
   };
+}
+
+export function isOfType(item: Transaction, type: TransactionType, categories: Category[]) {
+  const installment = !!item.installment;
+  const committed =
+    installment || categories.some(({ id, commitment }) => commitment && id === item.categoryId);
+  return {
+    everyday: !committed,
+    commitments: committed,
+    installments: installment,
+    no_installments: !installment,
+  }[type];
 }
 
 const counts = ({ needsReview, ignoredReason }: Transaction) => !needsReview && !ignoredReason;

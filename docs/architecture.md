@@ -292,6 +292,18 @@ list, so they never disagree with it:
 
 Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
 
+### Everyday spending
+
+A category has a `commitment` flag, and nothing about it is stored in the transactions, so changing it changes every month
+at once. `ofType`, in `TransactionsRepository`, is the one definition of what is a commitment: an installment, or what is
+in one of the marked categories. The list and the [overview](#overview) both take it from there.
+
+- `categories` owns the flag, so `transactions` asks `CategoriesService.listCommitmentIds`, and the repository receives the
+  IDs in one JSON parameter.
+- `POST /api/transactions/search` may receive a `type`: `everyday`, `commitments`, `installments` or `no_installments`. It
+  filters like the category, and the tab of the ignored leaves both out.
+- A category saved in the web app invalidates what shows transactions, through `refresh.ts`, of `transactions`.
+
 ### Sorting
 
 `POST /api/transactions/search` may receive a `sort`, with a `key` of `description`, `category`, `account` or `amount`
