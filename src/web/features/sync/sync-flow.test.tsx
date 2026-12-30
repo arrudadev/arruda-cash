@@ -168,7 +168,8 @@ describe("sync flow", () => {
     [{ added: 8 }, [bank({ status: "expired", active: false })], "8 lançamentos novos"],
   ] as const)("tells how it ended: %j", async (status, banks, text) => {
     api.overview = overview({ banks: [...banks] });
-    await open("/", { state: "running" });
+    // A page without notices of its own, so that the text can only be of the toast.
+    await open("/more", { state: "running" });
 
     await finish(status as Partial<SyncStatus>);
 

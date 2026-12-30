@@ -1,0 +1,407 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
+import { createMemoryRouter } from "react-router";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "@/routes";
+import { overview as accountsOverview, bank } from "../../../../test/web/accounts-fixtures";
+import { category } from "../../../../test/web/categories-fixtures";
+import { commitment, installment } from "../../../../test/web/commitments-fixtures";
+import { fakeApi } from "../../../../test/web/fake-api";
+import { renderRouter } from "../../../../test/web/render-app";
+import { syncStatus } from "../../../../test/web/sync-fixtures";
+import { transaction } from "../../../../test/web/transactions-fixtures";
+import { stubMobileViewport } from "../../../../test/web/viewport";
+
+let api: ReturnType<typeof fakeApi>;
+let router: ReturnType<typeof createMemoryRouter>;
+
+// The auth client captures `fetch` on import, so it has to be replaced before that.
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", mock);
+  return mock;
+});
+
+beforeEach(() => {
+  vi.setSystemTime(new Date(2026, 0, 20, 12));
+  api = fakeApi();
+  api.categories = [category(), category({ id: "category-2", name: "Lazer", color: "teal" })];
+  api.transactions = [
+    transaction({ id: "1", amountCents: -30000, categoryId: "category-1" }),
+    transaction({ id: "2", amountCents: -10000, categoryId: "category-2" }),
+    transaction({ id: "3", amountCents: -5000, description: "Padaria Exemplo" }),
+    transaction({ id: "4", amountCents: -5000 }),
+    transaction({ id: "5", date: "2025-12-10", amountCents: -20000, categoryId: "category-1" }),
+    transaction({ id: "6", date: "2025-12-11", amountCents: -4000, needsReview: true }),
+  ];
+  api.commitments = [commitment()];
+  api.installments = [installment()];
+  fetchMock.mockImplementation(api.fetch);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  toast.dismiss();
+});
+
+const loaded = () =>
+  waitFor(() => {
+    expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument();
+    expect(document.querySelector("[aria-busy=true]")).not.toBeInTheDocument();
+  });
+
+async function open(address = "/") {
+  router = createMemoryRouter(routes, { initialEntries: [address] });
+  const user = renderRouter(router);
+  await screen.findByRole("heading", { level: 1 });
+  await loaded();
+  return user;
+}
+
+const main = () => within(screen.getByRole("main"));
+const location = () => router.state.location.pathname + router.state.location.search;
+const spent = (month = "janeiro") =>
+  main().getByRole("link", { name: new RegExp(`^Gastos em ${month}`) });
+const committed = (month = "janeiro") =>
+  main().getByRole("link", { name: new RegExp(`^Comprometido em ${month}`) });
+const categories = () => within(main().getByRole("region", { name: "Por categoria" }));
+const rows = () =>
+  categories()
+    .getAllByRole("listitem")
+    .map((item) => item.textContent?.replace(/\s/g, " "));
+const asked = () => api.requests.map(({ path }) => path);
+
+async function chooseMonth(user: UserEvent, month: string) {
+  await user.click(screen.getByRole("button", { name: /^Mês: / }));
+  const months = within(await screen.findByRole("dialog", { name: "Escolher mês" }));
+  await user.click(months.getByRole("button", { name: month }));
+  await loaded();
+}
+
+describe("overview page", () => {
+  it("shows gray blocks while loading", async () => {
+    api.respond("GET /api/overview", () => new Promise<Response>(() => {}));
+    router = createMemoryRouter(routes, { initialEntries: ["/"] });
+    renderRouter(router);
+
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Visão geral");
+    expect(main().getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+  });
+
+  it.each(["overview", "commitments", "categories", "accounts"])(
+    "offers to try again when the %s do not load",
+    async (path) => {
+      api.fail(`GET /api/${path}`, 400);
+      const user = await open();
+      api.responses.clear();
+
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+      expect(await categories().findByRole("link", { name: /^Mercado/ })).toBeInTheDocument();
+    },
+  );
+
+  it("asks for the current month and shows what was spent apart from what is committed", async () => {
+    await open();
+
+    expect(asked()).toContain("/api/overview?month=2026-01");
+    expect(asked()).toContain("/api/commitments?month=2026-01");
+    expect(spent()).toHaveTextContent("R$ 500,00");
+    expect(spent()).toHaveTextContent("Dezembro fechou em R$ 200,00.");
+    expect(committed()).toHaveTextContent("R$ 2.189,90");
+    expect(committed()).toHaveTextContent(
+      "R$ 2.100,00 em contas fixas, R$ 0,00 em assinaturas e R$ 89,90 em parcelas.",
+    );
+    expect(screen.getByRole("button", { name: "Mês: janeiro de 2026" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [-30000, "R$ 100,00 a mais que em novembro."],
+    [-10000, "R$ 100,00 a menos que em novembro."],
+    [-20000, "Igual a novembro."],
+  ])("compares a month that is over, of %i cents", async (amountCents, text) => {
+    api.transactions = [
+      transaction({ id: "1", date: "2025-12-10", amountCents }),
+      transaction({ id: "2", date: "2025-11-10", amountCents: -20000 }),
+    ];
+
+    await open("/?month=2025-12");
+
+    expect(spent("dezembro")).toHaveTextContent(text);
+  });
+
+  it.each([
+    ["a month to come", "/?month=2026-02", "fevereiro"],
+    ["a month with nothing before it", "/?month=2025-12", "dezembro"],
+  ])("compares nothing in %s", async (_, address, month) => {
+    api.transactions = [transaction({ date: "2025-12-10" })];
+
+    await open(address);
+
+    expect(spent(month)).not.toHaveTextContent(/fechou|que em|Igual/);
+  });
+
+  it("changes the month, which goes to the address unless it is the current one", async () => {
+    const user = await open();
+
+    await chooseMonth(user, "fevereiro de 2026");
+
+    expect(location()).toBe("/?month=2026-02");
+    expect(asked()).toContain("/api/overview?month=2026-02");
+    expect(spent("fevereiro")).toBeInTheDocument();
+
+    await chooseMonth(user, "janeiro de 2026");
+
+    expect(location()).toBe("/");
+  });
+
+  it("dims the month shown while the next one loads", async () => {
+    const user = await open("/?month=2025-12");
+    api.respond("GET /api/overview", () => new Promise<Response>(() => {}));
+
+    await user.click(screen.getByRole("button", { name: /^Mês: / }));
+    const months = within(await screen.findByRole("dialog", { name: "Escolher mês" }));
+    await user.click(months.getByRole("button", { name: "novembro de 2025" }));
+
+    expect(location()).toBe("/?month=2025-11");
+    expect(spent("dezembro")).toBeInTheDocument();
+    expect(document.querySelector("[aria-busy=true]")).toBeInTheDocument();
+  });
+
+  it("lists the categories from the biggest, with the month before", async () => {
+    await open();
+
+    expect(rows()).toEqual([
+      "MercadoR$ 300,0060%Em dezembro: R$ 200,00",
+      "LazerR$ 100,0020%Em dezembro: R$ 0,00",
+      "Sem categoriaR$ 100,0020%Em dezembro: R$ 0,00",
+    ]);
+  });
+
+  it("shows what gave money back with a plus and no share, and what only had the month before", async () => {
+    api.transactions = [
+      transaction({ id: "1", amountCents: 2500, categoryId: "category-1" }),
+      transaction({ id: "2", date: "2025-12-10", amountCents: -900, categoryId: "category-2" }),
+      transaction({ id: "3", amountCents: -1000 }),
+    ];
+
+    await open();
+
+    expect(rows()).toEqual([
+      "Sem categoriaR$ 10,00100%Em dezembro: R$ 0,00",
+      "LazerR$ 0,000%Em dezembro: R$ 9,00",
+      "Mercado+R$ 25,00Em dezembro: R$ 0,00",
+    ]);
+  });
+
+  it("opens with the eight biggest categories and shows all of them", async () => {
+    api.categories = Array.from({ length: 10 }, (_, index) =>
+      category({ id: `c-${index}`, name: `Categoria ${index}` }),
+    );
+    api.transactions = api.categories.map(({ id }, index) =>
+      transaction({ id, categoryId: id, amountCents: -(1000 - index) }),
+    );
+    const user = await open();
+
+    expect(rows()).toHaveLength(8);
+    await user.click(categories().getByRole("button", { name: "Mostrar todas (10)" }));
+    expect(rows()).toHaveLength(10);
+    await user.click(categories().getByRole("button", { name: "Mostrar só 8" }));
+    expect(rows()).toHaveLength(8);
+  });
+
+  it("has no button to show all of eight categories or less", async () => {
+    await open();
+
+    expect(categories().queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["what was spent", () => spent(), "/transactions?month=2026-01", "Lançamentos"],
+    ["what is committed", () => committed(), "/commitments?month=2026-01", "Compromissos"],
+    [
+      "a category",
+      () => categories().getByRole("link", { name: /^Mercado/ }),
+      "/transactions?month=2026-01&category=category-1",
+      "Lançamentos",
+    ],
+    [
+      "what has no category",
+      () => categories().getByRole("link", { name: /^Sem categoria/ }),
+      "/transactions?month=2026-01&category=none",
+      "Lançamentos",
+    ],
+    [
+      "Categorizar",
+      () => main().getByRole("link", { name: "Categorizar" }),
+      "/transactions?month=2026-01&category=none",
+      "Lançamentos",
+    ],
+    [
+      "Revisar",
+      () => main().getByRole("link", { name: "Revisar" }),
+      "/transactions?month=2026-01&view=review",
+      "Lançamentos",
+    ],
+  ])("goes from %s to its list", async (_, link, address, title) => {
+    const user = await open();
+
+    await user.click(link());
+
+    expect(location()).toBe(address);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
+  });
+
+  it("tells what is pending", async () => {
+    await open();
+
+    expect(main().getByText("2 lançamentos sem categoria e 1 para revisar")).toBeInTheDocument();
+  });
+
+  it("only offers to categorize when there is nothing to review", async () => {
+    api.transactions = [transaction()];
+
+    await open();
+
+    expect(main().getByText("1 lançamento sem categoria")).toBeInTheDocument();
+    expect(main().getByRole("link", { name: "Categorizar" })).toBeInTheDocument();
+    expect(main().queryByRole("link", { name: "Revisar" })).not.toBeInTheDocument();
+  });
+
+  it("only offers to review when everything has a category", async () => {
+    api.transactions = [
+      transaction({ id: "1", categoryId: "category-1" }),
+      transaction({ id: "2", needsReview: true }),
+    ];
+
+    await open();
+
+    expect(main().getByText("1 lançamento para revisar")).toBeInTheDocument();
+    expect(main().queryByRole("link", { name: "Categorizar" })).not.toBeInTheDocument();
+  });
+
+  it("says nothing when nothing is pending", async () => {
+    api.transactions = [transaction({ categoryId: "category-1" })];
+
+    await open();
+
+    expect(main().queryByText(/sem categoria|para revisar/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the totals in a month with nothing, in place of the panels", async () => {
+    await open("/?month=2025-10");
+
+    expect(spent("outubro")).toHaveTextContent("R$ 0,00");
+    expect(committed("outubro")).toBeInTheDocument();
+    expect(
+      main().getByRole("heading", { name: "Nenhum lançamento em outubro de 2025" }),
+    ).toBeInTheDocument();
+    expect(main().queryByRole("region", { name: "Por categoria" })).not.toBeInTheDocument();
+  });
+
+  it("shows the new numbers after a transaction is corrected", async () => {
+    const user = await open();
+    await user.click(main().getByRole("link", { name: "Categorizar" }));
+    await user.click(await screen.findByRole("button", { name: "Padaria Exemplo" }));
+    const panel = within(await screen.findByRole("dialog"));
+    await user.click(panel.getByRole("combobox", { name: "Categoria" }));
+    await user.click(await screen.findByRole("option", { name: "Lazer" }));
+    await user.click(panel.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const sidebar = within(screen.getByRole("navigation", { name: "Menu lateral" }));
+    await user.click(sidebar.getByRole("link", { name: "Visão geral" }));
+    await loaded();
+
+    await waitFor(() =>
+      expect(main().getByText("1 lançamento sem categoria e 1 para revisar")).toBeInTheDocument(),
+    );
+    expect(rows()[1]).toBe("LazerR$ 150,0030%Em dezembro: R$ 0,00");
+  });
+});
+
+describe("overview before the first import", () => {
+  beforeEach(() => {
+    api.transactions = [];
+  });
+
+  it("only invites to choose the accounts, even when the rest does not load", async () => {
+    api.fail("GET /api/commitments", 400);
+    api.fail("GET /api/categories", 400);
+
+    const user = await open();
+
+    expect(
+      main().getByRole("heading", { name: "Suas despesas aparecem aqui" }),
+    ).toBeInTheDocument();
+    expect(main().queryByRole("button", { name: /^Mês: / })).not.toBeInTheDocument();
+    expect(main().queryByText(/R\$/)).not.toBeInTheDocument();
+
+    await user.click(main().getByRole("link", { name: "Escolher contas" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bancos e cartões");
+  });
+
+  it("says that the first synchronization is running", async () => {
+    api.sync = syncStatus({ state: "running", lastCompletedAt: null });
+
+    await open();
+
+    expect(main().getByText("Elas aparecem quando a sincronização terminar.")).toBeInTheDocument();
+    expect(main().queryByRole("link", { name: "Escolher contas" })).not.toBeInTheDocument();
+  });
+});
+
+describe("overview synchronization", () => {
+  it("tells when the last one was and starts another", async () => {
+    const user = await open();
+
+    expect(main().getByText(/^Sincronizado hoje/)).toBeInTheDocument();
+    await user.click(main().getByRole("button", { name: "Sincronizar" }));
+
+    await waitFor(() => expect(main().getByRole("button", { name: "Sincronizar" })).toBeDisabled());
+    expect(main().getByText(/A tela é atualizada no fim\./)).toBeInTheDocument();
+  });
+
+  it("tells which bank was not updated", async () => {
+    api.overview = accountsOverview({ banks: [bank({ status: "expired" })] });
+
+    await open();
+
+    expect(main().getByText("Não foi possível atualizar: Banco Exemplo")).toBeInTheDocument();
+  });
+
+  it("has no button before the accounts are chosen", async () => {
+    api.overview = accountsOverview({ firstChoice: true });
+
+    await open();
+
+    expect(main().queryByRole("button", { name: "Sincronizar" })).not.toBeInTheDocument();
+  });
+
+  it("shows the new numbers when it ends", async () => {
+    api.sync = syncStatus({ state: "running" });
+    await open();
+    api.transactions = [...api.transactions, transaction({ id: "new", amountCents: -100 })];
+    api.sync = syncStatus({ added: 1 });
+
+    await waitFor(() => expect(spent()).toHaveTextContent("R$ 501,00"), { timeout: 5000 });
+  }, 10_000);
+});
+
+describe("overview on mobile", () => {
+  it("has the month and the last synchronization under the title", async () => {
+    stubMobileViewport();
+    const user = await open("/?month=2025-12");
+
+    expect(main().getByText(/^Sincronizado hoje/)).toBeInTheDocument();
+    expect(main().getByRole("button", { name: "Sincronizar" })).toHaveTextContent("");
+    expect(spent("dezembro")).toHaveTextContent("R$ 200,00");
+    await chooseMonth(user, "novembro de 2025");
+
+    expect(location()).toBe("/?month=2025-11");
+    expect(
+      main().getByRole("heading", { name: "Nenhum lançamento em novembro de 2025" }),
+    ).toBeInTheDocument();
+  });
+});

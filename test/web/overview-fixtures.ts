@@ -1,0 +1,28 @@
+import type { Overview } from "@/features/overview/lib/overview";
+import type { Transaction } from "@/features/transactions/lib/transactions";
+import { addMonths } from "@/global/lib/dates";
+
+export function monthOverview(all: Transaction[], month: string): Overview {
+  const countedIn = (of: string) =>
+    all.filter((item) => item.date.startsWith(of) && !item.needsReview && !item.ignoredReason);
+  const current = countedIn(month);
+  const previous = countedIn(addMonths(month, -1));
+  const spentIn = (items: Transaction[]) =>
+    items.reduce((total, { amountCents }) => total - amountCents, 0);
+  const ids = [...new Set([...current, ...previous].map(({ categoryId }) => categoryId))];
+  const of = (id: string | null) => (item: Transaction) => item.categoryId === id;
+
+  return {
+    hasAny: all.length > 0,
+    spentCents: spentIn(current),
+    previousSpentCents: previous.length ? spentIn(previous) : null,
+    count: current.length,
+    categories: ids.map((categoryId) => ({
+      categoryId,
+      spentCents: spentIn(current.filter(of(categoryId))),
+      previousSpentCents: spentIn(previous.filter(of(categoryId))),
+    })),
+    uncategorized: current.filter(of(null)).length,
+    review: all.filter(({ needsReview }) => needsReview).length,
+  };
+}
