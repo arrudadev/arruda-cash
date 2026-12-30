@@ -296,7 +296,9 @@ list, so they never disagree with it:
   listed, and how many of those listed are not. The web app only shows it when something narrowed the list, and shows no
   sum when nothing listed counts.
 - `dayTotals` is always empty. The app left open during a deploy still reads it, from when the list was divided by day,
-  so the controller sends it until no such app may be open.
+  so the controller sends it until no such app may be open. Its texts are not kept right: until reloaded, it says that
+  all of `counts.review` left the bank, although some may only have no category. Nothing is lost by it, because it opens
+  those in the ordinary panel, and keeping the text would take a second count of the review in the API.
 
 Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
 
