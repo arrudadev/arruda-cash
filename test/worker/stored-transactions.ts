@@ -13,6 +13,8 @@ export interface StoredTransaction {
   match_text: string;
   own_description: string | null;
   own_search_text: string | null;
+  own_month: string | null;
+  month: string;
   installment_number: number | null;
   installment_total: number | null;
   first_seen_run_id: string;

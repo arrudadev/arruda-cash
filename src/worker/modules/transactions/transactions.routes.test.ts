@@ -108,6 +108,7 @@ describe("POST /api/transactions/search", () => {
           date: "2026-03-10",
           description: "Loja Fictícia",
           ownDescription: null,
+          ownMonth: null,
           amountCents: -1000,
           accountId,
           installment: { number: 3, total: 10 },
@@ -518,6 +519,68 @@ describe("PUT /api/transactions/:id/description", () => {
 
   it("refuses an ID in another format", async () => {
     expect((await rename(ana, "1", { description: "Padaria" })).status).toBe(400);
+  });
+});
+
+describe("PUT /api/transactions/:id/month", () => {
+  const move = (person: Person, id: string, body: unknown) =>
+    call(person, "PUT", `/${id}/month`, body);
+
+  it("counts it in the chosen month, with the date the bank sent", async () => {
+    const id = await saveOne();
+
+    expect((await move(ana, id, { month: "2026-04" })).status).toBe(204);
+
+    await expect(search(ana, { month: "2026-04" })).resolves.toMatchObject({
+      items: [{ id, date: "2026-03-10", ownMonth: "2026-04" }],
+      monthSummary: { spentCents: 1000 },
+    });
+    await expect(search(ana)).resolves.toMatchObject({ items: [], monthSummary: noSummary });
+    await expect(search(bia, { month: "2026-04" })).resolves.toMatchObject({ items: [] });
+  });
+
+  it.each([null, "2026-03"])("goes back to the month of the date with %j", async (month) => {
+    const id = await saveOne();
+    await move(ana, id, { month: "2026-04" });
+
+    expect((await move(ana, id, { month })).status).toBe(204);
+
+    await expect(search(ana)).resolves.toMatchObject({ items: [{ id, ownMonth: null }] });
+  });
+
+  it("answers the same for a transaction of another user, in review or that does not exist", async () => {
+    const id = await saveOne();
+    await move(ana, id, { month: "2026-04" });
+    const inReview = await saveInReview();
+    const before = await storedTransactions(ana.id);
+    const body = { month: "2026-05" };
+
+    const responses = [
+      await move(bia, id, body),
+      await move(bia, id, { month: null }),
+      await move(ana, inReview, body),
+      await move(ana, crypto.randomUUID(), body),
+    ];
+
+    expect(responses.map(({ status }) => status)).toEqual([404, 404, 404, 404]);
+    const [first, ...others] = await Promise.all(responses.map(errorOf));
+    expect(others).toEqual([first, first, first]);
+    await expect(storedTransactions(ana.id)).resolves.toEqual(before);
+  });
+
+  it.each([
+    ["nothing", {}],
+    ["a month that does not exist", { month: "2026-13" }],
+    ["a day", { month: "2026-04-01" }],
+    ["a user", { month: "2026-04", userId: "someone" }],
+  ])("refuses %s", async (_, body) => {
+    const response = await move(ana, await saveOne(), body);
+
+    expect(response.status).toBe(400);
+  });
+
+  it("refuses an ID in another format", async () => {
+    expect((await move(ana, "1", { month: "2026-04" })).status).toBe(400);
   });
 });
 

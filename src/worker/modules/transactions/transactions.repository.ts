@@ -46,6 +46,7 @@ export const listedColumns = {
   date: bankTransaction.date,
   description: bankTransaction.description,
   ownDescription: bankTransaction.ownDescription,
+  ownMonth: bankTransaction.ownMonth,
   amountCents: bankTransaction.amountCents,
   accountId: bankTransaction.accountId,
   installmentNumber: bankTransaction.installmentNumber,
@@ -142,7 +143,7 @@ export class TransactionsRepository {
           SELECT
             value ->> 'id', ${userId}, ${accountId}, value ->> 'pluggyTransactionId',
             value ->> 'date', value ->> 'occurredAt', value ->> 'amountCents',
-            value ->> 'description', value ->> 'searchText', value ->> 'matchText', NULL, NULL,
+            value ->> 'description', value ->> 'searchText', value ->> 'matchText', NULL, NULL, NULL,
             value ->> 'installmentNumber', value ->> 'installmentTotal', ${runId}, ${runId}, ${now},
             NULL, NULL, ${now}, ${now}
           FROM json_each(${rows})
@@ -184,7 +185,7 @@ export class TransactionsRepository {
       accountId ? eq(bankTransaction.accountId, accountId) : undefined,
       searchText ? described(searchText) : undefined,
     );
-    const inMonth = datedIn(month);
+    const inMonth = countedIn(month);
     const categorized = category ? inCategory(category) : undefined;
     const views = {
       all: and(inMonth, categorized),
@@ -293,7 +294,7 @@ export class TransactionsRepository {
       .where(
         and(
           eq(bankTransaction.userId, userId),
-          datedIn(month),
+          countedIn(month),
           isNotNull(bankTransaction.installmentTotal),
           lt(bankTransaction.amountCents, 0),
           inTotals,
@@ -329,11 +330,7 @@ export class TransactionsRepository {
         INSERT INTO transaction_correction (transaction_id, user_id, category_id, ignored_reason, source)
         SELECT id, user_id, ${categoryId}, ${ignoredReason}, 'user'
         FROM ${bankTransaction}
-        WHERE ${and(
-          eq(bankTransaction.id, id),
-          eq(bankTransaction.userId, userId),
-          isNull(bankTransaction.missingSince),
-        )}
+        WHERE ${correctableOf(userId, id)}
         ON CONFLICT (transaction_id) DO UPDATE SET
           category_id = excluded.category_id,
           ignored_reason = excluded.ignored_reason,
@@ -366,15 +363,25 @@ export class TransactionsRepository {
         ownDescription: sql`CASE WHEN ${differs} THEN ${description} END`,
         ownSearchText: sql`CASE WHEN ${differs} THEN ${name?.searchText ?? null} END`,
       })
-      .where(
-        and(
-          eq(bankTransaction.id, id),
-          eq(bankTransaction.userId, userId),
-          isNull(bankTransaction.missingSince),
-        ),
-      )
+      .where(correctableOf(userId, id))
       .returning({ id: bankTransaction.id });
     return renamed.length > 0;
+  }
+
+  /**
+   * `null`, or the month of its date, goes back to that one. `false` when the user has no such transaction, or still
+   * has to review it.
+   */
+  async moveToMonth(userId: string, id: string, month: string | null) {
+    const moved = await this.database
+      .update(bankTransaction)
+      // Compared in the statement, so that a sync cannot change the date in between.
+      .set({
+        ownMonth: sql`CASE WHEN ${month} <> substr(${bankTransaction.date}, 1, 7) THEN ${month} END`,
+      })
+      .where(correctableOf(userId, id))
+      .returning({ id: bankTransaction.id });
+    return moved.length > 0;
   }
 
   countByCategory(userId: string) {
@@ -563,27 +570,26 @@ export class TransactionsRepository {
             ),
           ),
         ),
-      // Also before the delete. A name that the record that stays already has wins.
+      // Also before the delete. A name or a month that the record that stays already has wins.
       this.database
         .update(bankTransaction)
         .set({
-          ownDescription: sql`replacement.own_description`,
-          ownSearchText: sql`replacement.own_search_text`,
+          ownDescription: sql`coalesce(${bankTransaction.ownDescription}, replacement.own_description)`,
+          ownSearchText: sql`coalesce(${bankTransaction.ownSearchText}, replacement.own_search_text)`,
+          ownMonth: sql`coalesce(${bankTransaction.ownMonth}, replacement.own_month)`,
         })
         .from(sql`(
-          SELECT DISTINCT pair.value ->> 'id' AS id, duplicate.own_description, duplicate.own_search_text
+          SELECT DISTINCT
+            pair.value ->> 'id' AS id,
+            duplicate.own_description,
+            duplicate.own_search_text,
+            duplicate.own_month
           FROM json_each(${replaced}) AS pair
           JOIN bank_transaction AS duplicate ON duplicate.id = pair.value ->> 'duplicateId'
           WHERE duplicate.user_id = ${userId} AND duplicate.account_id = ${accountId}
-            AND duplicate.own_description IS NOT NULL
+            AND (duplicate.own_description IS NOT NULL OR duplicate.own_month IS NOT NULL)
         ) AS replacement`)
-        .where(
-          and(
-            inAccount,
-            isNull(bankTransaction.ownDescription),
-            sql`${bankTransaction.id} = replacement.id`,
-          ),
-        ),
+        .where(and(inAccount, sql`${bankTransaction.id} = replacement.id`)),
       // Before the update, because both would have the same Pluggy ID.
       this.database
         .delete(bankTransaction)
@@ -666,8 +672,8 @@ function positionIn(ids: string[], column: SQLiteColumn) {
   return sql`(SELECT key FROM json_each(${JSON.stringify(ids)}) WHERE value = ${column})`;
 }
 
-export function datedIn(first: string, last = first) {
-  return between(bankTransaction.date, `${first}-01`, `${last}-31`);
+export function countedIn(first: string, last = first) {
+  return between(bankTransaction.month, first, last);
 }
 
 // Of a transaction without a name of its own, the second one is null, which matches nothing.
@@ -683,6 +689,15 @@ function inCategory(category: string) {
   return category === "none"
     ? and(isNull(transactionCorrection.categoryId), isNull(transactionCorrection.ignoredReason))
     : eq(transactionCorrection.categoryId, category);
+}
+
+// What waits for review is only kept or removed.
+function correctableOf(userId: string, id: string) {
+  return and(
+    eq(bankTransaction.id, id),
+    eq(bankTransaction.userId, userId),
+    isNull(bankTransaction.missingSince),
+  );
 }
 
 function inReviewOf(userId: string, id: string) {

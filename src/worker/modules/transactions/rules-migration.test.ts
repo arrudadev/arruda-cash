@@ -102,6 +102,8 @@ describe("the migration of the rules", () => {
         // Of the migrations after this one.
         own_description: null,
         own_search_text: null,
+        own_month: null,
+        month: "2026-03",
       })),
     );
     expect(transactionsBefore).toHaveLength(descriptions.length);
