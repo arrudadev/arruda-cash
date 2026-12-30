@@ -45,6 +45,9 @@ Follow [docs/development.md](docs/development.md) for every change. In short:
 Do not add comments by default. Write one only when the code cannot show the reason by itself, such as
 a platform limitation or a non-obvious constraint. Never describe what the code does.
 
+Before each commit, read the comments that `git diff --staged` adds and delete the ones that only describe the code,
+including JSDoc and the ones in tests. The review does not look for them.
+
 ## Rules
 
 - Dependencies are injected through constructors or factory arguments. Only `*.routes.ts` files and
