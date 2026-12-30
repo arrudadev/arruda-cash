@@ -24,6 +24,10 @@ export function monthOverview(all: Transaction[], month: string, until = month):
     })),
     uncategorized: current.filter(of(null)).length,
     review: all.filter(({ needsReview }) => needsReview).length,
+    accounts: [...new Set(current.map(({ accountId }) => accountId))].map((accountId) => ({
+      accountId,
+      spentCents: spentIn(current.filter((item) => item.accountId === accountId)),
+    })),
     months: Array.from({ length: 12 }, (_, index) => {
       const shown = addMonths(until, index - 11);
       const counted = countedIn(shown);

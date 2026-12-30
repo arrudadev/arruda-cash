@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { ArrowLeftRight } from "lucide-react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
-import { canStartSync } from "@/features/accounts/lib/accounts";
+import { type AccountsOverview, canStartSync } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import type { Category } from "@/features/categories/lib/categories";
 import { useCommitments } from "@/features/commitments/hooks/use-commitments";
@@ -23,6 +23,7 @@ import { Page } from "@/global/components/page";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { formatMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
+import { AccountBreakdown } from "../components/account-breakdown";
 import { CategoryBreakdown } from "../components/category-breakdown";
 import { Invitation } from "../components/invitation";
 import { MonthlyHistory } from "../components/monthly-history";
@@ -32,6 +33,7 @@ import { TotalCard } from "../components/total-card";
 import { useMonth } from "../hooks/use-month";
 import { useOverview } from "../hooks/use-overview";
 import {
+  accountGroups,
   categoryRows,
   describeComparison,
   type ShownOverview,
@@ -62,6 +64,7 @@ export function OverviewPage() {
           overview={overview.data}
           commitments={commitments.data}
           categories={categories.data}
+          accounts={accounts.data}
           updating={overview.isPlaceholderData || commitments.isPlaceholderData}
         />
       );
@@ -118,10 +121,11 @@ interface ResultsProps {
   overview: ShownOverview;
   commitments: ShownMonth;
   categories: Category[];
+  accounts: AccountsOverview;
   updating: boolean;
 }
 
-function Results({ overview, commitments, categories, updating }: ResultsProps) {
+function Results({ overview, commitments, categories, accounts, updating }: ResultsProps) {
   const { month, count, uncategorized, review } = overview;
   const groups = groupRows(commitments);
 
@@ -149,6 +153,7 @@ function Results({ overview, commitments, categories, updating }: ResultsProps) 
           <PendingNotice month={month} uncategorized={uncategorized} review={review} />
           <CategoryBreakdown month={month} rows={categoryRows(overview.categories, categories)} />
           <MonthlyHistory month={month} months={overview.months} />
+          <AccountBreakdown month={month} groups={accountGroups(overview.accounts, accounts)} />
         </>
       ) : (
         <EmptyPage

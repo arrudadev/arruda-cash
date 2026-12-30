@@ -20,17 +20,7 @@ export function OverviewSkeleton() {
           </div>
         ))}
       </div>
-      <div className="rounded-xl border bg-card">
-        <div className="p-4">
-          <Skeleton className="h-3 w-28" />
-        </div>
-        {rows.map((row) => (
-          <div key={row} className="flex h-14 items-center justify-between gap-3 border-t px-4">
-            <Skeleton className="h-3 w-40 md:w-64" />
-            <Skeleton className="h-3 w-20" />
-          </div>
-        ))}
-      </div>
+      <Rows />
       <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
         <Skeleton className="h-3 w-24" />
         <div className="flex h-40 items-end gap-2 md:gap-4">
@@ -40,6 +30,23 @@ export function OverviewSkeleton() {
           ))}
         </div>
       </div>
+      <Rows />
+    </div>
+  );
+}
+
+function Rows() {
+  return (
+    <div className="rounded-xl border bg-card">
+      <div className="p-4">
+        <Skeleton className="h-3 w-28" />
+      </div>
+      {rows.map((row) => (
+        <div key={row} className="flex h-14 items-center justify-between gap-3 border-t px-4">
+          <Skeleton className="h-3 w-40 max-w-1/2" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+      ))}
     </div>
   );
 }

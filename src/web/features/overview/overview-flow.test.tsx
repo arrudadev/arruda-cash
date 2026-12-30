@@ -4,7 +4,11 @@ import { createMemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "@/routes";
-import { overview as accountsOverview, bank } from "../../../../test/web/accounts-fixtures";
+import {
+  account,
+  overview as accountsOverview,
+  bank,
+} from "../../../../test/web/accounts-fixtures";
 import { category } from "../../../../test/web/categories-fixtures";
 import { commitment, installment } from "../../../../test/web/commitments-fixtures";
 import { fakeApi } from "../../../../test/web/fake-api";
@@ -80,6 +84,15 @@ const values = () =>
   history()
     .getAllByRole("link")
     .map((link) => link.textContent);
+
+const accounts = () => within(main().getByRole("region", { name: "Por conta e cartão" }));
+const accountLines = () =>
+  accounts()
+    .getAllByRole("heading", { level: 3 })
+    .flatMap((heading) => {
+      const rows = within(heading.parentElement as HTMLElement).getAllByRole("listitem");
+      return [heading, ...rows].map((line) => line.textContent?.replace(/\s/g, " "));
+    });
 
 async function chooseMonth(user: UserEvent, month: string) {
   await user.click(screen.getByRole("button", { name: /^Mês: / }));
@@ -275,8 +288,80 @@ describe("overview page", () => {
     expect(location()).toBe("/");
   });
 
+  it("totals each card and account, the cards first", async () => {
+    api.transactions = [
+      transaction({ id: "1", amountCents: -1000, accountId: "account-1" }),
+      transaction({ id: "2", amountCents: -3000, accountId: "account-2" }),
+      transaction({ id: "3", amountCents: 500, accountId: "account-2" }),
+      transaction({ id: "4", amountCents: -4000, accountId: "account-4" }),
+      transaction({ id: "5", amountCents: -9000, date: "2025-12-10", accountId: "account-1" }),
+    ];
+    api.overview = accountsOverview({
+      banks: [
+        bank({
+          accounts: [
+            account(),
+            account({ id: "account-2", originalName: "Cartão 0000", type: "credit_card" }),
+            account({
+              id: "account-4",
+              originalName: "Cartão 1111",
+              displayName: "Cartão de viagem",
+              type: "credit_card",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    await open();
+
+    expect(accountLines()).toEqual([
+      "CartõesR$ 65,00",
+      "Cartão de viagemR$ 40,00",
+      "Cartão 0000R$ 25,00",
+      "ContasR$ 10,00",
+      "Conta correnteR$ 10,00",
+    ]);
+  });
+
+  it("has no group without an account, and shows what gave money back with a plus", async () => {
+    api.transactions = [transaction({ amountCents: 2500, accountId: "account-1" })];
+
+    await open();
+
+    expect(accountLines()).toEqual(["Contas+R$ 25,00", "Conta corrente+R$ 25,00"]);
+  });
+
+  it.each([
+    ["is off", accountsOverview()],
+    ["is of a bank that is off", accountsOverview({ banks: [bank({ active: false })] })],
+  ])("shows without a link an account that %s", async (_, overview) => {
+    api.overview = overview;
+    api.transactions = [transaction({ amountCents: -700, accountId: "account-3" })];
+
+    await open();
+
+    expect(accountLines()).toContain("PoupançaR$ 7,00");
+    expect(accounts().queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("still counts an account that is not among the ones loaded", async () => {
+    api.transactions = [transaction({ amountCents: -700, accountId: "account-9" })];
+
+    await open();
+
+    expect(accountLines()).toEqual(["ContasR$ 7,00", "Outra contaR$ 7,00"]);
+    expect(accounts().queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it.each([
     ["what was spent", () => spent(), "/transactions?month=2026-01", "Lançamentos"],
+    [
+      "an account",
+      () => accounts().getByRole("link", { name: /^Cartão 0000/ }),
+      "/transactions?month=2026-01&account=account-2",
+      "Lançamentos",
+    ],
     ["what is committed", () => committed(), "/commitments?month=2026-01", "Compromissos"],
     [
       "a category",
@@ -357,6 +442,7 @@ describe("overview page", () => {
     ).toBeInTheDocument();
     expect(main().queryByRole("region", { name: "Por categoria" })).not.toBeInTheDocument();
     expect(main().queryByRole("region", { name: "Mês a mês" })).not.toBeInTheDocument();
+    expect(main().queryByRole("region", { name: "Por conta e cartão" })).not.toBeInTheDocument();
     // Although one waits for review, which is of every month.
     expect(main().queryByText(/para revisar/)).not.toBeInTheDocument();
   });
