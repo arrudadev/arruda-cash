@@ -96,6 +96,10 @@ scroll away with the page, because the height of a phone is precious.
 ### Categories and corrections
 
 - A user starts with no categories.
+- A category has one of 18 colors, and two may have the same one. They cannot all look very different, which is accepted
+  because the name is always beside the color.
+- A new category starts with the color that the fewest categories have, and with the first of the picker on a tie,
+  wherever it is created from. The person may choose any other. No category changes its color by itself.
 - A transaction has a category or a reason not to count, never both.
 - Expenses with no category count.
 - What the person decided by hand is never changed by a synchronization, nor by applying a rule. Choosing "Sem categoria"
