@@ -289,6 +289,19 @@ describe("a rule opened over the transaction", () => {
     expect(categoryField()).toHaveTextContent("Mercado");
   });
 
+  it("does not make the save of a rule made from the transaction wait for the rules", async () => {
+    const { user } = await openPanel({ categoryId: "category-1" });
+    await screen.findByRole("region", { name: "Regras que encontram este lançamento" });
+    api.respond("GET /api/rules", () => new Promise<Response>(() => {}));
+    await user.click(screen.getByRole("checkbox", { name: /^Criar uma regra/ }));
+    await screen.findByText("Encontra este lançamento e mais 2.");
+
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await closed();
+    expect(writes().map(({ path }) => path)).toEqual(["/api/rules"]);
+  });
+
   it("asks again what a rule being made from the transaction finds", async () => {
     const { user } = await openPanel({ categoryId: "category-1" });
     await user.click(screen.getByRole("checkbox", { name: /^Criar uma regra/ }));

@@ -267,7 +267,8 @@ A rule gives a category, or a reason not to count, to the transactions whose des
   The web app takes the rest of each rule from the list, so it has no copy of the matching.
 - The panel of a transaction keeps only what was changed in it, so that the rest follows what `matching` says, such as
   after a rule was applied over it. The category and the reason are one choice, and one changed back to what was saved
-  counts as not changed. Correcting does not wait for the rules to load again, which may be slow or fail.
+  counts as not changed. Correcting, also by making a rule from the transaction, does not wait for the rules to load
+  again, which may be slow or fail.
 - `POST /api/rules/preview` tells what a rule would find and change before it is saved. With a `transactionId`, it also
   says whether that transaction has the words, counts as changes only the others and sends no recent transactions. The text of a rule only goes in
   request bodies.
