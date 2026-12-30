@@ -140,6 +140,14 @@ export class TransactionsService {
     }
   }
 
+  async purchaseOf(userId: string, id: string) {
+    const namesAll = await this.repository.namesPurchase(userId, id);
+    if (namesAll === undefined) {
+      throw new NotFoundError("Transaction not found");
+    }
+    return { namesAll };
+  }
+
   async moveToMonth(userId: string, id: string, month: string | null) {
     if (!(await this.repository.moveToMonth(userId, id, month))) {
       throw new NotFoundError("Transaction not found");

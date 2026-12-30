@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
+import { namedWith, purchaseNaming } from "./purchases.repository";
 import { applyRules } from "./rules.repository";
 import { bankTransaction, transactionCorrection, transactionRule } from "./transactions.schema";
 
@@ -350,22 +351,37 @@ export class TransactionsRepository {
   }
 
   /**
-   * `null`, or the same as the bank description, goes back to that one. `false` when the user has no such
-   * transaction, or still has to review it.
+   * Names the transaction, or every installment of its purchase, as `namedWith` says. `null`, or the same as the
+   * bank description, goes back to that one. `false` when the user has no such transaction, or still has to review it.
    */
   async rename(userId: string, id: string, name: OwnName | null) {
     const description = name?.description ?? null;
-    // Compared in the statement, so that a sync cannot change the bank description in between.
-    const differs = sql`${description} <> ${withoutBlanks(bankTransaction.description)}`;
+    // Compared in the statement, so that a sync cannot change the bank description in between, and with the one of
+    // the transaction that was named, as each installment may have its number in its own.
+    const differs = sql`${description} <> (
+      SELECT ${withoutBlanks(bankTransaction.description)} FROM ${bankTransaction}
+      WHERE ${and(eq(bankTransaction.userId, userId), eq(bankTransaction.id, id))}
+    )`;
     const renamed = await this.database
       .update(bankTransaction)
       .set({
         ownDescription: sql`CASE WHEN ${differs} THEN ${description} END`,
         ownSearchText: sql`CASE WHEN ${differs} THEN ${name?.searchText ?? null} END`,
       })
-      .where(correctableOf(userId, id))
+      .where(
+        and(
+          eq(bankTransaction.userId, userId),
+          sql`${bankTransaction.id} IN ${namedWith(userId, id)}`,
+        ),
+      )
       .returning({ id: bankTransaction.id });
     return renamed.length > 0;
+  }
+
+  /** `undefined` when the user has no such transaction, or still has to review it. */
+  async namesPurchase(userId: string, id: string) {
+    const [target] = await this.database.all<{ namesAll: number }>(purchaseNaming(userId, id));
+    return target && target.namesAll === 1;
   }
 
   /**

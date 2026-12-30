@@ -108,8 +108,12 @@ export function fakeApi(initial: AccountsOverview = overview()) {
         return rules(api, method, path.slice("/api/rules".length), init?.body);
       }
       const [, id, action] =
-        path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction|description|month))?$/) ??
-        [];
+        path.match(
+          /^\/api\/transactions\/([^/]+)(?:\/(keep|correction|description|month|purchase))?$/,
+        ) ?? [];
+      if (action === "purchase") {
+        return Response.json({ namesAll: true });
+      }
       if (id) {
         transaction(api, id, action, init?.body);
         return new Response(null, { status: 204 });

@@ -26,6 +26,7 @@ export function createTransactionsRoutes({
     .post("/search", ...controller.search)
     .put("/:id/correction", ...controller.correct)
     .put("/:id/description", ...controller.rename)
+    .get("/:id/purchase", ...controller.purchase)
     .put("/:id/month", ...controller.moveToMonth)
     .post("/:id/keep", ...controller.keep)
     .delete("/:id", ...controller.remove);

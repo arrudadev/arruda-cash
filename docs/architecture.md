@@ -230,6 +230,13 @@ which would take the name with them. Rules compare only with the bank descriptio
 `PUT /api/transactions/:id/description` saves it, and `null`, an empty one or one equal to the bank description goes
 back to that one. The web app sends the name apart from the correction, and only what changed.
 
+A name given to an installment goes to every installment of its purchase. The bank does not send which purchase that
+is, so `purchases.repository.ts` tells it, in SQL, by the account, the number of installments, the first month, worked out
+from `date` and the number, the sign of the amount and the bank description without the number of the installment at its
+end. When two have the same number, only the one of the request is named. What waits for review is not counted for that,
+as it may be the old record of one that came back with another ID, but takes the name. `GET
+/api/transactions/:id/purchase` tells the panel which of the two it is.
+
 ### Own month
 
 The user may count a transaction in another month than the one of its `date`, which stays as the import writes it. The

@@ -108,6 +108,17 @@ scroll away with the page, because the height of a phone is precious.
 - Deleting a category in use asks where its transactions and rules go. With "Sem categoria", its rules are deleted.
 - The own description only changes what is shown and searched. Rules and synchronizations use the one from the bank.
 
+### The name of an installment
+
+- A new name for an installment is for every installment of the same purchase, the future ones too, from whichever screen
+  it is given, and going back to the bank description goes back in all of them. A purchase is one thing to the person,
+  who would otherwise name it again every month. The panel says so before saving.
+- The bank does not say which purchase an installment is of. The same purchase is the same account, bank description,
+  number of installments and first month, which is the one of the date less the installments before it. A number at the
+  end of the description, such as "3/10", does not count, and the amount may differ by some cents.
+- Two with the same number are two equal purchases, and guessing would rename the wrong one: only the one that was opened
+  takes the name, and the panel says so.
+
 ### The month in which a transaction counts
 
 - The person may move a transaction to any month, before or after, in its panel, under "Conta em". A bill is often paid

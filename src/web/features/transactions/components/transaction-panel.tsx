@@ -225,6 +225,7 @@ export function TransactionPanel({
             value={draft.description}
             onChange={(description) => change({ description })}
             bankDescription={transaction.description}
+            installmentId={transaction.installment ? transaction.id : undefined}
           />
           <MonthField
             label="Conta em"
