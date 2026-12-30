@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "@/routes";
+import { category } from "../../../../test/web/categories-fixtures";
 import { fakeApi } from "../../../../test/web/fake-api";
 import { renderRouter } from "../../../../test/web/render-app";
 import { syncStatus } from "../../../../test/web/sync-fixtures";
@@ -168,5 +170,101 @@ describe("total of the month", () => {
     api.sync = syncStatus({ state: "finished", added: 1 });
 
     await waitFor(() => expect(shown()).toContain("R$ 520,00"), { timeout: 5000 });
+  });
+});
+
+describe("total of what is found", () => {
+  const found = () => spaced(main().queryByText(/ achou /)?.textContent ?? null) ?? "";
+  const type = (user: UserEvent, text: string) => user.type(main().getByRole("searchbox"), text);
+  async function choose(user: UserEvent, field: string, option: string) {
+    await user.click(screen.getByRole("combobox", { name: field }));
+    await user.click(await screen.findByRole("option", { name: option }));
+  }
+
+  it.each(["", "?view=ignored", "?view=review"])(
+    "is not said without a search or a filter (%s)",
+    async (address) => {
+      await open(address);
+
+      expect(main().queryByText(/ achou /)).not.toBeInTheDocument();
+    },
+  );
+
+  it("is of the search, and leaves the total of the month as it is", async () => {
+    const user = await open();
+
+    await type(user, "posto");
+
+    await waitFor(() => expect(found()).toBe("A busca achou 1 lançamento, somando R$ 210,00."));
+    expect(shown()).toBe(january);
+  });
+
+  it("is of every page, not only of the one shown", async () => {
+    api.transactions = Array.from({ length: 30 }, (_, index) =>
+      transaction({ id: `${index}`, amountCents: -100 }),
+    );
+    const user = await open();
+
+    await type(user, "mercado");
+
+    await waitFor(() => expect(found()).toBe("A busca achou 30 lançamentos, somando R$ 30,00."));
+  });
+
+  it("is of the filters, and shows with a plus when more came back than was spent", async () => {
+    api.transactions = [
+      transaction({ categoryId: "category-1", amountCents: 500 }),
+      transaction({ id: "other" }),
+    ];
+    api.categories = [category()];
+    const user = await open();
+
+    await choose(user, "Categoria", "Mercado");
+
+    await waitFor(() => expect(found()).toBe("O filtro achou 1 lançamento, somando +R$ 5,00."));
+  });
+
+  it.each([
+    [1, "1 não aparece mais no banco e fica fora da soma."],
+    [2, "2 não aparecem mais no banco e ficam fora da soma."],
+  ])("says what is listed and left out of the sum (%i)", async (gone, left) => {
+    api.transactions = [
+      transaction({ amountCents: -1000 }),
+      ...Array.from({ length: gone }, (_, index) =>
+        transaction({ id: `gone-${index}`, needsReview: true }),
+      ),
+    ];
+    const user = await open();
+
+    await type(user, "mercado");
+
+    await waitFor(() =>
+      expect(found()).toBe(`A busca achou ${gone + 1} lançamentos, somando R$ 10,00. ${left}`),
+    );
+  });
+
+  it.each([
+    [1, "A busca achou 1 lançamento, que não conta nos totais."],
+    [2, "A busca achou 2 lançamentos, que não contam nos totais."],
+  ])("has no sum in the tab of the ignored (%i)", async (count, text) => {
+    api.transactions = Array.from({ length: count }, (_, index) =>
+      transaction({ id: `${index}`, ignoredReason: "other" }),
+    );
+    const user = await open("?view=ignored");
+
+    await type(user, "mercado");
+
+    await waitFor(() => expect(found()).toBe(text));
+  });
+
+  it("is not said for a filter that the ignored ones do not have", async () => {
+    await open("?view=ignored&category=none&type=installments");
+
+    expect(main().queryByText(/ achou /)).not.toBeInTheDocument();
+  });
+
+  it("is said for the account of the ignored ones", async () => {
+    await open("?view=ignored&account=account-2");
+
+    expect(found()).toBe("O filtro achou 1 lançamento, que não conta nos totais.");
   });
 });

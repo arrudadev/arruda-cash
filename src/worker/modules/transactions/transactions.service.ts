@@ -62,6 +62,8 @@ export interface TransactionList {
   items: ListedTransaction[];
   total: number;
   counts: { all: number; review: number; ignored: number };
+  /** Of everything that `total` counts, in every page: the sum of what is in the totals, and how many are not. */
+  found: { spentCents: number; uncounted: number };
   hasAny: boolean;
   monthSummary: {
     month: string;
@@ -91,7 +93,7 @@ export class TransactionsService {
       type,
       commitmentIds: await this.categories.listCommitmentIds(userId),
     };
-    const { items, counts, hasAny, monthSummary } = await this.repository.search(userId, {
+    const { items, counts, found, hasAny, monthSummary } = await this.repository.search(userId, {
       view,
       month,
       accountId,
@@ -107,6 +109,7 @@ export class TransactionsService {
       items: items.map(toListedTransaction),
       total: counts[view],
       counts,
+      found,
       hasAny,
       monthSummary: { month, ...monthSummary },
     };

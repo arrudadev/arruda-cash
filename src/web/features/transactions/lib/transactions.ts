@@ -88,12 +88,36 @@ export interface MonthSummary {
   review: number;
 }
 
+/** Of everything listed, in every page: the sum of what is in the totals, and how many are not. */
+export interface Found {
+  spentCents: number;
+  uncounted: number;
+}
+
 export interface TransactionResults {
   items: Transaction[];
   total: number;
   counts: { all: number; review: number; ignored: number };
+  found: Found;
   hasAny: boolean;
   monthSummary: MonthSummary;
+}
+
+export type NarrowedBy = "search" | "filter";
+
+/** What narrowed the list down, if anything did. Only the account narrows the ignored ones. */
+export function narrowedBy({
+  view,
+  text,
+  accountId,
+  category,
+  type,
+}: TransactionSearch): NarrowedBy | undefined {
+  if (text) {
+    return "search";
+  }
+  const byCorrection = view !== "ignored" && (category || type);
+  return accountId || byCorrection ? "filter" : undefined;
 }
 
 export const transactionsQueryKey = ["transactions"] as const;

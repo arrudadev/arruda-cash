@@ -254,7 +254,9 @@ export class TransactionsRepository {
       isNull(transactionCorrection.ignoredReason),
     );
 
-    const [items, [counts], any, [summary]] = await this.database.batch([
+    const listedInTotals = and(views[view], inTotals);
+
+    const [items, [matched], any, [summary]] = await this.database.batch([
       this.database
         .select(listedColumns)
         .from(bankTransaction)
@@ -268,6 +270,8 @@ export class TransactionsRepository {
           all: sql<number>`count(*) FILTER (WHERE ${views.all})`,
           review: sql<number>`count(*) FILTER (WHERE ${views.review})`,
           ignored: sql<number>`count(*) FILTER (WHERE ${views.ignored})`,
+          spentCents: sql<number>`coalesce(${spent} FILTER (WHERE ${listedInTotals}), 0)`,
+          uncounted: sql<number>`count(*) FILTER (WHERE ${and(views[view], not(sql`(${inTotals})`))})`,
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
@@ -291,9 +295,18 @@ export class TransactionsRepository {
         .where(and(eq(bankTransaction.userId, userId), inMonth)),
     ]);
 
+    const { spentCents, uncounted, ...counts } = matched ?? {
+      all: 0,
+      review: 0,
+      ignored: 0,
+      spentCents: 0,
+      uncounted: 0,
+    };
+
     return {
       items,
-      counts: counts ?? { all: 0, review: 0, ignored: 0 },
+      counts,
+      found: { spentCents, uncounted },
       hasAny: any.length > 0,
       monthSummary: summary ?? {
         spentCents: 0,

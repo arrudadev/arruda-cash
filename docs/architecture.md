@@ -286,12 +286,15 @@ A rule gives a category, or a reason not to count, to the transactions whose des
 ### Totals
 
 What was spent is the expenses less the refunds. A transaction left out by a correction, or waiting for review, does not
-count. One with no category does. `POST /api/transactions/search` answers with the total in the same batch as the list,
-so they never disagree:
+count. One with no category does. `POST /api/transactions/search` answers with two totals, in the same batch as the
+list, so they never disagree with it:
 
 - `monthSummary` covers the whole month, whatever the search, the filters, the tab or the page. It also says how many
   expenses and refunds it is made of, and how many were ignored or are waiting for review. One that is both is counted
   as ignored. The tab of what is to review is not by month, so it does not show it.
+- `found` follows the search, the filters and the tab, of every page: the sum of what is in the totals among what is
+  listed, and how many of those listed are not. The web app only shows it when something narrowed the list, and shows no
+  sum when nothing listed counts.
 - `dayTotals` is always empty. The app left open during a deploy still reads it, from when the list was divided by day,
   so the controller sends it until no such app may be open.
 

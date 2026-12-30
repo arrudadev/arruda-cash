@@ -120,6 +120,7 @@ describe("POST /api/transactions/search", () => {
       ],
       total: 1,
       counts: { all: 1, review: 0, ignored: 0 },
+      found: { spentCents: 1000, uncounted: 0 },
       hasAny: true,
       monthSummary: {
         month: "2026-03",
@@ -220,6 +221,7 @@ describe("POST /api/transactions/search", () => {
       items: [],
       total: 0,
       counts: { all: 0, review: 0, ignored: 0 },
+      found: { spentCents: 0, uncounted: 0 },
       hasAny: true,
       monthSummary: { ...noSummary, spentCents: 1000, expenses: 1 },
       dayTotals: [],
@@ -233,6 +235,7 @@ describe("POST /api/transactions/search", () => {
       items: [],
       total: 0,
       counts: { all: 0, review: 0, ignored: 0 },
+      found: { spentCents: 0, uncounted: 0 },
       hasAny: false,
       monthSummary: noSummary,
       dayTotals: [],

@@ -535,6 +535,7 @@ describe("search", () => {
     const nothing = {
       items: [],
       counts: { all: 0, review: 0, ignored: 0 },
+      found: { spentCents: 0, uncounted: 0 },
       hasAny: false,
       monthSummary: noSummary,
     };
@@ -634,11 +635,51 @@ describe("search totals", () => {
     expect(monthSummary).toEqual(march);
   });
 
+  it.each<[string, Partial<TransactionQuery>, number, number]>([
+    ["nothing", {}, 38000, 1],
+    ["the text", { searchText: "posto" }, 12000, 0],
+    ["the text of a refund", { searchText: "estorno" }, -4000, 0],
+    ["the text of what is in review", { searchText: "sumido" }, 0, 1],
+    ["what has no category", { category: "none" }, 8000, 1],
+    ["the tab of the ignored", { view: "ignored" }, 0, 2],
+    ["the tab of the review", { view: "review" }, 0, 2],
+    ["the page", { limit: 1, offset: 1 }, 38000, 1],
+  ])(
+    "adds what is listed with %s, leaving out what does not count",
+    async (_, changes, spentCents, uncounted) => {
+      const { owner } = await monthScenario();
+
+      const { found } = await repository.search(owner, query(changes));
+
+      expect(found).toEqual({ spentCents, uncounted });
+    },
+  );
+
+  it("adds what is listed with a category, an account or a type", async () => {
+    const { owner, category } = await monthScenario();
+    const second = await createAccount(owner);
+    await repository.savePage(owner, second.id, "run-1", [
+      received({ amountCents: -300, installmentNumber: 1, installmentTotal: 2 }),
+    ]);
+    const foundWith = async (changes: Partial<TransactionQuery>) =>
+      (await repository.search(owner, query(changes))).found.spentCents;
+
+    await expect(foundWith({ category })).resolves.toBe(30000);
+    await expect(foundWith({ accountId: second.id })).resolves.toBe(300);
+    await expect(
+      foundWith({ typeFilter: { type: "installments", commitmentIds: [] } }),
+    ).resolves.toBe(300);
+    await expect(
+      foundWith({ typeFilter: { type: "commitments", commitmentIds: [category] } }),
+    ).resolves.toBe(30300);
+  });
+
   it("does not add the transactions of another user", async () => {
     const { owner, other, otherAccount } = await monthScenario();
     await repository.savePage(other, otherAccount.id, "run-1", [received({ amountCents: -250 })]);
 
     await expect(repository.search(other, query())).resolves.toMatchObject({
+      found: { spentCents: 250, uncounted: 0 },
       monthSummary: { ...noSummary, spentCents: 250, expenses: 1 },
     });
     await expect(repository.search(owner, query())).resolves.toMatchObject({ monthSummary: march });

@@ -73,6 +73,7 @@ export function search(
     items,
     total: shown.length,
     counts: { all: ofMonth.length, review: toReview.length, ignored: ignored.length },
+    found: { spentCents: spentIn(shown), uncounted: shown.filter((item) => !counts(item)).length },
     hasAny: all.length > 0,
     monthSummary: summarize(month, wholeMonth),
   };

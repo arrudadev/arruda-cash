@@ -175,6 +175,9 @@ what they can still change during the month.
 - What was spent is expenses less refunds, only from bank transactions. It may be negative, shown with a `+`.
 - The total of the month does not follow search, filters, tab or page.
 - What is ignored or in review does not count.
+- With a search or a filter, the list of transactions says how many were found and their sum, of the whole result and
+  not only of the page, as the commitments do. The sum follows the rules above, so it says how many listed ones are left
+  out of it, or the screen would look wrong. In "Ignorados", where nothing counts, there is no sum, only how many.
 
 ### Overview
 
