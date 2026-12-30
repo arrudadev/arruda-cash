@@ -41,7 +41,7 @@ export type TransactionData = Pick<
   | "installmentTotal"
 >;
 
-const listedColumns = {
+export const listedColumns = {
   id: bankTransaction.id,
   date: bankTransaction.date,
   description: bankTransaction.description,
@@ -60,7 +60,7 @@ export const correctionOfTransaction = and(
   eq(transactionCorrection.userId, bankTransaction.userId),
 );
 
-const newestFirst = [
+export const newestFirst = [
   desc(bankTransaction.date),
   desc(bankTransaction.occurredAt),
   desc(bankTransaction.id),

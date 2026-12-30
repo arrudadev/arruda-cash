@@ -1,6 +1,13 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, count, eq, isNotNull, or, sql } from "drizzle-orm";
-import { correctionOfTransaction, datedIn, inTotals, spent } from "./transactions.repository";
+import { and, asc, count, eq, isNotNull, lt, or, sql } from "drizzle-orm";
+import {
+  correctionOfTransaction,
+  datedIn,
+  inTotals,
+  listedColumns,
+  newestFirst,
+  spent,
+} from "./transactions.repository";
 import { bankTransaction, transactionCorrection } from "./transactions.schema";
 
 /** Months as `2026-12`. */
@@ -10,6 +17,8 @@ export interface Period {
   firstMonth: string;
   until: string;
 }
+
+export const biggestShown = 5;
 
 export class OverviewRepository {
   constructor(private readonly database: Database) {}
@@ -21,7 +30,7 @@ export class OverviewRepository {
     const inPrevious = datedIn(previousMonth);
     const monthOfDate = sql<string>`substr(${bankTransaction.date}, 1, 7)`;
 
-    const [categories, [review], any, months] = await this.database.batch([
+    const [categories, [review], any, months, accounts, biggest] = await this.database.batch([
       this.database
         .select({
           categoryId: transactionCorrection.categoryId,
@@ -53,8 +62,32 @@ export class OverviewRepository {
         .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(and(ofUser, datedIn(firstMonth, until), inTotals))
         .groupBy(monthOfDate),
+      this.database
+        .select({
+          accountId: bankTransaction.accountId,
+          spentCents: spent.as("account_spent"),
+        })
+        .from(bankTransaction)
+        .leftJoin(transactionCorrection, correctionOfTransaction)
+        .where(and(ofUser, inMonth, inTotals))
+        .groupBy(bankTransaction.accountId),
+      this.database
+        .select(listedColumns)
+        .from(bankTransaction)
+        .leftJoin(transactionCorrection, correctionOfTransaction)
+        .where(and(ofUser, inMonth, inTotals, lt(bankTransaction.amountCents, 0)))
+        // Expenses are negative, so the biggest one is the lowest amount.
+        .orderBy(asc(bankTransaction.amountCents), ...newestFirst)
+        .limit(biggestShown),
     ]);
 
-    return { categories, months, review: review?.total ?? 0, hasAny: any.length > 0 };
+    return {
+      categories,
+      months,
+      accounts,
+      biggest,
+      review: review?.total ?? 0,
+      hasAny: any.length > 0,
+    };
   }
 }

@@ -185,6 +185,77 @@ describe("read", () => {
     });
   });
 
+  it("totals each account in the month, with its refunds", async () => {
+    const owner = await userWithAccount();
+    const second = { userId: owner.userId, accountId: (await createAccount(owner.userId)).id };
+    await save(owner, { amountCents: -1000 });
+    await save(owner, { amountCents: 1500 });
+    await save(second, { amountCents: -300 });
+    await save(second, { date: "2026-02-10" });
+    await transactions.correct(owner.userId, await save(second), { ignoredReason: "other" });
+    await putInReview(await save(second));
+
+    const { accounts } = await read(owner.userId);
+
+    expect(accounts).toHaveLength(2);
+    expect(accounts).toEqual(
+      expect.arrayContaining([
+        { accountId: owner.accountId, spentCents: -500 },
+        { accountId: second.accountId, spentCents: 300 },
+      ]),
+    );
+  });
+
+  it("gives the five biggest expenses of the month, the newest first among equal ones", async () => {
+    const owner = await userWithAccount();
+    const small = await save(owner, { amountCents: -100 });
+    const older = await save(owner, { date: "2026-03-05", amountCents: -500 });
+    const newer = await save(owner, { date: "2026-03-20", amountCents: -500 });
+    const later = await save(owner, {
+      date: "2026-03-20",
+      occurredAt: new Date("2026-03-20T15:00:00Z"),
+      amountCents: -500,
+    });
+    const biggest = await save(owner, { amountCents: -900 });
+    const second = await save(owner, { amountCents: -800 });
+    await save(owner, { date: "2026-02-10", amountCents: -9999 });
+    await save(owner, { amountCents: 9999 });
+    await transactions.correct(owner.userId, await save(owner, { amountCents: -9999 }), {
+      ignoredReason: "other",
+    });
+    await putInReview(await save(owner, { amountCents: -9999 }));
+
+    const found = await read(owner.userId);
+
+    expect(found.biggest.map(({ id }) => id)).toEqual([biggest, second, later, newer, older]);
+    expect(found.biggest.map(({ id }) => id)).not.toContain(small);
+  });
+
+  it("gives an expense with what the list of transactions shows of it", async () => {
+    const owner = await userWithAccount();
+    const category = await createCategory(owner.userId);
+    const id = await save(owner, { installmentNumber: 2, installmentTotal: 3 });
+    await transactions.correct(owner.userId, id, { categoryId: category });
+
+    const { biggest } = await read(owner.userId);
+
+    expect(biggest).toEqual([
+      {
+        id,
+        date: "2026-03-10",
+        description: "Loja Fictícia",
+        ownDescription: null,
+        amountCents: -1000,
+        accountId: owner.accountId,
+        installmentNumber: 2,
+        installmentTotal: 3,
+        missingSince: null,
+        categoryId: category,
+        ignoredReason: null,
+      },
+    ]);
+  });
+
   it("does not count anything of another user", async () => {
     const other = await userWithAccount();
     const category = await createCategory(other.userId);
@@ -196,6 +267,8 @@ describe("read", () => {
     await expect(read(userId)).resolves.toEqual({
       categories: [],
       months: [],
+      accounts: [],
+      biggest: [],
       review: 0,
       hasAny: false,
     });

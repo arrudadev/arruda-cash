@@ -88,6 +88,8 @@ describe("GET /api/overview", () => {
       uncategorized: 1,
       review: 0,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 2000, count: 2 }]),
+      accounts: expect.arrayContaining([{ accountId: expect.any(String), spentCents: 1000 }]),
+      biggest: expect.any(Array),
     });
   });
 
@@ -102,6 +104,18 @@ describe("GET /api/overview", () => {
     await expect(overview(ana)).resolves.toMatchObject({ spentCents: monthSummary.spentCents });
   });
 
+  it("gives the biggest expenses as the list of transactions gives them", async () => {
+    const response = await request("/transactions/search", ana, {
+      view: "all",
+      month: "2026-03",
+      page: 1,
+      sort: { key: "amount", direction: "desc" },
+    });
+    const { items } = (await response.json()) as TransactionList;
+
+    await expect(overview(ana)).resolves.toMatchObject({ biggest: items });
+  });
+
   it("does not count what is of another user", async () => {
     await expect(overview(bia)).resolves.toMatchObject({
       hasAny: false,
@@ -109,6 +123,8 @@ describe("GET /api/overview", () => {
       categories: [],
       uncategorized: 0,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 0, count: 0 }]),
+      accounts: [],
+      biggest: [],
     });
   });
 });

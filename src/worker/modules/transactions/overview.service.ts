@@ -1,5 +1,6 @@
 import { addMonths } from "./months";
 import type { OverviewRepository } from "./overview.repository";
+import { type ListedTransaction, toListedTransaction } from "./transactions.service";
 
 export interface Overview {
   hasAny: boolean;
@@ -13,6 +14,10 @@ export interface Overview {
   review: number;
   /** The twelve months up to `until`, the oldest first. */
   months: { month: string; spentCents: number; count: number }[];
+  /** Of the month. */
+  accounts: { accountId: string; spentCents: number }[];
+  /** The biggest expenses of the month, the biggest first. */
+  biggest: ListedTransaction[];
 }
 
 export const monthsShown = 12;
@@ -22,12 +27,15 @@ export class OverviewService {
 
   async get(userId: string, month: string, until = month): Promise<Overview> {
     const firstMonth = addMonths(until, 1 - monthsShown);
-    const { categories, months, review, hasAny } = await this.repository.read(userId, {
-      month,
-      previousMonth: addMonths(month, -1),
-      firstMonth,
-      until,
-    });
+    const { categories, months, accounts, biggest, review, hasAny } = await this.repository.read(
+      userId,
+      {
+        month,
+        previousMonth: addMonths(month, -1),
+        firstMonth,
+        until,
+      },
+    );
     // Summed here and not asked for, so that the totals cannot disagree with the categories.
     const previousCount = sum(categories.map((category) => category.previousCount));
 
@@ -55,6 +63,8 @@ export class OverviewService {
           }
         );
       }),
+      accounts,
+      biggest: biggest.map(toListedTransaction),
     };
   }
 }
