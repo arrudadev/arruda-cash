@@ -1,4 +1,6 @@
 import { cn } from "cn";
+import { ArrowDownWideNarrow, ArrowUpDown, ArrowUpNarrowWide } from "lucide-react";
+import { Badge } from "@/global/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -15,6 +17,7 @@ interface SortSelectProps<Key extends string> {
   defaultLabel?: string;
   id?: string;
   className?: string;
+  iconOnly?: boolean;
 }
 
 export function SortSelect<Key extends string>({
@@ -24,6 +27,7 @@ export function SortSelect<Key extends string>({
   defaultLabel = "Ordem padrão",
   id,
   className,
+  iconOnly,
 }: SortSelectProps<Key>) {
   const defaultOrder = { value: "default", label: defaultLabel, sort: undefined };
   const options = (Object.entries(columns) as [Key, SortOption][]).flatMap(([key, column]) => {
@@ -43,8 +47,16 @@ export function SortSelect<Key extends string>({
       value={selected.value}
       onValueChange={(value) => onChange(all.find((option) => option.value === value)?.sort)}
     >
-      <SelectTrigger id={id} aria-label="Ordenar" className={cn("min-w-0", className)}>
-        <SelectValue>{selected.label}</SelectValue>
+      <SelectTrigger
+        id={id}
+        aria-label="Ordenar"
+        className={cn(
+          iconOnly ? "w-11 justify-center p-0 [&>svg:last-of-type]:hidden" : "min-w-0",
+          className,
+        )}
+      >
+        {iconOnly && <SortIcon direction={selected.sort?.direction} />}
+        <SelectValue className={cn(iconOnly && "sr-only")}>{selected.label}</SelectValue>
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="end" className="min-w-52">
         {all.map((option) => (
@@ -54,6 +66,18 @@ export function SortSelect<Key extends string>({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+function SortIcon({ direction }: { direction: Sort["direction"] | undefined }) {
+  if (!direction) {
+    return <ArrowUpDown aria-hidden />;
+  }
+  const Arrow = direction === "asc" ? ArrowUpNarrowWide : ArrowDownWideNarrow;
+  return (
+    <Badge aria-hidden variant="secondary" className="px-1">
+      <Arrow />
+    </Badge>
   );
 }
 

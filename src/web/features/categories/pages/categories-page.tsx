@@ -107,17 +107,10 @@ export function CategoriesPage() {
         onValueChange={(value: Tab) => setParams(value === "rules" ? { tab: value } : {})}
         className="flex-1 gap-4 md:gap-6"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList className="max-md:w-full">
-            <PageTab value="categories" label="Categorias" count={categories.data?.length} />
-            <PageTab value="rules" label="Regras" count={rules.data?.length} />
-          </TabsList>
-          {tab === "rules" && !isMobile && !!rules.data?.length && (
-            <p className="text-sm text-muted-foreground">
-              Se duas regras servirem, vale a de texto mais longo.
-            </p>
-          )}
-        </div>
+        <TabsList className="max-md:w-full">
+          <PageTab value="categories" label="Categorias" count={categories.data?.length} />
+          <PageTab value="rules" label="Regras" count={rules.data?.length} />
+        </TabsList>
         <TabsContent value="categories" className="flex flex-col">
           {categoriesContent()}
         </TabsContent>
