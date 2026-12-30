@@ -41,7 +41,7 @@ appear with the card installments, to see how much of a month is already taken.
 
 | Address         | Screen              | State                                                       |
 | --------------- | ------------------- | ----------------------------------------------------------- |
-| `/`             | Visão geral         | Only an invitation to choose accounts. Charts come last     |
+| `/`             | Visão geral         | What was spent and is committed in a month, and in what     |
 | `/transactions` | Lançamentos         | List by month, totals, search, filters, corrections, review |
 | `/commitments`  | Compromissos        | What is already taken in a month                            |
 | `/categories`   | Categorias e regras | Two tabs, one for each                                      |
@@ -105,6 +105,24 @@ Items are edited in a side panel, or a drawer on mobile, never inside the list.
 - What was spent is expenses less refunds, only from bank transactions. It may be negative, shown with a `+`.
 - The total of the month does not follow search, filters, tab or page. The total of a day follows them, except the page.
 - What is ignored or in review does not count.
+
+### Overview
+
+- What was spent is the main number. What is committed is beside it, and the two are never added.
+- The comparison is always with the whole month before. In the current month it only says how that one ended, because a
+  month that is not over would always look lower. A month to come, or one after a month with nothing that counts, has no
+  comparison.
+- The categories go from the one with most spent in the month, and "Sem categoria" is one of them. One with something
+  only in the month before shows R$ 0,00. One with more refunded than spent shows with a `+`, without bar or percentage.
+- The percentage is of the sum of the categories with something spent, and the bar is in relation to the biggest.
+- It opens with the 8 biggest, and a button shows them all.
+- "Sem categoria", there and in the notice, counts what is in the totals of the month. The list that it opens may also
+  show one that waits for review, and that difference is accepted.
+- What is to review is of every month, like its tab.
+- Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
+  nothing keeps the two totals, and says so instead of the categories.
+- The synchronization button, the time of the last one and the banks with problems are as in Lançamentos.
+- It has no filters, no forecast of how the month will end, and does not compare what was committed with what was spent.
 
 ### Lists of transactions
 
