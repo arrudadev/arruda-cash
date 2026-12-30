@@ -118,6 +118,8 @@ scroll away with the page, because the height of a phone is precious.
   end of the description, such as "3/10", does not count, and the amount may differ by some cents.
 - Two with the same number are two equal purchases, and guessing would rename the wrong one: only the one that was opened
   takes the name, and the panel says so.
+- An installment imported later takes the name that the others of its purchase have. It takes none when they have more
+  than one or there is an equal purchase, and a name already given is never replaced.
 
 ### The month in which a transaction counts
 

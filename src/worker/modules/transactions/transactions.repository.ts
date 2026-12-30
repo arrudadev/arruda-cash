@@ -23,7 +23,7 @@ import {
 } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
-import { namedWith, purchaseNaming } from "./purchases.repository";
+import { inheritNames, namedWith, purchaseNaming } from "./purchases.repository";
 import { applyRules } from "./rules.repository";
 import { bankTransaction, transactionCorrection, transactionRule } from "./transactions.schema";
 
@@ -173,6 +173,12 @@ export class TransactionsRepository {
       applyRules(
         this.database,
         sql`t.user_id = ${userId} AND t.id IN (SELECT value ->> 'id' FROM json_each(${rows}))`,
+      ),
+      inheritNames(
+        this.database,
+        userId,
+        accountId,
+        sql`${bankTransaction.id} IN (SELECT value ->> 'id' FROM json_each(${rows}))`,
       ),
     ]);
   }
@@ -651,6 +657,8 @@ export class TransactionsRepository {
             )`,
           ),
         ),
+      // Again, because one that came with a new ID looked like an equal purchase until it was removed above.
+      inheritNames(this.database, userId, accountId, eq(bankTransaction.firstSeenRunId, runId)),
     ]);
   }
 }

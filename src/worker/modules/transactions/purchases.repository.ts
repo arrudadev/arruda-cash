@@ -1,4 +1,6 @@
-import { sql } from "drizzle-orm";
+import type { Database } from "@worker/platform/database/database";
+import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { bankTransaction } from "./transactions.schema";
 
 /**
  * The bank does not say which purchase an installment is of. These columns are what the installments of one have in
@@ -74,4 +76,50 @@ export function purchaseNaming(userId: string, id: string) {
     WITH ${purchaseOfTransaction(userId, id)}
     SELECT installment_total IS NOT NULL AND ${toldApart} AS "namesAll" FROM target
   `;
+}
+
+/**
+ * Gives the installments of the account that `isNew` keeps the name that the others of their purchase have, unless
+ * they have more than one, or there is an equal purchase. All in one statement, as a page may bring many of them.
+ */
+export function inheritNames(database: Database, userId: string, accountId: string, isNew: SQL) {
+  const columns = purchaseColumns("installment");
+  const selected = Object.entries(columns)
+    .map(([name, value]) => `${value} AS ${name}`)
+    .join(", ");
+  const purchaseKey = sql.raw(Object.keys(columns).join(", "));
+
+  return database
+    .update(bankTransaction)
+    .set({
+      ownDescription: sql`inherited.own_description`,
+      ownSearchText: sql`inherited.own_search_text`,
+    })
+    .from(sql`(
+      WITH part AS (
+        SELECT ${sql.raw(selected)}, id, installment_number AS number, missing_since, own_description, own_search_text
+        FROM bank_transaction AS installment
+        WHERE user_id = ${userId} AND account_id = ${accountId} AND installment_total IS NOT NULL
+      ),
+      named AS (
+        SELECT ${purchaseKey}, min(own_description) AS own_description, min(own_search_text) AS own_search_text
+        FROM part
+        GROUP BY ${purchaseKey}
+        HAVING count(DISTINCT own_description) = 1
+          AND count(*) FILTER (WHERE missing_since IS NULL)
+            = count(DISTINCT number) FILTER (WHERE missing_since IS NULL)
+      )
+      SELECT part.id, named.own_description, named.own_search_text
+      FROM part JOIN named USING (${purchaseKey})
+    ) AS inherited`)
+    .where(
+      and(
+        eq(bankTransaction.userId, userId),
+        eq(bankTransaction.accountId, accountId),
+        // Never in place of a name already given.
+        isNull(bankTransaction.ownDescription),
+        sql`${bankTransaction.id} = inherited.id`,
+        isNew,
+      ),
+    );
 }

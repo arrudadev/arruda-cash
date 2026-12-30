@@ -240,3 +240,148 @@ describe("namesPurchase", () => {
     await expect(repository.namesPurchase(theirs.userId, first ?? "")).resolves.toBeUndefined();
   });
 });
+
+/** What the end of a run does, with nothing that came back with another ID. */
+function close({ userId, accountId }: Card, runId: string) {
+  return repository.closeRun(userId, accountId, { runId, from: "2026-01-01" }, []);
+}
+
+describe("the name of an installment imported later", () => {
+  async function named(sent: Sent[] = [{ number: 1 }, { number: 2 }]) {
+    const mine = await card();
+    const ids = await save(mine, sent);
+    await repository.rename(mine.userId, ids[0] ?? "", fridge);
+    return { ...mine, ids };
+  }
+
+  it("is the one of its purchase, with its search text", async () => {
+    const mine = await named();
+
+    const [later] = await save(mine, [{ number: 3, amountCents: -8993 }], "run-2");
+
+    const stored = await storedTransactions(mine.userId);
+    expect(stored.find(({ id }) => id === later)).toMatchObject({
+      own_description: "Geladeira",
+      own_search_text: "geladeira",
+    });
+  });
+
+  it("is found with the number at the end of its description", async () => {
+    const mine = await named([{ number: 1, description: "LOJA 01/10" }]);
+
+    await save(mine, [{ number: 2, description: "LOJA 02/10" }], "run-2");
+
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Geladeira", "Geladeira"]);
+  });
+
+  /** A run that reads the two named ones again, along with another, and ends. */
+  async function readAgain(sent: Sent) {
+    const mine = await card();
+    const known = [installment({ number: 1 }), installment({ number: 2 })];
+    await repository.savePage(mine.userId, mine.accountId, "run-1", known);
+    const [first] = await storedTransactions(mine.userId);
+    await repository.rename(mine.userId, first?.id ?? "", fridge);
+    const read = [...known, installment({ number: 3, ...sent })];
+
+    return {
+      ...mine,
+      async run() {
+        await repository.savePage(mine.userId, mine.accountId, "run-2", read);
+        await close(mine, "run-2");
+      },
+    };
+  }
+
+  it("stays the same when the page and the end of the run are repeated", async () => {
+    const mine = await readAgain({});
+
+    await mine.run();
+    await mine.run();
+
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Geladeira", "Geladeira", "Geladeira"]);
+  });
+
+  it.each([
+    ["of another purchase", { description: "Outra Loja" }],
+    ["of a purchase made in another month", { date: "2026-05-10" }],
+    ["that is a refund", { amountCents: 8990 }],
+    ["that makes it two equal purchases", { number: 2 }],
+  ] satisfies [string, Sent][])("is not given to one %s", async (_, changes) => {
+    const mine = await readAgain(changes);
+
+    await mine.run();
+
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Geladeira", "Geladeira", null]);
+  });
+
+  it("is not chosen among two names", async () => {
+    const mine = await named();
+    await env.DB.prepare("UPDATE bank_transaction SET own_description = 'Fogão' WHERE id = ?")
+      .bind(mine.ids[1] ?? "")
+      .run();
+
+    await save(mine, [{ number: 3 }], "run-2");
+
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Geladeira", "Fogão", null]);
+  });
+
+  it("does not take the place of one already given", async () => {
+    const mine = await card();
+    const [, second] = await save(mine, [{ number: 1 }, { number: 2 }]);
+    await env.DB.prepare("UPDATE bank_transaction SET own_description = 'Fogão' WHERE id = ?")
+      .bind(second ?? "")
+      .run();
+
+    await close(mine, "run-1");
+
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Fogão", "Fogão"]);
+    await env.DB.prepare("UPDATE bank_transaction SET own_description = 'Outro' WHERE id = ?")
+      .bind(second ?? "")
+      .run();
+    await close(mine, "run-1");
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Fogão", "Outro"]);
+  });
+
+  it("is given when the run ends to what was new beside a change of ID", async () => {
+    const mine = await named();
+    const [, second] = mine.ids;
+    const [again] = await save(mine, [{ number: 2 }, { number: 3 }], "run-2");
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Geladeira", "Geladeira", null, null]);
+    const resent = (await storedTransactions(mine.userId)).find(({ id }) => id === again);
+
+    await repository.closeRun(mine.userId, mine.accountId, { runId: "run-2", from: "2026-01-01" }, [
+      {
+        id: second ?? "",
+        duplicateId: again ?? "",
+        pluggyTransactionId: resent?.pluggy_transaction_id ?? "",
+        occurredAt: resent?.occurred_at ?? 0,
+        lastSeenAt: resent?.last_seen_at ?? 0,
+      },
+    ]);
+
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Geladeira", "Geladeira", "Geladeira"]);
+  });
+
+  it("does not come from the equal purchase of another user", async () => {
+    await named();
+    const theirs = await card();
+
+    await save(theirs, [{ number: 3 }]);
+    await close(theirs, "run-1");
+
+    await expect(namesOf(theirs.userId)).resolves.toEqual([null]);
+  });
+
+  it("does not reach another user from who ends a run of their account", async () => {
+    const mine = await card();
+    const [first] = await save(mine, [{ number: 1 }, { number: 2 }]);
+    await env.DB.prepare("UPDATE bank_transaction SET own_description = 'Fogão' WHERE id = ?")
+      .bind(first ?? "")
+      .run();
+    const other = await createUser();
+
+    await close({ userId: other, accountId: mine.accountId }, "run-1");
+
+    await expect(namesOf(mine.userId)).resolves.toEqual(["Fogão", null]);
+  });
+});

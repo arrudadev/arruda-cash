@@ -237,6 +237,10 @@ end. When two have the same number, only the one of the request is named. What w
 as it may be the old record of one that came back with another ID, but takes the name. `GET
 /api/transactions/:id/purchase` tells the panel which of the two it is.
 
+`inheritNames`, of the same file, gives an installment that has no name the one of its purchase, when it has only one
+and no number twice. Importing runs it, in SQL, after saving a page, for what the page created, and again when the run
+ends, for what the run first saw: beside a change of ID, what came again looked like an equal purchase until then.
+
 ### Own month
 
 The user may count a transaction in another month than the one of its `date`, which stays as the import writes it. The
