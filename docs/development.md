@@ -98,11 +98,14 @@ Push the branch and open a pull request against `main`. Agents do this only when
   it.
 - The **Bugs** are together in one comment. Fix the ones that are worth it. The others can stay without an answer: a reviewer
   always finds something, and fixing everything adds code that nobody needs.
-- CI must pass. Merge with "Rebase and merge", which keeps the atomic commits. GitHub deletes the remote
-  branch. To delete the local one, switch to `main`, run `git pull --prune` and then `git branch -D <branch>`, which
-  also discards any commit that was not pushed.
-- To pick up changes from `main`, rebase the branch and push it with `--force-with-lease`. Never force-push
-  `main`.
+- CI must pass. Merge with "Create a merge commit", the only method that GitHub accepts here. It keeps the atomic commits
+  and lets a whole pull request be reverted at once. GitHub deletes the remote branch. To delete the local one, switch to
+  `main`, run `git pull --prune` and then `git branch -d <branch>`, which refuses if a commit did not reach `main`.
+- A branch does not have to be up to date with `main` to be merged, so a merge does not force the other pull requests to
+  run CI again. Two of them may pass alone and fail together. CI runs again on `main` and only deploys if it passes, so
+  fix `main` before merging anything else.
+- Pick up changes from `main` when there is a conflict or the branch needs them: rebase it and push it with
+  `--force-with-lease`. Never force-push `main`.
 - If `main` gained a migration in the meantime, keep the one from `main`, delete yours and generate it again.
   This is safe only because an unmerged migration has not reached production.
 
