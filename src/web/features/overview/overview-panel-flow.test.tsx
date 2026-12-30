@@ -345,6 +345,28 @@ describe("overview panel", () => {
     expect(searches()).toMatchObject([{ page: 1 }, { page: 2 }]);
   });
 
+  it("lists each one once when others arrive before asking for more", async () => {
+    api.transactions = transactions(130, { categoryId: "category-1" });
+    const user = await open();
+    const panel = await openCategory(user, "Mercado");
+    const arrived = [1, 2, 3].map((number) =>
+      transaction({
+        id: `new-${number}`,
+        description: `Nova ${number}`,
+        categoryId: "category-1",
+      }),
+    );
+    api.transactions = [...arrived, ...api.transactions];
+
+    await user.click(panel.getByRole("button", { name: "Carregar mais" }));
+
+    await waitFor(() =>
+      expect(panel.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument(),
+    );
+    expect(listed(panel)).toHaveLength(130);
+    expect(new Set(listed(panel)).size).toBe(130);
+  });
+
   it("offers to try again when more does not load", async () => {
     api.transactions = transactions(130, { categoryId: "category-1" });
     const user = await open();

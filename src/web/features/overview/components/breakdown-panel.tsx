@@ -179,7 +179,9 @@ function Transactions({ query, month, categories, accounts, onOpen }: Transactio
     );
   }
 
-  const loaded = data.pages.flatMap(({ items }) => items);
+  // Pages are cut by position, so one loaded after new transactions arrived repeats some of the one before.
+  const items = data.pages.flatMap((page) => page.items);
+  const loaded = [...new Map(items.map((item) => [item.id, item])).values()];
   // The list of the API also has what waits for review, which is not in the total.
   const counted = loaded.filter(({ needsReview }) => !needsReview);
   const waiting = loaded.length - counted.length;
