@@ -1,8 +1,9 @@
-import type {
-  MonthSummary,
-  Transaction,
-  TransactionResults,
-  TransactionSearch,
+import {
+  countedMonth,
+  type MonthSummary,
+  type Transaction,
+  type TransactionResults,
+  type TransactionSearch,
 } from "@/features/transactions/lib/transactions";
 
 export function transaction(changes: Partial<Transaction> = {}): Transaction {
@@ -11,6 +12,7 @@ export function transaction(changes: Partial<Transaction> = {}): Transaction {
     date: "2026-01-15",
     description: "Mercado Exemplo",
     ownDescription: null,
+    ownMonth: null,
     amountCents: -34117,
     accountId: "account-2",
     installment: null,
@@ -46,9 +48,10 @@ export function search(
         ? !item.categoryId && !item.ignoredReason
         : item.categoryId === category),
   );
-  const ofMonth = categorized.filter((item) => item.date.startsWith(month));
+  const counted = (item: Transaction) => countedMonth(item) === month;
+  const ofMonth = categorized.filter(counted);
   const toReview = categorized.filter((item) => item.needsReview);
-  const ignored = matching.filter((item) => item.date.startsWith(month) && item.ignoredReason);
+  const ignored = matching.filter((item) => counted(item) && item.ignoredReason);
   const inView = { all: ofMonth, review: toReview, ignored }[view];
   // Only by amount: the order is the job of the API, which has its own tests.
   const shown =
@@ -58,12 +61,12 @@ export function search(
             (sort.direction === "desc" ? 1 : -1) * (first.amountCents - second.amountCents),
         )
       : inView;
-  const wholeMonth = all.filter((item) => item.date.startsWith(month));
+  const wholeMonth = all.filter(counted);
 
   const items = shown.slice((page - 1) * pageSize, page * pageSize);
   const dayTotals = [...new Set(sort ? [] : items.map(({ date }) => date))].flatMap((date) => {
-    const counted = shown.filter((item) => item.date === date && counts(item));
-    return counted.length ? [{ date, spentCents: spentIn(counted) }] : [];
+    const ofDay = shown.filter((item) => item.date === date && counts(item));
+    return ofDay.length ? [{ date, spentCents: spentIn(ofDay) }] : [];
   });
 
   return {

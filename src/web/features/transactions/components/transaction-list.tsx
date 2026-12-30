@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ChevronRight, TriangleAlert } from "lucide-react";
+import { CalendarClock, ChevronRight, TriangleAlert } from "lucide-react";
 import { type AccountsOverview, findAccount, nameOf } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
 import { SortableHead } from "@/global/components/sortable-head";
@@ -17,6 +17,7 @@ import { formatDay, formatShortDate } from "@/global/lib/dates";
 import type { Sort } from "@/global/lib/sort";
 import {
   type DayTotal,
+  describeOwnMonth,
   descriptionOf,
   formatAmount,
   formatSpent,
@@ -247,6 +248,7 @@ interface DescriptionProps {
 
 function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
   const { installment, amountCents, needsReview } = transaction;
+  const ownMonth = describeOwnMonth(transaction);
 
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
@@ -266,6 +268,12 @@ function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
         )}
         {showRefund && amountCents > 0 && <Badge variant="outline">Estorno</Badge>}
       </div>
+      {ownMonth && (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <CalendarClock aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">{ownMonth}</span>
+        </span>
+      )}
       {needsReview && (
         <span className="flex items-center gap-1.5 text-destructive">
           <TriangleAlert aria-hidden className="size-3.5 shrink-0" />

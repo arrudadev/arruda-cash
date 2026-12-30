@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { transaction } from "../../../../../test/web/transactions-fixtures";
 import {
   describeMonth,
+  describeOwnMonth,
   formatAmount,
   formatSpent,
   groupByDay,
@@ -17,6 +18,22 @@ describe("formatAmount", () => {
     [0, "R$ 0,00"],
   ])("shows %i cents", (cents, text) => {
     expect(formatAmount(cents).replace(/\s/g, " ")).toBe(text);
+  });
+});
+
+describe("describeOwnMonth", () => {
+  it.each([
+    ["the next one", "2026-03-10", "2026-04", "Conta em abril"],
+    ["the one before", "2026-03-10", "2026-02", "Conta em fevereiro"],
+    ["one in the next year", "2025-12-29", "2026-01", "Conta em janeiro"],
+    ["five months ahead", "2026-03-10", "2026-08", "Conta em agosto"],
+    ["half a year ahead", "2026-03-10", "2026-09", "Conta em setembro de 2026"],
+    ["half a year behind", "2026-03-10", "2025-09", "Conta em setembro de 2025"],
+    ["one far away", "2026-03-10", "2028-03", "Conta em março de 2028"],
+    ["the one of the date", "2026-03-10", "2026-03", undefined],
+    ["none", "2026-03-10", null, undefined],
+  ])("tells %s", (_, date, ownMonth, text) => {
+    expect(describeOwnMonth({ date, ownMonth })).toBe(text);
   });
 });
 

@@ -7,21 +7,25 @@ import { useRulePreview } from "@/features/rules/hooks/use-rule-preview";
 import { useSaveRule } from "@/features/rules/hooks/use-save-rule";
 import { ruleErrorMessage } from "@/features/rules/lib/error-message";
 import { hasEnoughText, type RuleResult, suggestRuleText } from "@/features/rules/lib/rules";
+import { MonthField } from "@/global/components/month-field";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { SwitchField } from "@/global/components/switch-field";
 import { Button } from "@/global/components/ui/button";
 import { Spinner } from "@/global/components/ui/spinner";
-import { formatDate, formatMonthName } from "@/global/lib/dates";
+import { currentMonth, formatDate, formatMonthName } from "@/global/lib/dates";
 import { useCorrectTransaction } from "../hooks/use-correct-transaction";
+import { useMoveTransaction } from "../hooks/use-move-transaction";
 import { useRenameTransaction } from "../hooks/use-rename-transaction";
-import { correctionErrorMessage, renameErrorMessage } from "../lib/error-message";
+import { changeErrorMessage, correctionErrorMessage } from "../lib/error-message";
 import {
   type Correction,
+  countedMonth,
   formatAmount,
   type IgnoredReason,
   type Transaction,
   toOwnDescription,
+  toOwnMonth,
 } from "../lib/transactions";
 import { CategoryField } from "./category-field";
 import { DescriptionField } from "./description-field";
@@ -29,6 +33,7 @@ import { ReasonField } from "./reason-field";
 
 interface Draft {
   description: string;
+  month: string;
   counts: boolean;
   categoryId: string | null;
   reason: IgnoredReason | null;
@@ -58,16 +63,19 @@ export function TransactionPanel({
   onClose,
 }: TransactionPanelProps) {
   const rename = useRenameTransaction();
+  const move = useMoveTransaction();
   const correct = useCorrectTransaction();
   const saveRule = useSaveRule();
   const [edited, setEdited] = useState<{ of: Opened; draft: Draft }>();
-  // The name may be saved while what comes after it fails.
-  const [renamed, setRenamed] = useState<{ of: Opened; ownDescription: string | null }>();
+  // The name or the month may be saved while what comes after them fails.
+  const [stored, setStored] = useState<{ of: Opened; changes: Partial<Transaction> }>();
   const [creating, setCreating] = useState(false);
   const transaction = opened?.transaction;
-  const ownDescription =
-    renamed && renamed.of === opened ? renamed.ownDescription : transaction?.ownDescription;
-  const saved = savedDraft(transaction);
+  const current = transaction && {
+    ...transaction,
+    ...(stored?.of === opened && stored?.changes),
+  };
+  const saved = savedDraft(current);
   const draft = edited && edited.of === opened ? edited.draft : saved;
   const correction = toCorrection(draft);
   const ruleResult = toRuleResult(correction);
@@ -81,7 +89,8 @@ export function TransactionPanel({
     hasEnoughText(draft.ruleText) &&
     (search.failed || (!search.updating && !!search.preview?.matches));
   const canSave = !!correction && (!newRule || takesIt);
-  const pending = rename.isPending || correct.isPending || saveRule.isPending;
+  const pending = rename.isPending || move.isPending || correct.isPending || saveRule.isPending;
+  const changeFailure = rename.error ?? move.error;
   const failure = newRule ? saveRule.error : correct.error;
 
   function change(changes: Partial<Draft>) {
@@ -92,6 +101,7 @@ export function TransactionPanel({
 
   function resetFailures() {
     rename.reset();
+    move.reset();
     correct.reset();
     saveRule.reset();
   }
@@ -102,23 +112,48 @@ export function TransactionPanel({
     onClose();
   }
 
+  function remember(of: Opened, changes: Partial<Transaction>) {
+    setStored((previous) => ({
+      of,
+      changes: { ...(previous?.of === of && previous.changes), ...changes },
+    }));
+  }
+
   function submit() {
-    if (!opened || !correction || !canSave || pending) {
+    if (!opened || !current || !correction || !canSave || pending) {
       return;
     }
     resetFailures();
-    const { id, description } = opened.transaction;
+    const { id, description, ownDescription } = current;
     const typed = toOwnDescription(draft.description, description);
     if (typed === ownDescription) {
-      saveResult(id, correction);
+      saveMonth(opened, current, correction);
       return;
     }
     rename.mutate(
       { id, description: typed },
       {
         onSuccess: () => {
-          setRenamed({ of: opened, ownDescription: typed });
-          saveResult(id, correction);
+          remember(opened, { ownDescription: typed });
+          saveMonth(opened, current, correction);
+        },
+      },
+    );
+  }
+
+  function saveMonth(of: Opened, shown: Transaction, result: Correction) {
+    const { id, date } = shown;
+    if (draft.month === countedMonth(shown)) {
+      saveResult(id, result);
+      return;
+    }
+    const ownMonth = toOwnMonth(draft.month, date);
+    move.mutate(
+      { id, month: ownMonth },
+      {
+        onSuccess: () => {
+          remember(of, { ownMonth });
+          saveResult(id, result);
         },
       },
     );
@@ -154,7 +189,7 @@ export function TransactionPanel({
           close();
         }
       }}
-      title={ownDescription ?? transaction?.description ?? ""}
+      title={current?.ownDescription ?? current?.description ?? ""}
       {...(transaction && { description: summaryOf(transaction, overview) })}
       onSubmit={submit}
       overlay={
@@ -177,8 +212,8 @@ export function TransactionPanel({
         </>
       }
     >
-      {rename.error ? (
-        <SaveError message={renameErrorMessage(rename.error)} />
+      {changeFailure ? (
+        <SaveError message={changeErrorMessage(changeFailure)} />
       ) : (
         failure && (
           <SaveError message={correctionErrorMessage(failure) ?? ruleErrorMessage(failure)} />
@@ -190,6 +225,12 @@ export function TransactionPanel({
             value={draft.description}
             onChange={(description) => change({ description })}
             bankDescription={transaction.description}
+          />
+          <MonthField
+            label="Conta em"
+            month={draft.month}
+            onChange={(month) => change({ month })}
+            hint="O mês em que entra nos totais. A data não muda."
           />
           <SwitchField
             label="Contar nos totais"
@@ -209,7 +250,7 @@ export function TransactionPanel({
               onCreate={() => setCreating(true)}
               hint={
                 transaction.amountCents > 0
-                  ? `Diminui o gasto desta categoria em ${formatMonthName(transaction.date)}.`
+                  ? `Diminui o gasto desta categoria em ${formatMonthName(draft.month)}.`
                   : undefined
               }
             />
@@ -236,6 +277,7 @@ export function TransactionPanel({
 function savedDraft(transaction: Transaction | undefined): Draft {
   return {
     description: transaction?.ownDescription ?? "",
+    month: transaction ? countedMonth(transaction) : currentMonth(),
     counts: !transaction?.ignoredReason,
     categoryId: transaction?.categoryId ?? null,
     reason: transaction?.ignoredReason ?? null,

@@ -29,7 +29,8 @@ interface FakeApi {
   transactions: Transaction[];
   categories: Category[];
   commitments: Commitment[];
-  installments: Installment[];
+  // One with `ownMonth` was moved to it.
+  installments: (Installment & { ownMonth?: string })[];
   rules: Rule[];
   preview: RulePreview;
   requests: ApiRequest[];
@@ -107,7 +108,8 @@ export function fakeApi(initial: AccountsOverview = overview()) {
         return rules(api, method, path.slice("/api/rules".length), init?.body);
       }
       const [, id, action] =
-        path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction|description))?$/) ?? [];
+        path.match(/^\/api\/transactions\/([^/]+)(?:\/(keep|correction|description|month))?$/) ??
+        [];
       if (id) {
         transaction(api, id, action, init?.body);
         return new Response(null, { status: 204 });
@@ -138,6 +140,10 @@ function changesOf(action: string, body: unknown): Partial<Transaction> {
   if (action === "description") {
     const { description } = JSON.parse(String(body)) as { description: string | null };
     return { ownDescription: description };
+  }
+  if (action === "month") {
+    const { month } = JSON.parse(String(body)) as { month: string | null };
+    return { ownMonth: month };
   }
   return { categoryId: null, ignoredReason: null, ...(JSON.parse(String(body)) as Correction) };
 }
@@ -175,7 +181,9 @@ function commitments(api: FakeApi, method: string, id: string, month: string, bo
     const items = api.commitments.filter(
       ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
     );
-    const installments = api.installments.filter(({ date }) => date.startsWith(month));
+    const installments = api.installments.filter(
+      ({ date, ownMonth }) => (ownMonth ?? date.slice(0, 7)) === month,
+    );
     return Response.json({ hasAny: api.commitments.length > 0, items, installments });
   }
   if (method === "DELETE") {
