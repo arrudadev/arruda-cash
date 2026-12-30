@@ -28,6 +28,8 @@ export interface ListedTransaction {
   date: string;
   description: string;
   ownDescription: string | null;
+  /** The month the user moved it to, as `2026-12`. */
+  ownMonth: string | null;
   amountCents: number;
   accountId: string;
   installment: { number: number; total: number } | null;
@@ -134,6 +136,12 @@ export class TransactionsService {
   async rename(userId: string, id: string, description: string | null) {
     const name = description ? { description, searchText: toSearchText(description) } : null;
     if (!(await this.repository.rename(userId, id, name))) {
+      throw new NotFoundError("Transaction not found");
+    }
+  }
+
+  async moveToMonth(userId: string, id: string, month: string | null) {
+    if (!(await this.repository.moveToMonth(userId, id, month))) {
       throw new NotFoundError("Transaction not found");
     }
   }

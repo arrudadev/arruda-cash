@@ -245,6 +245,7 @@ describe("read", () => {
         date: "2026-03-10",
         description: "Loja Fictícia",
         ownDescription: null,
+        ownMonth: null,
         amountCents: -1000,
         accountId: owner.accountId,
         installmentNumber: 2,
@@ -253,6 +254,30 @@ describe("read", () => {
         categoryId: category,
         ignoredReason: null,
       },
+    ]);
+  });
+
+  it("counts each transaction in the month the user moved it to, everywhere", async () => {
+    const owner = await userWithAccount();
+    const toMarch = await save(owner, { date: "2026-02-27", amountCents: -400 });
+    const toFebruary = await save(owner, { date: "2026-03-02", amountCents: -900 });
+    await save(owner, { amountCents: -100 });
+    await transactions.moveToMonth(owner.userId, toMarch, "2026-03");
+    await transactions.moveToMonth(owner.userId, toFebruary, "2026-02");
+
+    const found = await read(owner.userId);
+
+    expect(found.categories).toEqual([
+      { categoryId: null, spentCents: 500, previousSpentCents: 900, count: 2, previousCount: 1 },
+    ]);
+    expect(found.months).toEqual([
+      { month: "2026-02", spentCents: 900, count: 1 },
+      { month: "2026-03", spentCents: 500, count: 2 },
+    ]);
+    expect(found.accounts).toEqual([{ accountId: owner.accountId, spentCents: 500 }]);
+    expect(found.biggest.map(({ id, date }) => ({ id, date }))).toEqual([
+      { id: toMarch, date: "2026-02-27" },
+      expect.objectContaining({ date: "2026-03-10" }),
     ]);
   });
 

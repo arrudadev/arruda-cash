@@ -121,6 +121,8 @@ describe("savePage", () => {
       last_seen_at: expect.any(Number),
       own_description: null,
       own_search_text: null,
+      own_month: null,
+      month: "2026-03",
       missing_since: null,
       kept_at: null,
       created_at: expect.any(Number),
@@ -367,6 +369,7 @@ describe("search", () => {
         date: "2026-03-10",
         description: "Loja Fictícia",
         ownDescription: null,
+        ownMonth: null,
         amountCents: -1000,
         accountId: account.id,
         installmentNumber: 1,
@@ -1297,6 +1300,116 @@ describe("rename", () => {
   });
 });
 
+describe("moveToMonth", () => {
+  async function savedScenario() {
+    const people = await scenario();
+    await repository.savePage(people.owner, people.account.id, "run-1", [received()]);
+    const { id, pluggy_transaction_id } = await onlyStored(people.owner);
+    return { ...people, id, pluggyTransactionId: pluggy_transaction_id };
+  }
+
+  it("lists and totals it in the chosen month alone, with the date the bank sent", async () => {
+    const { owner, id } = await savedScenario();
+    const before = await onlyStored(owner);
+
+    await expect(repository.moveToMonth(owner, id, "2026-04")).resolves.toBe(true);
+
+    await expect(onlyStored(owner)).resolves.toEqual({
+      ...before,
+      own_month: "2026-04",
+      month: "2026-04",
+      updated_at: expect.any(Number),
+    });
+    await expect(repository.search(owner, query({ month: "2026-04" }))).resolves.toMatchObject({
+      items: [{ id, date: "2026-03-10", ownMonth: "2026-04" }],
+      counts: { all: 1, review: 0, ignored: 0 },
+      monthSummary: { spentCents: 1000, expenses: 1 },
+      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
+    });
+    await expect(repository.search(owner, query())).resolves.toMatchObject({
+      items: [],
+      counts: { all: 0, review: 0, ignored: 0 },
+      monthSummary: noSummary,
+      dayTotals: [],
+    });
+  });
+
+  it("splits the total of a day between the months of what happened on it", async () => {
+    const { owner, account, id } = await savedScenario();
+    await repository.savePage(owner, account.id, "run-1", [received({ amountCents: -250 })]);
+
+    await repository.moveToMonth(owner, id, "2026-02");
+
+    await expect(repository.search(owner, query())).resolves.toMatchObject({
+      dayTotals: [{ date: "2026-03-10", spentCents: 250 }],
+    });
+    await expect(repository.search(owner, query({ month: "2026-02" }))).resolves.toMatchObject({
+      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
+    });
+  });
+
+  it("takes what is ignored to the chosen month too", async () => {
+    const { owner, id } = await savedScenario();
+    await repository.correct(owner, id, { ignoredReason: "other" });
+
+    await repository.moveToMonth(owner, id, "2027-01");
+
+    await expect(
+      repository.search(owner, query({ view: "ignored", month: "2027-01" })),
+    ).resolves.toMatchObject({ items: [{ id }], monthSummary: { ignored: 1 } });
+  });
+
+  it.each([
+    ["nothing", null],
+    ["the month of its date", "2026-03"],
+  ])("goes back to the month of the date with %s", async (_, month) => {
+    const { owner, id } = await savedScenario();
+    await repository.moveToMonth(owner, id, "2026-04");
+
+    await expect(repository.moveToMonth(owner, id, month)).resolves.toBe(true);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({ own_month: null, month: "2026-03" });
+  });
+
+  it("keeps the chosen month when the page is read again with another date", async () => {
+    const { owner, account, id, pluggyTransactionId } = await savedScenario();
+    await repository.moveToMonth(owner, id, "2026-04");
+
+    await repository.savePage(owner, account.id, "run-2", [
+      received({ pluggyTransactionId, date: "2026-02-27" }),
+    ]);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({
+      date: "2026-02-27",
+      own_month: "2026-04",
+      month: "2026-04",
+    });
+  });
+
+  it("does not move what waits for review", async () => {
+    const { owner, id } = await reviewScenario();
+    const before = await onlyStored(owner);
+
+    for (const month of ["2026-04", null]) {
+      await expect(repository.moveToMonth(owner, id, month)).resolves.toBe(false);
+    }
+
+    await expect(onlyStored(owner)).resolves.toEqual(before);
+  });
+
+  it("does not move the transaction of another user, or take it back", async () => {
+    const { owner, other, id } = await savedScenario();
+    await repository.moveToMonth(owner, id, "2026-04");
+    const before = await onlyStored(owner);
+
+    for (const month of ["2026-05", null]) {
+      await expect(repository.moveToMonth(other, id, month)).resolves.toBe(false);
+    }
+
+    await expect(onlyStored(owner)).resolves.toEqual(before);
+  });
+});
+
 describe("search by description", () => {
   it.each([
     ["the bank one", "ficticio"],
@@ -1702,6 +1815,56 @@ describe("listReplacements and closeRun", () => {
     });
   });
 
+  it.each([
+    ["keeps the month of the record that stays", ["kept"], "2026-04"],
+    ["moves the month of the duplicate to the record that stays", ["duplicate"], "2026-05"],
+    ["prefers the month of the record that stays", ["kept", "duplicate"], "2026-04"],
+  ] as const)("%s", async (_, moved, expected) => {
+    const { owner, account, kept, duplicate } = await replacedScenario();
+    const months = { kept: [kept.id, "2026-04"], duplicate: [duplicate.id, "2026-05"] } as const;
+    for (const record of moved) {
+      const [id, month] = months[record];
+      await repository.moveToMonth(owner, id, month);
+    }
+
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    await repository.closeRun(owner, account.id, period, replacements);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({
+      id: kept.id,
+      own_month: expected,
+      month: expected,
+      own_description: null,
+    });
+  });
+
+  it("keeps the name of one record and the month of the other", async () => {
+    const { owner, account, kept, duplicate } = await replacedScenario();
+    await repository.moveToMonth(owner, kept.id, "2026-04");
+    await repository.rename(owner, duplicate.id, ownName("Novo"));
+
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    await repository.closeRun(owner, account.id, period, replacements);
+
+    await expect(onlyStored(owner)).resolves.toMatchObject({
+      id: kept.id,
+      own_description: "Novo",
+      own_search_text: "novo",
+      own_month: "2026-04",
+    });
+  });
+
+  it("does not let another user move a month", async () => {
+    const { owner, other, account, duplicate } = await replacedScenario();
+    await repository.moveToMonth(owner, duplicate.id, "2026-05");
+    const replacements = await repository.listReplacements(owner, account.id, period);
+    const before = await storedTransactions(owner);
+
+    await repository.closeRun(other, account.id, period, replacements);
+
+    await expect(storedTransactions(owner)).resolves.toEqual(before);
+  });
+
   it("does not let another user move a name", async () => {
     const { owner, other, account, duplicate } = await replacedScenario();
     await repository.rename(owner, duplicate.id, ownName("Novo"));
@@ -1831,6 +1994,17 @@ describe("listInstallments", () => {
         total: 10,
       },
     ]);
+  });
+
+  it("returns each one in the month in which it counts", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [installment({ description: "Movida" })]);
+    const { id } = await onlyStored(owner);
+
+    await repository.moveToMonth(owner, id, "2026-04");
+
+    await expect(describedIn(owner)).resolves.toEqual([]);
+    await expect(describedIn(owner, "2026-04")).resolves.toEqual(["Movida"]);
   });
 
   it("returns those of the month, current or future, also across the turn of the year", async () => {
