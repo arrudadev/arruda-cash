@@ -10,6 +10,7 @@ import type { Rule, RulePreview, RuleResult } from "@/features/rules/lib/rules";
 import type { SyncStatus } from "@/features/sync/lib/sync";
 import type { Correction, Transaction } from "@/features/transactions/lib/transactions";
 import { overview } from "./accounts-fixtures";
+import { monthOverview } from "./overview-fixtures";
 import { preview } from "./rules-fixtures";
 import { syncStatus } from "./sync-fixtures";
 import { search } from "./transactions-fixtures";
@@ -40,7 +41,7 @@ interface FakeApi {
 
 /**
  * A stand-in for the API, with a signed-in user. It answers `/api/accounts` with `overview`, `/api/sync` with
- * `sync`, which starts to run on a `POST`, searches in `transactions` and keeps `categories`, `commitments` and
+ * `sync`, which starts to run on a `POST`, searches in and totals `transactions` and keeps `categories`, `commitments` and
  * `rules`, in the order they were added. The `installments` of a month come with its commitments. A rule finds `preview`, whatever its text, and gives its result to the transaction it is
  * made from. `respond` replaces the answer of one
  * `"METHOD /path"`.
@@ -84,6 +85,9 @@ export function fakeApi(initial: AccountsOverview = overview()) {
           api.sync = { ...api.sync, state: "running" };
         }
         return Response.json(api.sync, { status: method === "POST" ? 202 : 200 });
+      }
+      if (path === "/api/overview") {
+        return Response.json(monthOverview(api.transactions, url.searchParams.get("month") ?? ""));
       }
       if (path === "/api/transactions/search") {
         return Response.json(search(api.transactions, JSON.parse(String(init?.body))));

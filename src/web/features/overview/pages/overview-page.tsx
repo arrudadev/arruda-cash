@@ -1,21 +1,158 @@
-import { LayoutDashboard } from "lucide-react";
-import { Link } from "react-router";
+import { cn } from "cn";
+import { ArrowLeftRight } from "lucide-react";
+import { useAccounts } from "@/features/accounts/hooks/use-accounts";
+import { canStartSync } from "@/features/accounts/lib/accounts";
+import { useCategories } from "@/features/categories/hooks/use-categories";
+import type { Category } from "@/features/categories/lib/categories";
+import { useCommitments } from "@/features/commitments/hooks/use-commitments";
+import {
+  describeSums,
+  groupRows,
+  type ShownMonth,
+  sumOf,
+} from "@/features/commitments/lib/commitments";
+import { LastSync } from "@/features/sync/components/last-sync";
+import { SyncButton } from "@/features/sync/components/sync-button";
+import { useSync } from "@/features/sync/hooks/use-sync";
+import { SyncNotices } from "@/features/transactions/components/sync-notices";
+import { formatSpent } from "@/features/transactions/lib/transactions";
 import { EmptyPage } from "@/global/components/empty-page";
+import { LoadError } from "@/global/components/load-error";
+import { MonthPicker } from "@/global/components/month-picker";
 import { Page } from "@/global/components/page";
-import { buttonVariants } from "@/global/components/ui/button";
+import { useIsMobile } from "@/global/hooks/use-is-mobile";
+import { formatMonth, formatMonthName } from "@/global/lib/dates";
+import { money } from "@/global/lib/money";
+import { CategoryBreakdown } from "../components/category-breakdown";
+import { Invitation } from "../components/invitation";
+import { OverviewSkeleton } from "../components/overview-skeleton";
+import { PendingNotice } from "../components/pending-notice";
+import { TotalCard } from "../components/total-card";
+import { useMonth } from "../hooks/use-month";
+import { useOverview } from "../hooks/use-overview";
+import {
+  categoryRows,
+  describeComparison,
+  type ShownOverview,
+  transactionsPath,
+} from "../lib/overview";
 
 export function OverviewPage() {
+  const isMobile = useIsMobile();
+  const { month, setMonth } = useMonth();
+  const overview = useOverview(month);
+  const commitments = useCommitments(month);
+  const categories = useCategories();
+  const accounts = useAccounts();
+  const sync = useSync();
+  const neverImported = overview.data?.hasAny === false;
+
+  const queries = [overview, commitments, categories, accounts];
+  const failed = queries.some((query) => !query.data && query.isError);
+
+  function body() {
+    // Before anything else is looked at, so that who has nothing yet never sees an error of it.
+    if (neverImported) {
+      return <Invitation syncing={sync.data?.state === "running"} />;
+    }
+    if (overview.data && commitments.data && categories.data && accounts.data) {
+      return (
+        <Results
+          overview={overview.data}
+          commitments={commitments.data}
+          categories={categories.data}
+          updating={overview.isPlaceholderData || commitments.isPlaceholderData}
+        />
+      );
+    }
+    return failed ? (
+      <LoadError
+        onRetry={() => {
+          for (const query of queries) {
+            void query.refetch();
+          }
+        }}
+        retrying={queries.some((query) => query.isFetching)}
+      />
+    ) : (
+      <OverviewSkeleton />
+    );
+  }
+
+  const monthPicker = (className?: string) =>
+    !neverImported && (
+      <MonthPicker month={month} onChange={setMonth} {...(className && { className })} />
+    );
+
   return (
-    <Page title="Visão geral">
-      <EmptyPage
-        icon={LayoutDashboard}
-        title="Suas despesas aparecem aqui"
-        description="Escolha as contas que o app deve acompanhar para ver quanto você gastou e em quê."
-      >
-        <Link to="/accounts" className={buttonVariants()}>
-          Escolher contas
-        </Link>
-      </EmptyPage>
+    <Page
+      title="Visão geral"
+      actions={
+        <>
+          {!isMobile && (
+            <>
+              <LastSync />
+              {monthPicker()}
+            </>
+          )}
+          {canStartSync(accounts.data) && (
+            <SyncButton label={isMobile ? undefined : "Sincronizar"} />
+          )}
+        </>
+      }
+    >
+      {isMobile && (
+        <>
+          {monthPicker("w-full")}
+          <LastSync />
+        </>
+      )}
+      {accounts.data && <SyncNotices banks={accounts.data.banks} />}
+      {body()}
     </Page>
+  );
+}
+
+interface ResultsProps {
+  overview: ShownOverview;
+  commitments: ShownMonth;
+  categories: Category[];
+  updating: boolean;
+}
+
+function Results({ overview, commitments, categories, updating }: ResultsProps) {
+  const { month, count, uncategorized, review } = overview;
+  const groups = groupRows(commitments);
+
+  return (
+    <div
+      aria-busy={updating}
+      className={cn("flex flex-col gap-4 transition-opacity md:gap-6", updating && "opacity-50")}
+    >
+      <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
+        <TotalCard
+          to={transactionsPath({ month })}
+          title={`Gastos em ${formatMonthName(month)}`}
+          total={formatSpent(overview.spentCents)}
+          detail={describeComparison(overview)}
+        />
+        <TotalCard
+          to={`/commitments?month=${commitments.month}`}
+          title={`Comprometido em ${formatMonthName(commitments.month)}`}
+          total={money.format(sumOf(groups.flatMap(({ rows }) => rows)) / 100)}
+          detail={describeSums(groups)}
+        />
+      </div>
+      <PendingNotice month={month} uncategorized={uncategorized} review={review} />
+      {count > 0 ? (
+        <CategoryBreakdown month={month} rows={categoryRows(overview.categories, categories)} />
+      ) : (
+        <EmptyPage
+          icon={ArrowLeftRight}
+          title={`Nenhum lançamento em ${formatMonth(month)}`}
+          description="Escolha outro mês para ver os gastos dele."
+        />
+      )}
+    </div>
   );
 }

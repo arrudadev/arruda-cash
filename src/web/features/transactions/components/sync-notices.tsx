@@ -16,7 +16,7 @@ export function SyncNotices({ banks }: { banks: Bank[] }) {
         <Notice
           icon={RefreshCw}
           title="Sincronizando"
-          description="Você pode continuar usando o app. A lista é atualizada no fim."
+          description="Você pode continuar usando o app. A tela é atualizada no fim."
         />
       </div>
     );

@@ -1,11 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { categoriesQueryKey } from "@/features/categories/lib/categories";
 import { commitmentsQueryKey } from "@/features/commitments/lib/commitments";
+import { overviewQueryKey } from "@/features/overview/lib/overview";
 import { rulesQueryKey } from "@/features/rules/lib/rules";
 import { transactionsQueryKey } from "./transactions";
 
 // The card installments of the commitments are transactions too.
-const shownFromTransactions = [transactionsQueryKey, commitmentsQueryKey];
+const shownFromTransactions = [transactionsQueryKey, commitmentsQueryKey, overviewQueryKey];
 
 export function refreshTransactions(queryClient: QueryClient) {
   return refresh(queryClient, shownFromTransactions);
