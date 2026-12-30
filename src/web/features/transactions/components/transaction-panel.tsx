@@ -321,7 +321,7 @@ export function TransactionPanel({
           <div
             ref={rulesArea}
             tabIndex={-1}
-            className="flex flex-col gap-6 outline-none empty:hidden"
+            className="flex flex-col gap-6 rounded-xl outline-none empty:hidden focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <TransactionRules
               key={opening.number}

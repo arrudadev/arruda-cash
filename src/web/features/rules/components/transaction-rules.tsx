@@ -32,6 +32,7 @@ export function TransactionRules({
   onOpen,
 }: TransactionRulesProps) {
   const [expanded, setExpanded] = useState(false);
+  const [listed, setListed] = useState(false);
   const matchingTitleId = useId();
   const othersId = useId();
 
@@ -64,7 +65,16 @@ export function TransactionRules({
     ? rules.filter((rule) => !matchingIds.includes(rule.id) && gives(rule, result))
     : [];
   if (!matching.length && !others.length) {
-    return null;
+    // After the last one is deleted, the focus needs something to go to.
+    return listed ? (
+      <>
+        <Separator />
+        <p className="text-sm text-muted-foreground">Nenhuma regra para este lançamento.</p>
+      </>
+    ) : null;
+  }
+  if (!listed) {
+    setListed(true);
   }
 
   // The other rules all have the result that the button above them says.

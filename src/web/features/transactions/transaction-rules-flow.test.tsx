@@ -41,7 +41,18 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  delete (Element.prototype as Partial<Element>).getAnimations;
 });
+
+// jsdom closes a panel at once. A browser animates it, so the list changes before the focus is given back.
+function animateClosing() {
+  Element.prototype.getAnimations = () => [
+    {
+      effect: { getTiming: () => ({ duration: 50, iterations: 1 }) },
+      finished: new Promise((done) => setTimeout(done, 50)),
+    } as unknown as Animation,
+  ];
+}
 
 const dialog = (name: string) => screen.findByRole("dialog", { name });
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -257,6 +268,7 @@ describe("a rule opened over the transaction", () => {
   });
 
   it("can be deleted there", async () => {
+    animateClosing();
     const { user } = await openPanel();
     const panel = await openRule(user, "loja");
 
@@ -264,11 +276,32 @@ describe("a rule opened over the transaction", () => {
     await user.click(await screen.findByRole("button", { name: "Excluir regra" }));
 
     await gone("loja");
-    expect(await dialog(store)).toBeInTheDocument();
+    const transactionPanel = await dialog(store);
     await waitFor(() => expect(rowsOfMatching()).toEqual(["exemplo centroLazer"]));
+    // Its row is gone, and the focus must not fall behind the panel.
+    await waitFor(() =>
+      expect(transactionPanel).toContainElement(document.activeElement as HTMLElement),
+    );
     expect(writes()).toEqual([
       { method: "DELETE", path: "/api/rules/rule-store", body: undefined },
     ]);
+  });
+
+  it("keeps the focus on something of the panel when the only rule listed is deleted", async () => {
+    api.matchingIds = ["rule-store"];
+    animateClosing();
+    const { user } = await openPanel();
+    const panel = await openRule(user, "loja");
+
+    await user.click(within(panel).getByRole("button", { name: "Excluir" }));
+    await user.click(await screen.findByRole("button", { name: "Excluir regra" }));
+
+    await gone("loja");
+    const transactionPanel = await dialog(store);
+    await waitFor(() =>
+      expect(transactionPanel).toContainElement(document.activeElement as HTMLElement),
+    );
+    expect(document.activeElement).toHaveTextContent("Nenhuma regra para este lançamento.");
   });
 
   it("creates a category for itself, not for the transaction", async () => {
