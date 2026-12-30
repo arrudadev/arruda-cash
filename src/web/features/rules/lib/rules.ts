@@ -10,6 +10,14 @@ export interface Rule {
   transactionCount: number;
 }
 
+export interface MatchingRules {
+  /** The rules with words in the transaction, the one that wins first. */
+  ruleIds: string[];
+  /** What the transaction has now. */
+  categoryId: string | null;
+  ignoredReason: IgnoredReason | null;
+}
+
 export interface RulePreview {
   found: number;
   /** What applying would reach, even if it already has the result of the rule. Not the one asked about. */

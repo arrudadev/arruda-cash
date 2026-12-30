@@ -99,6 +99,35 @@ describe("rules routes", () => {
     await expect(storedCorrections(ana.id)).resolves.toHaveLength(1);
   });
 
+  it("gives the rules of a transaction, the one that wins first", async () => {
+    await save("Loja Exemplo");
+    const transactionId = await idOfSaved();
+    const short = await create(ana, { text: "loja" });
+    const long = await create(ana, { apply: true });
+
+    const response = await call(ana, "GET", `/matching/${transactionId}`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      ruleIds: [long, short],
+      categoryId: null,
+      ignoredReason: "card_bill",
+    });
+  });
+
+  it("answers for the transaction of another user as for one that does not exist", async () => {
+    await save("Loja Exemplo");
+    await create(ana, { apply: true });
+
+    const answers = await Promise.all(
+      [await idOfSaved(), crypto.randomUUID()].map((id) => call(bia, "GET", `/matching/${id}`)),
+    );
+
+    expect(answers.map(({ status }) => status)).toEqual([404, 404]);
+    const [theirs, missing] = await Promise.all(answers.map(errorOf));
+    expect(theirs).toEqual(missing);
+  });
+
   it("previews what a rule finds, without saving it", async () => {
     await save("Loja Exemplo");
 
@@ -241,6 +270,7 @@ describe("rules routes", () => {
     ["PUT", "/1", rule],
     ["PUT", `/${crypto.randomUUID()}`, { ...rule, transactionId: crypto.randomUUID() }],
     ["DELETE", "/1", undefined],
+    ["GET", "/matching/1", undefined],
   ])("refuses an invalid %s %s", async (method, path, body) => {
     expect((await call(ana, method, path, body)).status).toBe(400);
   });
@@ -249,6 +279,7 @@ describe("rules routes", () => {
     ["GET", ""],
     ["POST", ""],
     ["POST", "/preview"],
+    ["GET", `/matching/${crypto.randomUUID()}`],
     ["PUT", `/${crypto.randomUUID()}`],
     ["DELETE", `/${crypto.randomUUID()}`],
   ])("needs a session for %s %s", async (method, path) => {

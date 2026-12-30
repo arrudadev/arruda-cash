@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { type ComponentProps, useId, useRef, useState } from "react";
 import { CategoryPanel } from "@/features/categories/components/category-panel";
 import type { Category } from "@/features/categories/lib/categories";
 import { CategoryField } from "@/features/transactions/components/category-field";
@@ -40,9 +40,10 @@ interface RulePanelProps {
   categories: Category[];
   open: boolean;
   onClose: () => void;
+  finalFocus?: ComponentProps<typeof SidePanel>["finalFocus"];
 }
 
-export function RulePanel({ opened, categories, open, onClose }: RulePanelProps) {
+export function RulePanel({ opened, categories, open, onClose, finalFocus }: RulePanelProps) {
   const isMobile = useIsMobile();
   const save = useSaveRule();
   const rules = useRules();
@@ -93,6 +94,7 @@ export function RulePanel({ opened, categories, open, onClose }: RulePanelProps)
       title={rule ? rule.text : "Nova regra"}
       description={current ? countOf(current) : "Vale para os próximos lançamentos importados."}
       {...(!isMobile && !rule && { initialFocus: textRef })}
+      {...(finalFocus && { finalFocus })}
       onSubmit={submit}
       overlay={
         <CategoryPanel

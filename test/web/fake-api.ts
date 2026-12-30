@@ -31,6 +31,8 @@ interface FakeApi {
   commitments: Commitment[];
   installments: Installment[];
   rules: Rule[];
+  /** The IDs of the rules that any transaction has the words of, the one that wins first. */
+  matchingIds: string[];
   preview: RulePreview;
   requests: ApiRequest[];
   responses: Map<string, Respond>;
@@ -56,6 +58,7 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     commitments: [],
     installments: [],
     rules: [],
+    matchingIds: [],
     preview: preview(),
     requests: [],
     responses: new Map<string, Respond>(),
@@ -207,6 +210,9 @@ function commitments(api: FakeApi, method: string, id: string, month: string, bo
 }
 
 function rules(api: FakeApi, method: string, path: string, body: unknown) {
+  if (path.startsWith("/matching/")) {
+    return matching(api, path.slice("/matching/".length));
+  }
   if (method === "GET") {
     return Response.json(api.rules);
   }
@@ -238,4 +244,14 @@ function rules(api: FakeApi, method: string, path: string, body: unknown) {
   }
   api.rules = api.rules.map((item) => (item.id === id ? { ...item, ...data } : item));
   return new Response(null, { status: 204 });
+}
+
+// Which words a transaction has is tested in the worker, so the test says which rules match.
+function matching(api: FakeApi, transactionId: string) {
+  const found = api.transactions.find(({ id }) => id === transactionId);
+  if (!found) {
+    return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
+  }
+  const { categoryId, ignoredReason } = found;
+  return Response.json({ ruleIds: api.matchingIds, categoryId, ignoredReason });
 }

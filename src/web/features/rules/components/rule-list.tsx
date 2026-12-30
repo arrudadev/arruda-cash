@@ -1,5 +1,4 @@
-import { ArrowRight, ChevronRight, EyeOff } from "lucide-react";
-import { ColorDot } from "@/features/categories/components/color-dot";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import type { Category } from "@/features/categories/lib/categories";
 import { ignoredReasons } from "@/features/transactions/lib/transactions";
 import { ListFrame } from "@/global/components/list-frame";
@@ -16,6 +15,7 @@ import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useListView } from "@/global/hooks/use-list-view";
 import type { SortColumn } from "@/global/lib/sort";
 import type { Rule } from "../lib/rules";
+import { OpenRuleButton, ResultIcon, resultOf } from "./rule-result";
 
 interface RuleListProps {
   rules: Rule[];
@@ -27,10 +27,6 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
   const isMobile = useIsMobile();
   const categoryById = new Map(categories.map((category) => [category.id, category]));
   const categoryOf = ({ categoryId }: Rule) => categoryById.get(categoryId ?? "");
-  const resultOf = (rule: Rule) =>
-    rule.ignoredReason
-      ? `Não contar, ${ignoredReasons[rule.ignoredReason].toLowerCase()}`
-      : (categoryOf(rule)?.name ?? "");
   const columns = {
     text: { label: "Texto", value: ({ text }) => text },
     result: {
@@ -49,7 +45,7 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
   } satisfies Record<string, SortColumn<Rule>>;
   const view = useListView({
     items: rules,
-    searchedTexts: (rule) => [rule.text, resultOf(rule)],
+    searchedTexts: (rule) => [rule.text, resultOf(rule, categoryOf(rule))],
     columns,
   });
 
@@ -73,8 +69,10 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
                 >
                   <ResultIcon rule={rule} category={category} />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <OpenButton rule={rule} onEdit={onEdit} />
-                    <span className="truncate text-sm text-muted-foreground">{resultOf(rule)}</span>
+                    <OpenRuleButton rule={rule} onOpen={onEdit} />
+                    <span className="truncate text-sm text-muted-foreground">
+                      {resultOf(rule, category)}
+                    </span>
                   </div>
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {rule.transactionCount}
@@ -130,7 +128,7 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
                   <TableRow key={rule.id} className="relative h-13">
                     <TableCell className="pr-0 pl-4 xl:pr-4">
                       <div className="flex min-w-0">
-                        <OpenButton rule={rule} onEdit={onEdit} />
+                        <OpenRuleButton rule={rule} onOpen={onEdit} />
                       </div>
                     </TableCell>
                     <TableCell className="px-1 max-lg:hidden xl:px-2">
@@ -168,29 +166,5 @@ export function RuleList({ rules, categories, onEdit }: RuleListProps) {
         )}
       </div>
     </ListFrame>
-  );
-}
-
-function ResultIcon({ rule, category }: { rule: Rule; category: Category | undefined }) {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center">
-      {rule.ignoredReason ? (
-        <EyeOff aria-hidden className="size-4 text-muted-foreground" />
-      ) : (
-        category && <ColorDot color={category.color} />
-      )}
-    </span>
-  );
-}
-
-function OpenButton({ rule, onEdit }: Pick<RuleListProps, "onEdit"> & { rule: Rule }) {
-  return (
-    <button
-      type="button"
-      onClick={() => onEdit(rule)}
-      className="truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-    >
-      {rule.text}
-    </button>
   );
 }

@@ -17,6 +17,12 @@ export function refreshTransactionsAndUsage(queryClient: QueryClient) {
   return refresh(queryClient, [...shownFromTransactions, categoriesQueryKey, rulesQueryKey]);
 }
 
+/** The panel of a transaction lists the rules, and its save does not wait for them, which may be slow or failing. */
+export function refreshAfterCorrection(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: rulesQueryKey });
+  return refresh(queryClient, [...shownFromTransactions, categoriesQueryKey]);
+}
+
 function refresh(queryClient: QueryClient, queryKeys: (readonly string[])[]) {
   return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }

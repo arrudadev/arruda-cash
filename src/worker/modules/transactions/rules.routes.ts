@@ -20,6 +20,7 @@ export function createRulesRoutes({ database, categories }: RulesDependencies) {
     .get("/", controller.list)
     .post("/", ...controller.create)
     .post("/preview", ...controller.preview)
+    .get("/matching/:id", ...controller.matching)
     .put("/:id", ...controller.update)
     .delete("/:id", ...controller.delete);
 }
