@@ -1,7 +1,9 @@
+import { cn } from "cn";
 import { Skeleton } from "@/global/components/ui/skeleton";
 
 const cards = ["spent", "committed"];
 const rows = ["first", "second", "third", "fourth"];
+const bars = ["h-20", "h-24", "h-28", "h-16", "h-24", "h-32", "h-20", "h-28", "h-24", "h-32"];
 
 export function OverviewSkeleton() {
   return (
@@ -28,6 +30,15 @@ export function OverviewSkeleton() {
             <Skeleton className="h-3 w-20" />
           </div>
         ))}
+      </div>
+      <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+        <Skeleton className="h-3 w-24" />
+        <div className="flex h-40 items-end gap-2 md:gap-4">
+          {bars.map((height, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: The blocks never change.
+            <Skeleton key={index} className={cn("flex-1", height)} />
+          ))}
+        </div>
       </div>
     </div>
   );

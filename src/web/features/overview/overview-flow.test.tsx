@@ -71,6 +71,15 @@ const rows = () =>
     .getAllByRole("listitem")
     .map((item) => item.textContent?.replace(/\s/g, " "));
 const asked = () => api.requests.map(({ path }) => path);
+const history = () => within(main().getByRole("region", { name: "Mês a mês" }));
+const bars = () =>
+  history()
+    .getAllByRole("link")
+    .map((link) => link.getAttribute("aria-label")?.replace(/\s/g, " "));
+const values = () =>
+  history()
+    .getAllByRole("link")
+    .map((link) => link.textContent);
 
 async function chooseMonth(user: UserEvent, month: string) {
   await user.click(screen.getByRole("button", { name: /^Mês: / }));
@@ -105,7 +114,7 @@ describe("overview page", () => {
   it("asks for the current month and shows what was spent apart from what is committed", async () => {
     await open();
 
-    expect(asked()).toContain("/api/overview?month=2026-01");
+    expect(asked()).toContain("/api/overview?month=2026-01&until=2026-01");
     expect(asked()).toContain("/api/commitments?month=2026-01");
     expect(spent()).toHaveTextContent("R$ 500,00");
     expect(spent()).toHaveTextContent("Dezembro fechou em R$ 200,00.");
@@ -148,7 +157,7 @@ describe("overview page", () => {
     await chooseMonth(user, "fevereiro de 2026");
 
     expect(location()).toBe("/?month=2026-02");
-    expect(asked()).toContain("/api/overview?month=2026-02");
+    expect(asked()).toContain("/api/overview?month=2026-02&until=2026-02");
     expect(spent("fevereiro")).toBeInTheDocument();
 
     await chooseMonth(user, "janeiro de 2026");
@@ -215,6 +224,55 @@ describe("overview page", () => {
     await open();
 
     expect(categories().queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("has a bar for each month since the first with something, with the open one marked", async () => {
+    api.transactions = [
+      transaction({ id: "1", date: "2025-10-10", amountCents: -448620 }),
+      transaction({ id: "2", date: "2025-12-10", amountCents: 2500 }),
+      transaction({ id: "3", amountCents: -10000 }),
+    ];
+
+    await open();
+
+    expect(bars()).toEqual([
+      "Outubro de 2025: R$ 4.486,20",
+      "Novembro de 2025: R$ 0,00",
+      "Dezembro de 2025: +R$ 25,00",
+      "Janeiro de 2026: R$ 100,00",
+    ]);
+    expect(values()).toEqual(["4.486Out", "0Nov", "+25Dez", "100Jan"]);
+    expect(history().getByRole("link", { current: true })).toHaveAccessibleName(/^Janeiro/);
+  });
+
+  it.each([
+    ["among the last twelve", "2025-02", "2026-01"],
+    ["before the last twelve", "2025-01", "2025-01"],
+    ["to come", "2026-03", "2026-03"],
+  ])("ends the history at the right month when the open one is %s", async (_, month, until) => {
+    api.transactions = [transaction({ date: `${month}-10` })];
+
+    await open(`/?month=${month}`);
+
+    expect(asked()).toContain(`/api/overview?month=${month}&until=${until}`);
+    expect(history().getByRole("link", { current: true })).toBeInTheDocument();
+  });
+
+  it("opens the month of a bar in this page, without moving the bars", async () => {
+    const user = await open();
+    const atFirst = bars();
+
+    await user.click(history().getByRole("link", { name: /^Dezembro de 2025/ }));
+    await loaded();
+
+    expect(location()).toBe("/?month=2025-12");
+    expect(spent("dezembro")).toHaveTextContent("R$ 200,00");
+    expect(bars()).toEqual(atFirst);
+    expect(history().getByRole("link", { current: true })).toHaveAccessibleName(/^Dezembro/);
+
+    await user.click(history().getByRole("link", { name: /^Janeiro de 2026/ }));
+
+    expect(location()).toBe("/");
   });
 
   it.each([
@@ -298,6 +356,7 @@ describe("overview page", () => {
       main().getByRole("heading", { name: "Nenhum lançamento em outubro de 2025" }),
     ).toBeInTheDocument();
     expect(main().queryByRole("region", { name: "Por categoria" })).not.toBeInTheDocument();
+    expect(main().queryByRole("region", { name: "Mês a mês" })).not.toBeInTheDocument();
     // Although one waits for review, which is of every month.
     expect(main().queryByText(/para revisar/)).not.toBeInTheDocument();
   });
@@ -392,6 +451,15 @@ describe("overview synchronization", () => {
 });
 
 describe("overview on mobile", () => {
+  it("writes the value of the open month only", async () => {
+    stubMobileViewport();
+
+    await open();
+
+    expect(values()).toEqual(["Dez", "500Jan"]);
+    expect(bars()).toEqual(["Dezembro de 2025: R$ 200,00", "Janeiro de 2026: R$ 500,00"]);
+  });
+
   it("has the month and the last synchronization under the title", async () => {
     stubMobileViewport();
     const user = await open("/?month=2025-12");

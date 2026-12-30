@@ -87,7 +87,9 @@ export function fakeApi(initial: AccountsOverview = overview()) {
         return Response.json(api.sync, { status: method === "POST" ? 202 : 200 });
       }
       if (path === "/api/overview") {
-        return Response.json(monthOverview(api.transactions, url.searchParams.get("month") ?? ""));
+        const month = url.searchParams.get("month") ?? "";
+        const until = url.searchParams.get("until") ?? month;
+        return Response.json(monthOverview(api.transactions, month, until));
       }
       if (path === "/api/transactions/search") {
         return Response.json(search(api.transactions, JSON.parse(String(init?.body))));
