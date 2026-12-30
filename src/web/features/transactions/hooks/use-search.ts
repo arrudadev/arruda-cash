@@ -5,7 +5,7 @@ import { enabledAccountsByBank } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
 import { currentMonth, isMonth } from "@/global/lib/dates";
-import { nextSort, type Sort } from "@/global/lib/sort";
+import { nextSort, type Sort, type SortOption } from "@/global/lib/sort";
 import {
   isTransactionType,
   type SortKey,
@@ -42,11 +42,13 @@ export function useSearch() {
   const sortKey = params.get("sort");
   const direction = params.get("order");
   const shownView = view === "review" || view === "ignored" ? view : "all";
-  // Nothing ignored has a category, so there is nothing to sort by.
+  const column: SortOption | undefined =
+    sortKey && Object.hasOwn(sortColumns, sortKey) ? sortColumns[sortKey as SortKey] : undefined;
+  // Nothing ignored has a category, so there is nothing to sort by. And the default order is no sort.
   const sort: Sort<SortKey> | undefined =
-    sortKey &&
-    Object.hasOwn(sortColumns, sortKey) &&
+    column &&
     (direction === "asc" || direction === "desc") &&
+    direction !== column.defaultDirection &&
     !(shownView === "ignored" && sortKey === "category")
       ? { key: sortKey as SortKey, direction }
       : undefined;

@@ -101,7 +101,7 @@ describe("transactions list", () => {
     expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
-  it("groups by day and shows the account, the amount and what each one is", async () => {
+  it("shows the date, the account, the amount and what each one is", async () => {
     api.overview = overview({
       banks: [
         bank({
@@ -119,24 +119,22 @@ describe("transactions list", () => {
     ];
     await open();
 
-    const [, first, second] = screen.getAllByRole("rowgroup").map((group) => within(group));
-    expect(first?.getByRole("rowheader")).toHaveTextContent("15 de janeiro, quinta");
-    expect(second?.getByRole("rowheader")).toHaveTextContent("14 de janeiro, quarta");
-    expect(first?.getAllByRole("row")).toHaveLength(3);
     const cells = (description: string) =>
       within(row(description) as HTMLElement)
         .getAllByRole("cell")
         .map((cell) => cell.textContent?.replace(/\s/g, " "));
-    // The account is also under the description, for the widths that have no column for it.
+    // The date and the account are also under the description, for the widths that have no column for them.
     expect(cells("Mercado Exemplo")).toEqual([
-      "Mercado Exemplo3 de 10Cartão 0000",
+      "15/01",
+      "Mercado Exemplo3 de 1015/01, Cartão 0000",
       "Sem categoria",
       "Cartão 0000",
       "−R$ 341,17",
       "",
     ]);
-    expect(cells("Loja Exemplo")[0]).toBe("Loja ExemploEstornoCartão 0000");
-    expect(cells("Padaria")[2]).toBe("Dia a dia");
+    expect(cells("Loja Exemplo")[1]).toBe("Loja ExemploEstorno15/01, Cartão 0000");
+    expect(cells("Padaria")[0]).toBe("14/01");
+    expect(cells("Padaria")[3]).toBe("Dia a dia");
   });
 
   it("shows items instead of a table on mobile", async () => {
@@ -144,8 +142,10 @@ describe("transactions list", () => {
     await open();
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("15 de janeiro, quinta");
-    expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploSem categoria−R$ 341,17");
+    expect(main().queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(row("Mercado Exemplo")).toHaveTextContent(
+      "Mercado Exemplo15/01, Sem categoria−R$ 341,17",
+    );
     expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
@@ -759,7 +759,7 @@ describe("transactions to review", () => {
     await user.click(main().getByRole("button", { name: "Revisar" }));
 
     expect(await screen.findByText("Hotel")).toBeInTheDocument();
-    expect(main().getByText("2 de agosto de 2025, sábado")).toBeInTheDocument();
+    expect(row("Hotel")).toHaveTextContent("02/08/2025");
     expect(main().getByRole("tab", { name: "A revisar 2" })).toHaveAttribute(
       "aria-selected",
       "true",

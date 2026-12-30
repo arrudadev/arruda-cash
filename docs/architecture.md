@@ -247,8 +247,7 @@ The user may count a transaction in another month than the one of its `date`, wh
 choice is `ownMonth`, in `bank_transaction` for the same reasons as the [own description](#own-description).
 
 `month` is a column that SQLite generates from the two, virtual and indexed with `userId`. Everything of a month filters
-and groups by it, through `countedIn`, and never by `date`, which only orders the lists and divides them by day. So the
-total of a day has only what counts in the open month.
+and groups by it, through `countedIn`, and never by `date`, which only orders the lists.
 
 `PUT /api/transactions/:id/month` saves it, and `null` or the month of the date goes back to that one. The web app sends
 it after the name and before the correction, only when it changed.
@@ -287,15 +286,14 @@ A rule gives a category, or a reason not to count, to the transactions whose des
 ### Totals
 
 What was spent is the expenses less the refunds. A transaction left out by a correction, or waiting for review, does not
-count. One with no category does. `POST /api/transactions/search` answers with two totals, in the same batch as the
-list, so they never disagree with it:
+count. One with no category does. `POST /api/transactions/search` answers with the total in the same batch as the list,
+so they never disagree:
 
 - `monthSummary` covers the whole month, whatever the search, the filters, the tab or the page. It also says how many
   expenses and refunds it is made of, and how many were ignored or are waiting for review. One that is both is counted
   as ignored. The tab of what is to review is not by month, so it does not show it.
-- `dayTotals` follows the search, the filters and the tab, and has the days of the page, each whole even when the page
-  has only a part of it. A day with nothing that counts has none, so the tabs of the ignored and of the review show
-  none. A [sorted](#sorting) list is not divided by day, so it has none either.
+- `dayTotals` is always empty. The app left open during a deploy still reads it, from when the list was divided by day,
+  so the controller sends it until no such app may be open.
 
 Both are negative when more came back than was spent, which the web app shows with the `+` of a refund.
 
@@ -313,11 +311,12 @@ in one of the marked categories. The list and the [overview](#overview) both tak
 
 ### Sorting
 
-`POST /api/transactions/search` may receive a `sort`, with a `key` of `description`, `category`, `account` or `amount`
-and a `direction`. Without one, the list goes from the newest to the oldest.
+`POST /api/transactions/search` may receive a `sort`, with a `key` of `date`, `description`, `category`, `account` or
+`amount` and a `direction`. Without one, the list goes from the newest to the oldest.
 
 - The whole list is sorted in SQL, before the page is cut. The newest goes first among the equal ones, so that pages
   do not repeat or skip any.
+- By date, what has the same day goes by the instant that the bank sent, in the same direction.
 - The description is the one shown, compared without accents, case or the blanks around it. Unlike in names, its
   digits are compared one by one. By amount, `desc` starts from the biggest
   expense and ends with the refunds, and `asc` is the opposite.
@@ -459,9 +458,9 @@ features/<feature>/
 - `useSearch`, in `transactions`, keeps the month, the page, the tab, the category, the account and the sort in the
   address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
   does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.
-- A [sorted](#sorting) list of transactions has no days: it shows the date of each one, and the headers of the table,
-  or the filters on mobile, change the sort. Between `md` and `lg` the column of the account is hidden, and its header
-  with it.
+- The headers of the table of transactions, or the filters on mobile, change the [sort](#sorting). Without one the list
+  goes by date, so its header shows that direction, the `defaultDirection` of the column, and only the other one is
+  asked for. Between `md` and `lg` the columns of the date and of the account are hidden, and their headers with them.
 - The API sends the categories, the rules and the commitments of a month whole, so their lists search, sort and page in
   the browser, with `useListView` and `ListFrame`, from `global`. The commitments and the installments are one list
   there, and another tab or month goes back to the first page of it. The page and the sort are in the address, and the

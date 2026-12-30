@@ -145,8 +145,8 @@ what they can still change during the month.
 - It is only done by hand. Nothing moves by itself, neither by a rule nor from a day of the month on.
 - Choosing the month of its date again takes the choice back.
 - It is listed only in the month in which it counts, so that the list adds up to the total, and everything of a month
-  follows it: the list, the counts, the total of the month and of each day, the overview and the commitments. A day of
-  another month may then show in the list, with the total of only what counts there.
+  follows it: the list, the counts, the total of the month, the overview and the commitments. A date of another month may
+  then show in the list.
 - The date that the bank sent does not change, and is the one shown and sorted by. The list marks it, as in "Conta em
   janeiro", with the year when the two months are half a year apart or more.
 - Installments may be moved too, one at a time, so a month may have two of the same purchase. The last month told for a
@@ -173,7 +173,7 @@ what they can still change during the month.
 ### Totals
 
 - What was spent is expenses less refunds, only from bank transactions. It may be negative, shown with a `+`.
-- The total of the month does not follow search, filters, tab or page. The total of a day follows them, except the page.
+- The total of the month does not follow search, filters, tab or page.
 - What is ignored or in review does not count.
 
 ### Overview
@@ -235,10 +235,12 @@ what they can still change during the month.
   alone. It joins the other filters, and the total of the month does not follow it. What waits for review is listed by it
   too, although it does not count, as with "Sem categoria".
 - Search only looks inside the open month.
-- With a sort, the list is not divided by day and has no day totals.
+- The list is one, with the date of each transaction in a column, or in the second line on mobile. It is not divided
+  by day, which looked cluttered, so there is no total of each day. It goes from the newest to the oldest, and the date
+  sorts it like the other columns.
 - A category filter or sort has no effect in "Ignorados", where nothing has a category, and neither has the filter by
   type. They stay in the address and come back in the other tabs.
-- Between 768 and 1023 px the account column is hidden, and there is no control to sort by it.
+- Between 768 and 1023 px the date and the account are under the description, and there is no control to sort by them.
 
 ### Commitments
 

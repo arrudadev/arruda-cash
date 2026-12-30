@@ -68,10 +68,6 @@ export function search(
   const wholeMonth = all.filter(counted);
 
   const items = shown.slice((page - 1) * pageSize, page * pageSize);
-  const dayTotals = [...new Set(sort ? [] : items.map(({ date }) => date))].flatMap((date) => {
-    const ofDay = shown.filter((item) => item.date === date && counts(item));
-    return ofDay.length ? [{ date, spentCents: spentIn(ofDay) }] : [];
-  });
 
   return {
     items,
@@ -79,7 +75,6 @@ export function search(
     counts: { all: ofMonth.length, review: toReview.length, ignored: ignored.length },
     hasAny: all.length > 0,
     monthSummary: summarize(month, wholeMonth),
-    dayTotals,
   };
 }
 

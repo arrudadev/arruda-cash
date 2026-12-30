@@ -49,6 +49,12 @@ export interface Transaction {
 }
 
 export const sortColumns = {
+  date: {
+    label: "Data",
+    numeric: true,
+    labels: { desc: "Mais recentes", asc: "Mais antigos" },
+    defaultDirection: "desc",
+  },
   description: { label: "Descrição" },
   category: { label: "Categoria" },
   account: { label: "Conta" },
@@ -82,18 +88,12 @@ export interface MonthSummary {
   review: number;
 }
 
-export interface DayTotal {
-  date: string;
-  spentCents: number;
-}
-
 export interface TransactionResults {
   items: Transaction[];
   total: number;
   counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
   monthSummary: MonthSummary;
-  dayTotals: DayTotal[];
 }
 
 export const transactionsQueryKey = ["transactions"] as const;
@@ -156,17 +156,4 @@ export function describeMonth({ expenses, refunds, refundCents, ignored, review 
     return counted;
   }
   return `${counted} ${ignored + review === 1 ? "Fica" : "Ficam"} fora ${left.join(" e ")}.`;
-}
-
-export function groupByDay(transactions: Transaction[]) {
-  const days: { date: string; transactions: Transaction[] }[] = [];
-  for (const transaction of transactions) {
-    const last = days.at(-1);
-    if (last?.date === transaction.date) {
-      last.transactions.push(transaction);
-    } else {
-      days.push({ date: transaction.date, transactions: [transaction] });
-    }
-  }
-  return days;
 }

@@ -130,8 +130,8 @@ describe("overview panel", () => {
     expect(location()).toBe("/");
     expect(totalOf("Mercado")).toBe("R$ 350,00Gastos em janeiro");
     expect(listed(panel)).toEqual([
-      "Mercado ExemploMercado, Cartão 0000−R$ 300,0015/01",
-      "Feira ExemploMercado, Conta corrente−R$ 50,0015/01",
+      "Mercado Exemplo15/01, Mercado, Cartão 0000−R$ 300,00",
+      "Feira Exemplo15/01, Mercado, Conta corrente−R$ 50,00",
     ]);
     expect(searches()).toEqual([
       { view: "all", month: "2026-01", category: "category-1", page: 1, pageSize: 100 },
@@ -144,7 +144,7 @@ describe("overview panel", () => {
     const panel = await openCategory(user, "Sem categoria");
 
     expect(totalOf("Sem categoria")).toBe("R$ 20,00Gastos em janeiro");
-    expect(listed(panel)).toEqual(["Padaria ExemploSem categoria−R$ 20,0015/01"]);
+    expect(listed(panel)).toEqual(["Padaria Exemplo15/01, Sem categoria−R$ 20,00"]);
     expect(
       panel.getByText("1 lançamento não aparece mais no banco e fica fora da soma e desta lista."),
     ).toBeInTheDocument();
@@ -179,7 +179,7 @@ describe("overview panel", () => {
     const panel = await panelNamed("Conta corrente");
 
     expect(totalOf("Conta corrente")).toBe("R$ 50,00Gastos em janeiro");
-    expect(listed(panel)).toEqual(["Feira ExemploMercado, Conta corrente−R$ 50,0015/01"]);
+    expect(listed(panel)).toEqual(["Feira Exemplo15/01, Mercado, Conta corrente−R$ 50,00"]);
     expect(searches()).toMatchObject([{ accountId: "account-1" }]);
   });
 
@@ -199,7 +199,7 @@ describe("overview panel", () => {
     const panel = await panelNamed("Cartão 0000");
 
     expect(totalOf("Cartão 0000")).toBe("R$ 30,00Dia a dia em janeiro");
-    expect(listed(panel)).toEqual(["Mercado ExemploSem categoria−R$ 30,0015/01"]);
+    expect(listed(panel)).toEqual(["Mercado Exemplo15/01, Sem categoria−R$ 30,00"]);
     expect(searches()).toMatchObject([{ type: "everyday", accountId: "account-2" }]);
   });
 
@@ -268,7 +268,7 @@ describe("overview panel", () => {
     await recategorize(user, panel, "Feira Exemplo", "Lazer");
 
     await waitFor(() => expect(totalOf("Mercado")).toBe("R$ 300,00Gastos em janeiro"));
-    expect(listed(panel)).toEqual(["Mercado ExemploMercado, Cartão 0000−R$ 300,0015/01"]);
+    expect(listed(panel)).toEqual(["Mercado Exemplo15/01, Mercado, Cartão 0000−R$ 300,00"]);
     expect(screen.getByRole("dialog", { name: "Mercado" })).toContainElement(
       document.activeElement as HTMLElement,
     );
@@ -453,7 +453,7 @@ describe("overview panel", () => {
 
     const panel = await openCategory(user, "Lazer");
 
-    expect(listed(panel)).toEqual(["Cinema ExemploLazer, Cartão 0000−R$ 100,0015/01"]);
+    expect(listed(panel)).toEqual(["Cinema Exemplo15/01, Lazer, Cartão 0000−R$ 100,00"]);
   });
 
   it("opens in a drawer on mobile, with the total in its header", async () => {

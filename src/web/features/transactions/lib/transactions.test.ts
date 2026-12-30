@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { transaction } from "../../../../../test/web/transactions-fixtures";
 import {
   describeMonth,
   describeOwnMonth,
   formatAmount,
   formatSpent,
-  groupByDay,
   type MonthSummary,
 } from "./transactions";
 
@@ -76,20 +74,5 @@ describe("describeMonth", () => {
     [{ ignored: 2 }, "Nenhum lançamento conta ainda. Ficam fora 2 ignorados."],
   ])("says what %o is made of", (changes, text) => {
     expect(describeMonth(summary(changes)).replace(/\s/g, " ")).toBe(text);
-  });
-});
-
-describe("groupByDay", () => {
-  it("keeps the order and separates each day", () => {
-    const [first, second, third] = [
-      transaction({ id: "1", date: "2026-01-15" }),
-      transaction({ id: "2", date: "2026-01-15" }),
-      transaction({ id: "3", date: "2026-01-14" }),
-    ];
-
-    expect(groupByDay([first, second, third])).toEqual([
-      { date: "2026-01-15", transactions: [first, second] },
-      { date: "2026-01-14", transactions: [third] },
-    ]);
   });
 });

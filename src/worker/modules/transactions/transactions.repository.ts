@@ -122,7 +122,7 @@ export interface TransactionQuery {
 
 // The names of the categories and of the accounts are of other modules, which give their IDs in the order of the names.
 export type TransactionOrder = { direction: "asc" | "desc" } & (
-  | { key: "description" | "amount" }
+  | { key: "date" | "description" | "amount" }
   | { key: "category" | "account"; ids: string[] }
 );
 
@@ -246,26 +246,6 @@ export class TransactionsRepository {
     const listed = and(matches, views[view]);
     // The newest goes first among the equal ones, so that the pages do not repeat or skip any.
     const ordering = order ? [...sortedBy(order), ...newestFirst] : newestFirst;
-    const datesOfPage = this.database
-      .select({ date: bankTransaction.date })
-      .from(bankTransaction)
-      .leftJoin(transactionCorrection, correctionOfTransaction)
-      .where(listed)
-      .orderBy(...ordering)
-      .limit(limit)
-      .offset(offset);
-    // Of the whole day, which the page may show only a part of. A sorted list is not divided by day.
-    const dayTotalsQueries = order
-      ? []
-      : [
-          this.database
-            .select({ date: bankTransaction.date, spentCents: spent })
-            .from(bankTransaction)
-            .leftJoin(transactionCorrection, correctionOfTransaction)
-            .where(and(listed, inTotals, inArray(bankTransaction.date, datesOfPage)))
-            .groupBy(bankTransaction.date)
-            .orderBy(desc(bankTransaction.date)),
-        ];
     const expense = and(inTotals, lt(bankTransaction.amountCents, 0));
     const refund = and(inTotals, gt(bankTransaction.amountCents, 0));
     const ignored = isNotNull(transactionCorrection.ignoredReason);
@@ -274,7 +254,7 @@ export class TransactionsRepository {
       isNull(transactionCorrection.ignoredReason),
     );
 
-    const [items, [counts], any, [summary], dayTotals = []] = await this.database.batch([
+    const [items, [counts], any, [summary]] = await this.database.batch([
       this.database
         .select(listedColumns)
         .from(bankTransaction)
@@ -309,7 +289,6 @@ export class TransactionsRepository {
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(and(eq(bankTransaction.userId, userId), inMonth)),
-      ...dayTotalsQueries,
     ]);
 
     return {
@@ -324,7 +303,6 @@ export class TransactionsRepository {
         ignored: 0,
         review: 0,
       },
-      dayTotals,
     };
   }
 
@@ -701,6 +679,12 @@ export class TransactionsRepository {
 function sortedBy(order: TransactionOrder): SQL[] {
   const towards = order.direction === "asc" ? asc : desc;
   switch (order.key) {
+    case "date":
+      return [
+        towards(bankTransaction.date),
+        towards(bankTransaction.occurredAt),
+        towards(bankTransaction.id),
+      ];
     case "description": {
       const shown = sql`coalesce(${bankTransaction.ownSearchText}, ${bankTransaction.searchText})`;
       return [towards(withoutBlanks(shown))];

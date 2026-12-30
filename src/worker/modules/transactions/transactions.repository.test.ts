@@ -537,7 +537,6 @@ describe("search", () => {
       counts: { all: 0, review: 0, ignored: 0 },
       hasAny: false,
       monthSummary: noSummary,
-      dayTotals: [],
     };
 
     await expect(repository.search(other, query())).resolves.toEqual(nothing);
@@ -597,10 +596,6 @@ describe("search totals", () => {
 
     await expect(repository.search(owner, query())).resolves.toMatchObject({
       monthSummary: march,
-      dayTotals: [
-        { date: "2026-03-10", spentCents: 26000 },
-        { date: "2026-03-09", spentCents: 12000 },
-      ],
     });
   });
 
@@ -613,7 +608,6 @@ describe("search totals", () => {
 
     await expect(repository.search(owner, query())).resolves.toMatchObject({
       monthSummary: { spentCents: -1500, expenses: 1, refundCents: 2500, refunds: 1 },
-      dayTotals: [{ date: "2026-03-10", spentCents: -1500 }],
     });
   });
 
@@ -622,7 +616,6 @@ describe("search totals", () => {
 
     await expect(repository.search(owner, query({ month: "2026-04" }))).resolves.toMatchObject({
       monthSummary: noSummary,
-      dayTotals: [],
     });
   });
 
@@ -641,71 +634,14 @@ describe("search totals", () => {
     expect(monthSummary).toEqual(march);
   });
 
-  it("follows the filters in the total of the day", async () => {
-    const { owner, category } = await monthScenario();
-    const second = await createAccount(owner);
-    await repository.savePage(owner, second.id, "run-1", [received({ amountCents: -300 })]);
-    const totalsOf = async (changes: Partial<TransactionQuery>) =>
-      (await repository.search(owner, query(changes))).dayTotals;
-    const day = (spentCents: number) => ({ date: "2026-03-10", spentCents });
-
-    await expect(totalsOf({ category })).resolves.toEqual([day(30000)]);
-    await expect(totalsOf({ accountId: second.id })).resolves.toEqual([day(300)]);
-    await expect(totalsOf({ searchText: "estorno" })).resolves.toEqual([day(-4000)]);
-    await expect(totalsOf({ category: "none" })).resolves.toEqual([
-      day(-3700),
-      { date: "2026-03-09", spentCents: 12000 },
-    ]);
-  });
-
-  it.each(["ignored", "review"] as const)("has no total of day in the tab %s", async (view) => {
-    const { owner } = await monthScenario();
-
-    const { items, dayTotals } = await repository.search(owner, query({ view }));
-
-    expect(items.length).toBeGreaterThan(0);
-    expect(dayTotals).toEqual([]);
-  });
-
-  it("adds the whole day when the page has only a part of it", async () => {
-    const { owner, account } = await scenario();
-    await repository.savePage(owner, account.id, "run-1", [
-      received({ date: "2026-03-11", amountCents: -100 }),
-      received({ amountCents: -200 }),
-      received({ amountCents: -400 }),
-      received({ date: "2026-03-09", amountCents: -800 }),
-    ]);
-
-    const [first, second] = [
-      await repository.search(owner, query({ limit: 2 })),
-      await repository.search(owner, query({ limit: 2, offset: 2 })),
-    ];
-
-    expect(first.dayTotals).toEqual([
-      { date: "2026-03-11", spentCents: 100 },
-      { date: "2026-03-10", spentCents: 600 },
-    ]);
-    expect(second.dayTotals).toEqual([
-      { date: "2026-03-10", spentCents: 600 },
-      { date: "2026-03-09", spentCents: 800 },
-    ]);
-  });
-
   it("does not add the transactions of another user", async () => {
     const { owner, other, otherAccount } = await monthScenario();
     await repository.savePage(other, otherAccount.id, "run-1", [received({ amountCents: -250 })]);
 
     await expect(repository.search(other, query())).resolves.toMatchObject({
       monthSummary: { ...noSummary, spentCents: 250, expenses: 1 },
-      dayTotals: [{ date: "2026-03-10", spentCents: 250 }],
     });
-    await expect(repository.search(owner, query())).resolves.toMatchObject({
-      monthSummary: march,
-      dayTotals: [
-        { date: "2026-03-10", spentCents: 26000 },
-        { date: "2026-03-09", spentCents: 12000 },
-      ],
-    });
+    await expect(repository.search(owner, query())).resolves.toMatchObject({ monthSummary: march });
   });
 });
 
@@ -895,7 +831,7 @@ describe("search sorted", () => {
     },
   );
 
-  it.each(["description", "amount", "account", "category"] as const)(
+  it.each(["date", "description", "amount", "account", "category"] as const)(
     "sorts the whole list by %s before cutting it into pages",
     async (key) => {
       const { owner, account } = await scenario();
@@ -931,19 +867,25 @@ describe("search sorted", () => {
     },
   );
 
-  it("has no totals of the days, but still the one of the month", async () => {
-    const { owner, account } = await scenario();
-    await saveOnSuccessiveDays(owner, account.id, [{}, {}]);
+  it.each<[Direction, string[]]>([
+    ["asc", ["Oldest", "Early", "Late", "Newest"]],
+    ["desc", ["Newest", "Late", "Early", "Oldest"]],
+  ])(
+    "sorts by date, and within a day by the instant of the bank, %s",
+    async (direction, expected) => {
+      const { owner, account } = await scenario();
+      const at = (description: string, date: string, time: string) =>
+        received({ description, date, occurredAt: new Date(`${date}T${time}:00Z`) });
+      await repository.savePage(owner, account.id, "run-1", [
+        at("Late", "2026-03-10", "15:00"),
+        at("Newest", "2026-03-11", "03:00"),
+        at("Oldest", "2026-03-09", "03:00"),
+        at("Early", "2026-03-10", "09:00"),
+      ]);
 
-    const result = await repository.search(
-      owner,
-      query({ order: { key: "amount", direction: "asc" } }),
-    );
-
-    expect(result.dayTotals).toEqual([]);
-    expect(result.monthSummary).toMatchObject({ spentCents: 2000, expenses: 2 });
-    expect(result.counts.all).toBe(2);
-  });
+      await expect(sorted(owner, { key: "date", direction })).resolves.toEqual(expected);
+    },
+  );
 
   it("does not list or sort by what belongs to another user", async () => {
     const { owner, other, account, otherAccount } = await scenario();
@@ -953,6 +895,7 @@ describe("search sorted", () => {
     await repository.correct(owner, await idOf(owner, "B"), { categoryId: mine });
     await repository.correct(other, await idOf(other, "A"), { categoryId: theirs });
     const orders: TransactionOrder[] = [
+      { key: "date", direction: "asc" },
       { key: "description", direction: "asc" },
       { key: "amount", direction: "desc" },
       { key: "account", direction: "asc", ids: [otherAccount.id, account.id] },
@@ -1343,27 +1286,11 @@ describe("moveToMonth", () => {
       items: [{ id, date: "2026-03-10", ownMonth: "2026-04" }],
       counts: { all: 1, review: 0, ignored: 0 },
       monthSummary: { spentCents: 1000, expenses: 1 },
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
     });
     await expect(repository.search(owner, query())).resolves.toMatchObject({
       items: [],
       counts: { all: 0, review: 0, ignored: 0 },
       monthSummary: noSummary,
-      dayTotals: [],
-    });
-  });
-
-  it("splits the total of a day between the months of what happened on it", async () => {
-    const { owner, account, id } = await savedScenario();
-    await repository.savePage(owner, account.id, "run-1", [received({ amountCents: -250 })]);
-
-    await repository.moveToMonth(owner, id, "2026-02");
-
-    await expect(repository.search(owner, query())).resolves.toMatchObject({
-      dayTotals: [{ date: "2026-03-10", spentCents: 250 }],
-    });
-    await expect(repository.search(owner, query({ month: "2026-02" }))).resolves.toMatchObject({
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
     });
   });
 
@@ -1441,7 +1368,6 @@ describe("search by description", () => {
     await expect(repository.search(owner, query({ searchText: text }))).resolves.toMatchObject({
       items: [{ id }],
       counts: { all: 1, review: 0, ignored: 0 },
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
     });
   });
 
@@ -1470,7 +1396,7 @@ describe("search by description", () => {
     await repository.savePage(other, otherAccount.id, "run-1", [received()]);
 
     await expect(repository.search(other, query({ searchText: "padaria" }))).resolves.toMatchObject(
-      { items: [], counts: { all: 0 }, dayTotals: [] },
+      { items: [], counts: { all: 0 } },
     );
   });
 });
@@ -1521,7 +1447,7 @@ describe("search by type", () => {
     expect(result.counts).toEqual({ all: expected.length, review: 0, ignored: 1 });
   });
 
-  it("totals the days with the type, and the month without it", async () => {
+  it("keeps the total of the month whatever the type", async () => {
     const { owner, commitmentIds } = await typedScenario();
 
     const result = await repository.search(
@@ -1529,10 +1455,6 @@ describe("search by type", () => {
       query({ typeFilter: { type: "everyday", commitmentIds } }),
     );
 
-    expect(result.dayTotals).toEqual([
-      { date: "2026-03-09", spentCents: 100 },
-      { date: "2026-03-06", spentCents: -30 },
-    ]);
     expect(result.monthSummary.spentCents).toBe(550);
   });
 

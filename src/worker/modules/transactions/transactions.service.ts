@@ -73,7 +73,6 @@ export interface TransactionList {
     ignored: number;
     review: number;
   };
-  dayTotals: { date: string; spentCents: number }[];
 }
 
 export class TransactionsService {
@@ -92,20 +91,17 @@ export class TransactionsService {
       type,
       commitmentIds: await this.categories.listCommitmentIds(userId),
     };
-    const { items, counts, hasAny, monthSummary, dayTotals } = await this.repository.search(
-      userId,
-      {
-        view,
-        month,
-        accountId,
-        category,
-        typeFilter,
-        searchText: text && toSearchText(text),
-        order,
-        limit: pageSize,
-        offset: (page - 1) * pageSize,
-      },
-    );
+    const { items, counts, hasAny, monthSummary } = await this.repository.search(userId, {
+      view,
+      month,
+      accountId,
+      category,
+      typeFilter,
+      searchText: text && toSearchText(text),
+      order,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    });
 
     return {
       items: items.map(toListedTransaction),
@@ -113,7 +109,6 @@ export class TransactionsService {
       counts,
       hasAny,
       monthSummary: { month, ...monthSummary },
-      dayTotals,
     };
   }
 
