@@ -23,19 +23,39 @@ export interface TransactionSort {
   direction: TransactionOrder["direction"];
 }
 
+export interface ListedTransaction {
+  id: string;
+  date: string;
+  description: string;
+  ownDescription: string | null;
+  amountCents: number;
+  accountId: string;
+  installment: { number: number; total: number } | null;
+  needsReview: boolean;
+  categoryId: string | null;
+  ignoredReason: IgnoredReason | null;
+}
+
+type ListedRow = Awaited<ReturnType<TransactionsRepository["search"]>>["items"][number];
+
+export function toListedTransaction({
+  installmentNumber,
+  installmentTotal,
+  missingSince,
+  ...row
+}: ListedRow): ListedTransaction {
+  return {
+    ...row,
+    installment:
+      installmentNumber !== null && installmentTotal !== null
+        ? { number: installmentNumber, total: installmentTotal }
+        : null,
+    needsReview: missingSince !== null,
+  };
+}
+
 export interface TransactionList {
-  items: {
-    id: string;
-    date: string;
-    description: string;
-    ownDescription: string | null;
-    amountCents: number;
-    accountId: string;
-    installment: { number: number; total: number } | null;
-    needsReview: boolean;
-    categoryId: string | null;
-    ignoredReason: IgnoredReason | null;
-  }[];
+  items: ListedTransaction[];
   total: number;
   counts: { all: number; review: number; ignored: number };
   hasAny: boolean;
@@ -79,14 +99,7 @@ export class TransactionsService {
     );
 
     return {
-      items: items.map(({ installmentNumber, installmentTotal, missingSince, ...item }) => ({
-        ...item,
-        installment:
-          installmentNumber !== null && installmentTotal !== null
-            ? { number: installmentNumber, total: installmentTotal }
-            : null,
-        needsReview: missingSince !== null,
-      })),
+      items: items.map(toListedTransaction),
       total: counts[view],
       counts,
       hasAny,

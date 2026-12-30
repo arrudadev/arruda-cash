@@ -31,6 +31,8 @@ describe("get", () => {
       uncategorized: 1,
       review: 0,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 3000, count: 3 }]),
+      accounts: expect.any(Array),
+      biggest: expect.any(Array),
     });
   });
 
@@ -67,6 +69,45 @@ describe("get", () => {
     expect(overview.spentCents).toBe(1000);
     expect(overview.months[0]).toEqual({ month: "2026-03", spentCents: 1000, count: 1 });
     expect(overview.months.at(-1)).toEqual({ month: "2027-02", spentCents: 0, count: 0 });
+  });
+
+  it("has the same total in the accounts and in the month of the history", async () => {
+    const userId = await createUser();
+    await createTransaction(userId);
+    await createTransaction(userId);
+    const refunded = await createTransaction(userId);
+    await env.DB.prepare("UPDATE bank_transaction SET amount_cents = 250 WHERE id = ?")
+      .bind(refunded)
+      .run();
+
+    const overview = await service.get(userId, "2026-03", "2026-06");
+
+    const accounts = overview.accounts.reduce((total, { spentCents }) => total + spentCents, 0);
+    expect(overview.spentCents).toBe(1750);
+    expect(accounts).toBe(overview.spentCents);
+    expect(overview.months).toContainEqual({ month: "2026-03", spentCents: 1750, count: 3 });
+  });
+
+  it("gives the biggest expenses as the list of transactions gives them", async () => {
+    const userId = await createUser();
+    const id = await createTransaction(userId);
+
+    const { biggest } = await service.get(userId, "2026-03");
+
+    expect(biggest).toEqual([
+      {
+        id,
+        date: "2026-03-10",
+        description: "Loja Fictícia",
+        ownDescription: null,
+        amountCents: -1000,
+        accountId: expect.any(String),
+        installment: null,
+        needsReview: false,
+        categoryId: null,
+        ignoredReason: null,
+      },
+    ]);
   });
 
   it("gives the total of the month before, in the next one", async () => {
@@ -115,6 +156,8 @@ describe("get", () => {
       uncategorized: 0,
       review: 0,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 0, count: 0 }]),
+      accounts: [],
+      biggest: [],
     });
   });
 });
