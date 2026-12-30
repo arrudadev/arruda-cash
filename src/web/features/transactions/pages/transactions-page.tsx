@@ -182,7 +182,7 @@ function ViewTab({
   count?: number | undefined;
 }) {
   return (
-    <TabsTrigger value={view} className="max-md:px-2">
+    <TabsTrigger value={view} className="max-md:gap-1 max-md:px-1">
       {label} {count !== undefined && <Badge variant="secondary">{count}</Badge>}
     </TabsTrigger>
   );
