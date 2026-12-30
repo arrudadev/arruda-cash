@@ -1,10 +1,10 @@
 import type { Overview } from "@/features/overview/lib/overview";
-import type { Transaction } from "@/features/transactions/lib/transactions";
+import { countedMonth, type Transaction } from "@/features/transactions/lib/transactions";
 import { addMonths } from "@/global/lib/dates";
 
 export function monthOverview(all: Transaction[], month: string, until = month): Overview {
   const countedIn = (of: string) =>
-    all.filter((item) => item.date.startsWith(of) && !item.needsReview && !item.ignoredReason);
+    all.filter((item) => countedMonth(item) === of && !item.needsReview && !item.ignoredReason);
   const current = countedIn(month);
   const previous = countedIn(addMonths(month, -1));
   const spentIn = (items: Transaction[]) =>

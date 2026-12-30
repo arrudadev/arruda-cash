@@ -9,9 +9,11 @@ const factory = createFactory<AuthenticatedEnv>();
 
 const idParam = z.object({ id: z.uuid() });
 
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
 const searchSchema = z.object({
   view: z.enum(["all", "review", "ignored"]),
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  month,
   page: z.int().min(1).max(100_000),
   // The app left open during a deploy does not send it.
   pageSize: z.literal([25, 50, 100]).default(25),
@@ -35,6 +37,8 @@ const descriptionSchema = z.strictObject({
   description: z.string().trim().max(100).nullable(),
 });
 
+const ownMonthSchema = z.strictObject({ month: month.nullable() });
+
 export class TransactionsController {
   constructor(private readonly service: TransactionsService) {}
 
@@ -57,6 +61,16 @@ export class TransactionsController {
     async (c) => {
       const { description } = c.req.valid("json");
       await this.service.rename(c.var.user.id, c.req.valid("param").id, description);
+      return c.body(null, 204);
+    },
+  );
+
+  moveToMonth = factory.createHandlers(
+    validate("param", idParam),
+    validate("json", ownMonthSchema),
+    async (c) => {
+      const { month } = c.req.valid("json");
+      await this.service.moveToMonth(c.var.user.id, c.req.valid("param").id, month);
       return c.body(null, 204);
     },
   );

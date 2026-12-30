@@ -402,6 +402,38 @@ describe("finish", () => {
     ]);
   });
 
+  it("keeps the chosen month through another read and a change of ID", async () => {
+    bankSends(on("2026-03-01", "old"));
+    await run("run-1");
+    const [{ id } = { id: "" }] = await storedTransactions(owner);
+    await repository.moveToMonth(owner, id, "2026-02");
+
+    bankSends(on("2026-03-01", "old", { description: "Outra Loja" }));
+    await run("run-2");
+    bankSends(on("2026-03-01", "new", { description: "Outra Loja" }));
+    await run("run-3");
+
+    await expect(storedTransactions(owner)).resolves.toMatchObject([
+      { id, pluggy_transaction_id: "new", date: "2026-03-01", month: "2026-02" },
+    ]);
+  });
+
+  it("keeps the month chosen for what came with a new ID before the run ended", async () => {
+    bankSends(on("2026-03-01", "old"));
+    await run("run-1");
+    const [{ id } = { id: "" }] = await storedTransactions(owner);
+    bankSends(on("2026-03-01", "new"));
+    await readPages("run-2");
+    const duplicate = (await storedTransactions(owner)).find((stored) => stored.id !== id);
+    await repository.moveToMonth(owner, duplicate?.id ?? "", "2026-02");
+
+    await service.finish(owner, account, { runId: "run-2", from });
+
+    await expect(storedTransactions(owner)).resolves.toMatchObject([
+      { id, pluggy_transaction_id: "new", month: "2026-02" },
+    ]);
+  });
+
   it("pairs one to one equal transactions of the same day", async () => {
     bankSends(on("2026-03-01", "a"), on("2026-03-01", "b"));
     await run("run-1");

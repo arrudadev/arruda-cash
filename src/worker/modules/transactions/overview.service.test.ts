@@ -100,6 +100,7 @@ describe("get", () => {
         date: "2026-03-10",
         description: "Loja Fictícia",
         ownDescription: null,
+        ownMonth: null,
         amountCents: -1000,
         accountId: expect.any(String),
         installment: null,

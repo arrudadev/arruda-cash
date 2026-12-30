@@ -1,4 +1,5 @@
 import type { PageSize } from "@/global/hooks/use-page-size";
+import { addMonths, formatMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 import { plural } from "@/global/lib/plural";
 import type { Sort, SortOption } from "@/global/lib/sort";
@@ -23,6 +24,8 @@ export interface Transaction {
   date: string;
   description: string;
   ownDescription: string | null;
+  /** The month the user moved it to, as `2026-12`. */
+  ownMonth: string | null;
   /** Negative for an expense, positive for a refund. */
   amountCents: number;
   accountId: string;
@@ -92,6 +95,26 @@ export function descriptionOf({ description, ownDescription }: Transaction) {
 export function toOwnDescription(typed: string, bankDescription: string) {
   const description = typed.trim();
   return description && description !== bankDescription.trim() ? description : null;
+}
+
+const monthOf = (day: string) => day.slice(0, 7);
+
+export function countedMonth({ date, ownMonth }: Pick<Transaction, "date" | "ownMonth">) {
+  return ownMonth ?? monthOf(date);
+}
+
+export function toOwnMonth(chosen: string, date: string) {
+  return chosen === monthOf(date) ? null : chosen;
+}
+
+export function describeOwnMonth({ date, ownMonth }: Pick<Transaction, "date" | "ownMonth">) {
+  const month = monthOf(date);
+  if (!ownMonth || ownMonth === month) {
+    return undefined;
+  }
+  // Half a year away or more, the name alone could be taken for the month of another year.
+  const near = ownMonth > addMonths(month, -6) && ownMonth < addMonths(month, 6);
+  return `Conta em ${near ? formatMonthName(ownMonth) : formatMonth(ownMonth)}`;
 }
 
 export function formatAmount(cents: number) {

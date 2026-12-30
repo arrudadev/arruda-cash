@@ -1,8 +1,8 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, asc, count, eq, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, lt, sql } from "drizzle-orm";
 import {
   correctionOfTransaction,
-  datedIn,
+  countedIn,
   inTotals,
   listedColumns,
   newestFirst,
@@ -26,9 +26,8 @@ export class OverviewRepository {
   // One batch, so that the numbers agree with each other.
   async read(userId: string, { month, previousMonth, firstMonth, until }: Period) {
     const ofUser = eq(bankTransaction.userId, userId);
-    const inMonth = datedIn(month);
-    const inPrevious = datedIn(previousMonth);
-    const monthOfDate = sql<string>`substr(${bankTransaction.date}, 1, 7)`;
+    const inMonth = countedIn(month);
+    const inPrevious = countedIn(previousMonth);
 
     const [categories, [review], any, months, accounts, biggest] = await this.database.batch([
       this.database
@@ -44,7 +43,7 @@ export class OverviewRepository {
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, or(inMonth, inPrevious), inTotals))
+        .where(and(ofUser, countedIn(previousMonth, month), inTotals))
         .groupBy(transactionCorrection.categoryId),
       // Of every month, as the tab of what is to review.
       this.database
@@ -54,14 +53,14 @@ export class OverviewRepository {
       this.database.select({ id: bankTransaction.id }).from(bankTransaction).where(ofUser).limit(1),
       this.database
         .select({
-          month: monthOfDate.as("month"),
+          month: sql<string>`${bankTransaction.month}`.as("month"),
           spentCents: spent.as("month_spent"),
           count: sql<number>`count(*)`.as("month_count"),
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, datedIn(firstMonth, until), inTotals))
-        .groupBy(monthOfDate),
+        .where(and(ofUser, countedIn(firstMonth, until), inTotals))
+        .groupBy(bankTransaction.month),
       this.database
         .select({
           accountId: bankTransaction.accountId,

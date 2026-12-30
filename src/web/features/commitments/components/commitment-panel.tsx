@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChoiceField } from "@/global/components/choice-field";
+import { MonthField } from "@/global/components/month-field";
 import { SaveError } from "@/global/components/save-error";
 import { SidePanel } from "@/global/components/side-panel";
 import { Button } from "@/global/components/ui/button";
@@ -23,7 +24,6 @@ import {
 } from "../lib/commitments";
 import { commitmentErrorMessage } from "../lib/error-message";
 import { DeleteCommitmentDialog } from "./delete-commitment-dialog";
-import { MonthField } from "./month-field";
 import { TextField } from "./text-field";
 
 export interface OpenedCommitment {
