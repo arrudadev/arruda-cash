@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
-import type { AccountsOverview } from "@/features/accounts/lib/accounts";
+import { type AccountsOverview, canStartSync } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import type { Category } from "@/features/categories/lib/categories";
 import { LastSync } from "@/features/sync/components/last-sync";
@@ -44,9 +44,6 @@ export function TransactionsPage() {
   const overview = accounts.data;
   const results = transactions.data;
   const neverImported = results?.hasAny === false;
-  // Starting confirms the choice of accounts, which has to be made on their page.
-  const canStart = overview?.canSync && !overview.firstChoice && overview.banks.length > 0;
-
   const queries = [accounts, transactions, categories];
   const failed = queries.some((query) => !query.data && query.isError);
 
@@ -101,7 +98,7 @@ export function TransactionsPage() {
               {monthPicker()}
             </>
           )}
-          {canStart && <SyncButton label={isMobile ? undefined : "Sincronizar"} />}
+          {canStartSync(overview) && <SyncButton label={isMobile ? undefined : "Sincronizar"} />}
         </>
       }
     >

@@ -40,6 +40,11 @@ export const bankProblems: Record<Exclude<Bank["status"], "ok">, string> = {
   failed: "Não foi possível atualizar este banco.",
 };
 
+// Starting confirms the choice of accounts, which has to be made on their page.
+export function canStartSync(overview: AccountsOverview | undefined) {
+  return !!overview?.canSync && !overview.firstChoice && overview.banks.length > 0;
+}
+
 export function nameOf(account: Account) {
   return account.displayName ?? account.originalName;
 }
