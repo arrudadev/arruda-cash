@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createTransaction } from "../../../../test/worker/create-transaction";
 import { type Person, signIn } from "../../../../test/worker/sign-in";
 import type { Category } from "./categories.repository";
+import { categoryColors } from "./category-colors";
 
 const app = createApp(createPlatform(env));
 
@@ -76,6 +77,13 @@ describe("POST /api/categories", () => {
     const listed = { ...created, transactionCount: 0, ruleCount: 0 };
     await expect(categoriesOf(bia)).resolves.toContainEqual(listed);
     await expect(categoriesOf(ana)).resolves.not.toContainEqual(listed);
+  });
+
+  it.each(categoryColors)("takes the color %s", async (color) => {
+    const response = await call(ana, "POST", "", { name: `Cor ${color}`, color });
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({ color });
   });
 
   it("refuses a repeated name", async () => {
