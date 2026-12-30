@@ -427,6 +427,10 @@ features/<feature>/
   `useListView` and `ListFrame`, from `global`. The page and the sort are in the address, and the text of the search
   only in the state of the list. Text is compared without accents or case. Between `md` and `lg` the table of the rules
   has no column of the reason, which goes under the result.
+- A list with a search has its tabs and, below them, `ListToolbar`, from `global`: the search field and, as its
+  children, the filters from 768 px up or one icon button below that. `ListFrame` draws it for the lists above, and the
+  transactions draw it themselves. It stays out of what waits for data, so that typing does not lose the focus; where it
+  cannot, the skeleton has `ListToolbarSkeleton` in its place.
 - The size of a page is a preference of the device, one for these lists and the transactions, in `localStorage`
   through `usePageSize`. It is not data of the user, so signing out keeps it.
 - `ErrorPage` replaces any page that throws while rendering.

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
 import { type AccountsOverview, canStartSync } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
@@ -8,6 +8,7 @@ import type { Category } from "@/features/categories/lib/categories";
 import { LastSync } from "@/features/sync/components/last-sync";
 import { SyncButton } from "@/features/sync/components/sync-button";
 import { useSync } from "@/features/sync/hooks/use-sync";
+import { ListToolbar } from "@/global/components/list-toolbar";
 import { LoadError } from "@/global/components/load-error";
 import { MonthPicker } from "@/global/components/month-picker";
 import { Notice } from "@/global/components/notice";
@@ -30,7 +31,12 @@ import { type Opened, TransactionPanel } from "../components/transaction-panel";
 import { TransactionsSkeleton } from "../components/transactions-skeleton";
 import { type Search, useSearch } from "../hooks/use-search";
 import { useTransactions } from "../hooks/use-transactions";
-import type { Transaction, TransactionResults, View } from "../lib/transactions";
+import {
+  maxTextLength,
+  type Transaction,
+  type TransactionResults,
+  type View,
+} from "../lib/transactions";
 
 export function TransactionsPage() {
   const isMobile = useIsMobile();
@@ -38,6 +44,7 @@ export function TransactionsPage() {
   const categories = useCategories();
   const sync = useSync();
   const search = useSearch();
+  const searchField = useRef<HTMLInputElement>(null);
   const transactions = useTransactions(search.search);
   const { view, month } = search.search;
 
@@ -46,6 +53,12 @@ export function TransactionsPage() {
   const neverImported = results?.hasAny === false;
   const queries = [accounts, transactions, categories];
   const failed = queries.some((query) => !query.data && query.isError);
+
+  function clearSearch() {
+    search.clearText();
+    // The button that was clicked leaves the page with the focus.
+    searchField.current?.focus();
+  }
 
   function body() {
     if (overview && results && categories.data) {
@@ -56,6 +69,7 @@ export function TransactionsPage() {
           categories={categories.data}
           search={search}
           updating={transactions.isPlaceholderData}
+          onClearSearch={clearSearch}
         />
       );
     }
@@ -85,14 +99,7 @@ export function TransactionsPage() {
       title="Lançamentos"
       actions={
         <>
-          {isMobile ? (
-            !neverImported && (
-              <FiltersDrawer
-                {...filters}
-                total={transactions.isPlaceholderData ? undefined : results?.total}
-              />
-            )
-          ) : (
+          {!isMobile && (
             <>
               <LastSync />
               {monthPicker()}
@@ -135,14 +142,27 @@ export function TransactionsPage() {
           {view !== "review" && !failed && (
             <MonthTotal month={month} summary={results?.monthSummary} />
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList className="max-md:w-full">
-              <ViewTab view="all" label="Todos" count={results?.counts.all} />
-              <ViewTab view="review" label="A revisar" count={results?.counts.review} />
-              <ViewTab view="ignored" label="Ignorados" count={results?.counts.ignored} />
-            </TabsList>
-            {!isMobile && <Filters {...filters} />}
-          </div>
+          <TabsList className="max-md:w-full">
+            <ViewTab view="all" label="Todos" count={results?.counts.all} />
+            <ViewTab view="review" label="A revisar" count={results?.counts.review} />
+            <ViewTab view="ignored" label="Ignorados" count={results?.counts.ignored} />
+          </TabsList>
+          <ListToolbar
+            ref={searchField}
+            value={search.text}
+            onChange={search.setText}
+            maxLength={maxTextLength}
+            searchLabel="Buscar na descrição"
+          >
+            {isMobile ? (
+              <FiltersDrawer
+                {...filters}
+                total={transactions.isPlaceholderData ? undefined : results?.total}
+              />
+            ) : (
+              <Filters {...filters} />
+            )}
+          </ListToolbar>
           <TabsContent value={view} className="flex flex-col gap-4 md:gap-6">
             {body()}
           </TabsContent>
@@ -174,9 +194,10 @@ interface ResultsProps {
   categories: Category[];
   search: Search;
   updating: boolean;
+  onClearSearch: () => void;
 }
 
-function Results({ results, overview, categories, search, updating }: ResultsProps) {
+function Results({ results, overview, categories, search, updating, onClearSearch }: ResultsProps) {
   const [reviewing, setReviewing] = useState<{ transaction: Transaction; open: boolean }>();
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
   const { items, total, dayTotals, sorted } = results;
@@ -228,7 +249,12 @@ function Results({ results, overview, categories, search, updating }: ResultsPro
             />
           </>
         )}
-        {!total && (updating ? <TransactionsSkeleton /> : <NothingFound search={search} />)}
+        {!total &&
+          (updating ? (
+            <TransactionsSkeleton />
+          ) : (
+            <NothingFound search={search} onClearSearch={onClearSearch} />
+          ))}
       </div>
       <ReviewPanel
         transaction={reviewing?.transaction}

@@ -116,7 +116,6 @@ export function useSearch() {
         firstPage();
       }),
     clearFilters: () => {
-      clearText();
       change({ account: "", category: "" });
     },
   };
