@@ -54,6 +54,14 @@ scroll away with the page, because the height of a phone is precious.
 
 ## Decisions
 
+### Lists
+
+- Every screen that searches or filters a list has it in the same place: the tabs, and right below them the search field,
+  followed by the filters. A new screen follows the same order, so that nothing has to be looked for.
+- On mobile the search field is always visible, with one button beside it: the filters, or the sort where there is no
+  filter. The filters and the sort of a list of transactions are in the drawer of that button, and the search is not.
+- The number on that button counts the filters, not the search, and clearing the filters keeps what was searched.
+
 ### Banks and accounts
 
 - The person authorizes a bank in Meu Pluggy and types its connection ID in the app, because that ID may change.
