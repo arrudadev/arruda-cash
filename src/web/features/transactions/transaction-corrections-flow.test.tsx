@@ -315,7 +315,11 @@ describe("creating a category from the field", () => {
 
     await panelClosed();
     expect(created()).toEqual([
-      { method: "POST", path: "/api/categories", body: { name: "Casa", color: "blue" } },
+      {
+        method: "POST",
+        path: "/api/categories",
+        body: { name: "Casa", color: "blue", commitment: false },
+      },
     ]);
     expect(saves()).toEqual([]);
     expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveTextContent("Casa");

@@ -170,7 +170,7 @@ function categories(
     );
     return new Response(null, { status: 204 });
   }
-  const data = JSON.parse(String(body)) as Pick<Category, "name" | "color">;
+  const data = JSON.parse(String(body)) as Pick<Category, "name" | "color" | "commitment">;
   if (method === "POST") {
     const created = { id: crypto.randomUUID(), transactionCount: 0, ruleCount: 0, ...data };
     api.categories = [...api.categories, created];

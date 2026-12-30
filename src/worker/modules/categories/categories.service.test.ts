@@ -56,6 +56,17 @@ describe("list", () => {
   });
 });
 
+describe("listCommitmentIds", () => {
+  it("gives the marked categories of the user alone", async () => {
+    const [userId, other] = [await createUser(), await createUser()];
+    const rent = await service.create(userId, { name: "Casa", color: "blue", commitment: true });
+    await service.create(userId, { name: "Mercado", color: "pink" });
+    await service.create(other, { name: "Escola", color: "blue", commitment: true });
+
+    await expect(service.listCommitmentIds(userId)).resolves.toEqual([rent.id]);
+  });
+});
+
 describe("listIdsByName", () => {
   it("gives the IDs in the order of the names, as in Portuguese, of the user alone", async () => {
     const [userId, other] = [await createUser(), await createUser()];
@@ -88,7 +99,12 @@ describe("create", () => {
 
     const created = await service.create(userId, { name: "Mercado", color: "pink" });
 
-    expect(created).toEqual({ id: expect.any(String), name: "Mercado", color: "pink" });
+    expect(created).toEqual({
+      id: expect.any(String),
+      name: "Mercado",
+      color: "pink",
+      commitment: false,
+    });
     await expect(service.list(userId)).resolves.toEqual([
       { ...created, transactionCount: 0, ruleCount: 0 },
     ]);
@@ -115,7 +131,7 @@ describe("update", () => {
     await service.update(userId, id, { name: "Mercado", color: "pink" });
 
     await expect(service.list(userId)).resolves.toEqual([
-      { id, name: "Mercado", color: "pink", transactionCount: 0, ruleCount: 0 },
+      { id, name: "Mercado", color: "pink", commitment: false, transactionCount: 0, ruleCount: 0 },
     ]);
   });
 
@@ -139,7 +155,7 @@ describe("update", () => {
       NotFoundError,
     );
     await expect(service.list(owner)).resolves.toEqual([
-      { id, name: "Mercado", color: "pink", transactionCount: 0, ruleCount: 0 },
+      { id, name: "Mercado", color: "pink", commitment: false, transactionCount: 0, ruleCount: 0 },
     ]);
   });
 });

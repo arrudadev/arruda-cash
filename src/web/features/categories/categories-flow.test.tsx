@@ -179,7 +179,11 @@ describe("new category", () => {
 
     await closed();
     expect(saves()).toEqual([
-      { method: "POST", path: "/api/categories", body: { name: "Casa", color: "blue" } },
+      {
+        method: "POST",
+        path: "/api/categories",
+        body: { name: "Casa", color: "blue", commitment: false },
+      },
     ]);
   });
 
@@ -199,7 +203,7 @@ describe("new category", () => {
     await user.click(screen.getByRole("button", { name: "Criar categoria" }));
 
     await closed();
-    expect(saves()[0]?.body).toEqual({ name: "Casa", color: "orange" });
+    expect(saves()[0]?.body).toEqual({ name: "Casa", color: "orange", commitment: false });
   });
 
   it.each([
@@ -265,6 +269,35 @@ describe("new category", () => {
   });
 });
 
+describe("commitment switch", () => {
+  const commitment = () => screen.getByRole("switch", { name: "É compromisso" });
+
+  it("is off in a new category, and marks it when turned on", async () => {
+    const user = await openNew();
+    expect(commitment()).not.toBeChecked();
+
+    await user.type(nameField(), "Moradia");
+    await user.click(commitment());
+    await user.click(screen.getByRole("button", { name: "Criar categoria" }));
+
+    await closed();
+    expect(saves()[0]?.body).toEqual({ name: "Moradia", color: "blue", commitment: true });
+  });
+
+  it("opens as the category is, and takes the mark away", async () => {
+    const user = await open([category({ name: "Moradia", commitment: true })]);
+    await user.click(screen.getByRole("button", { name: "Moradia" }));
+    await screen.findByRole("dialog", { name: "Moradia" });
+    expect(commitment()).toBeChecked();
+
+    await user.click(commitment());
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await closed();
+    expect(saves()[0]?.body).toMatchObject({ commitment: false });
+  });
+});
+
 describe("edit category", () => {
   it("opens with its name and color, and saves the changes", async () => {
     const user = await openEdit();
@@ -281,7 +314,7 @@ describe("edit category", () => {
       {
         method: "PATCH",
         path: "/api/categories/category-2",
-        body: { name: "Diversão", color: "teal" },
+        body: { name: "Diversão", color: "teal", commitment: false },
       },
     ]);
     expect(screen.getByRole("button", { name: "Diversão" })).toBeInTheDocument();

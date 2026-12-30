@@ -73,7 +73,12 @@ describe("POST /api/categories", () => {
 
     expect(response.status).toBe(201);
     const created = (await response.json()) as Category;
-    expect(created).toEqual({ id: expect.any(String), name: "Mercado", color: "pink" });
+    expect(created).toEqual({
+      id: expect.any(String),
+      name: "Mercado",
+      color: "pink",
+      commitment: false,
+    });
     const listed = { ...created, transactionCount: 0, ruleCount: 0 };
     await expect(categoriesOf(bia)).resolves.toContainEqual(listed);
     await expect(categoriesOf(ana)).resolves.not.toContainEqual(listed);
@@ -101,6 +106,7 @@ describe("POST /api/categories", () => {
     ["a name that is too long", { name: "a".repeat(61), color: "blue" }],
     ["no color", { name: "Casa" }],
     ["an unknown color", { name: "Casa", color: "#ff0000" }],
+    ["a mark that is not one", { name: "Casa", color: "blue", commitment: "yes" }],
   ])("refuses %s", async (_, body) => {
     const response = await call(ana, "POST", "", body);
 
@@ -119,9 +125,21 @@ describe("PATCH /api/categories/:id", () => {
       id,
       name: "Casa",
       color: "orange",
+      commitment: false,
       transactionCount: 0,
       ruleCount: 0,
     });
+  });
+
+  it("marks it as a commitment, and the app that does not send it changes nothing of that", async () => {
+    const { id } = await add(ana);
+
+    await call(ana, "PATCH", `/${id}`, { name: "Aluguel", color: "blue", commitment: true });
+    await call(ana, "PATCH", `/${id}`, { name: "Moradia", color: "blue" });
+
+    await expect(categoriesOf(ana)).resolves.toContainEqual(
+      expect.objectContaining({ id, name: "Moradia", commitment: true }),
+    );
   });
 
   it("refuses the name of another category", async () => {

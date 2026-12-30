@@ -16,6 +16,8 @@ export const category = sqliteTable(
     /** The name without what does not tell two categories apart, such as case. */
     nameKey: text("name_key").notNull(),
     color: text("color", { enum: categoryColors }).notNull(),
+    /** Whether what is in it is left out of the everyday spending. */
+    commitment: integer("commitment", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).default(now).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .default(now)

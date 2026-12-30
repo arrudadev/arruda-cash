@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { refreshTransactionsAndUsage } from "@/features/transactions/lib/refresh";
 import { apiRequest } from "@/global/lib/api-client";
 import { type Category, type CategoryColor, categoriesQueryKey } from "../lib/categories";
 
@@ -6,6 +7,7 @@ interface CategoryForm {
   id?: string;
   name: string;
   color: CategoryColor;
+  commitment: boolean;
 }
 
 export function useSaveCategory() {
@@ -27,7 +29,10 @@ export function useSaveCategory() {
         );
       }
     },
-    // A refusal may mean that the list is out of date, so it is loaded again too.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: categoriesQueryKey }),
+    // A refusal may mean that the list is out of date, so it is loaded again too. A new category has nothing in it.
+    onSettled: (_data, _error, { id }) =>
+      id
+        ? refreshTransactionsAndUsage(queryClient)
+        : queryClient.invalidateQueries({ queryKey: categoriesQueryKey }),
   });
 }

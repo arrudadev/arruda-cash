@@ -1,0 +1,1 @@
+ALTER TABLE `category` ADD `commitment` integer DEFAULT false NOT NULL;

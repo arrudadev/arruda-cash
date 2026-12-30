@@ -13,6 +13,7 @@ const idParam = z.object({ id: z.uuid() });
 const categorySchema = z.object({
   name: z.string().trim().min(1).max(60),
   color: z.enum(categoryColors),
+  commitment: z.boolean().optional(),
 });
 
 const deleteQuery = z.object({

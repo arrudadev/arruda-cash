@@ -15,7 +15,7 @@ function categoryData(name = "Mercado", color: CategoryData["color"] = "pink"): 
 async function createCategory(userId: string, data = categoryData()) {
   const id = crypto.randomUUID();
   await repository.create(userId, id, data);
-  return { id, name: data.name, color: data.color };
+  return { id, name: data.name, color: data.color, commitment: data.commitment ?? false };
 }
 
 /** A user with one category, and a second user with nothing. */
@@ -84,7 +84,18 @@ describe("update", () => {
 
     expect(updated).toBe(true);
     await expect(repository.listByUser(owner)).resolves.toEqual([
-      { id: category.id, name: "Lazer", color: "purple" },
+      { id: category.id, name: "Lazer", color: "purple", commitment: false },
+    ]);
+  });
+
+  it("marks it as a commitment, and keeps the mark when it is not told", async () => {
+    const { owner, category } = await scenario();
+
+    await repository.update(owner, category.id, { ...categoryData(), commitment: true });
+    await repository.update(owner, category.id, categoryData("Lazer"));
+
+    await expect(repository.listByUser(owner)).resolves.toEqual([
+      { id: category.id, name: "Lazer", color: "pink", commitment: true },
     ]);
   });
 
@@ -118,7 +129,10 @@ describe("update", () => {
   it("does not change the category of another user", async () => {
     const { owner, other, category } = await scenario();
 
-    const updated = await repository.update(other, category.id, categoryData("Invadido"));
+    const updated = await repository.update(other, category.id, {
+      ...categoryData("Invadido"),
+      commitment: true,
+    });
 
     expect(updated).toBe(false);
     await expect(repository.listByUser(owner)).resolves.toEqual([category]);

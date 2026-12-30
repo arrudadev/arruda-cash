@@ -27,6 +27,7 @@ export interface Category {
   id: string;
   name: string;
   color: CategoryColor;
+  commitment: boolean;
   transactionCount: number;
   ruleCount: number;
 }
