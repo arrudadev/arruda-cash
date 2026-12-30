@@ -262,6 +262,9 @@ A rule gives a category, or a reason not to count, to the transactions whose des
   `source` is `rule`, so a later bulk apply reaches it. When a better rule also has the words, it is saved as a
   correction by hand instead, or applying that rule would undo the choice. Nothing is saved when the transaction cannot
   be corrected or does not have the words.
+- `GET /api/rules/matching/:transactionId` gives the IDs of the rules with words in a transaction, the one that wins
+  first, with its category or reason, in one statement. `rule_id` does not answer that: a correction by hand loses it.
+  The web app takes the rest of each rule from the list, so it has no copy of the matching.
 - `POST /api/rules/preview` tells what a rule would find and change before it is saved. With a `transactionId`, it also
   says whether that transaction has the words, counts as changes only the others and sends no recent transactions. The text of a rule only goes in
   request bodies.

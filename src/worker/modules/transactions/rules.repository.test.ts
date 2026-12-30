@@ -598,6 +598,76 @@ describe("listByUser and exists", () => {
   });
 });
 
+describe("matching", () => {
+  it("gives the rules that have words of the transaction, in the order in which they win", async () => {
+    const { owner, save, idOf } = await scenario();
+    await save(owner, received("Compra Posto Exemplo Centro"));
+    const short = await add(owner, rule("posto"));
+    const oldest = await add(owner, rule("exemplo centro"));
+    const long = await add(owner, rule("posto exemplo centro"));
+    const newest = await add(owner, rule("compra posto"));
+    await add(owner, rule("mercado"));
+    await age(oldest, 1);
+    await age(newest, 2);
+
+    await expect(
+      repository.matching(owner, await idOf(owner, "Compra Posto Exemplo Centro")),
+    ).resolves.toEqual({
+      ruleIds: [long, oldest, newest, short],
+      categoryId: null,
+      ignoredReason: null,
+    });
+  });
+
+  it("goes by the words of the bank, even after a correction by hand or a new name", async () => {
+    const { owner, category, save, idOf } = await scenario();
+    await save(owner, received("Loja Exemplo"));
+    const ruleId = await add(owner, rule("loja"), true);
+    await add(owner, rule("presente"));
+    const transactionId = await idOf(owner, "Loja Exemplo");
+    await transactions.rename(owner, transactionId, {
+      description: "Presente",
+      searchText: "presente",
+    });
+    await transactions.correct(owner, transactionId, { categoryId: category });
+
+    await expect(repository.matching(owner, transactionId)).resolves.toEqual({
+      ruleIds: [ruleId],
+      categoryId: category,
+      ignoredReason: null,
+    });
+  });
+
+  it("tells what the transaction has, also when no rule takes it", async () => {
+    const { owner, save, idOf } = await scenario();
+    await save(owner, received("Loja Exemplo"));
+    const transactionId = await idOf(owner, "Loja Exemplo");
+    await transactions.correct(owner, transactionId, { ignoredReason: "returned" });
+
+    await expect(repository.matching(owner, transactionId)).resolves.toEqual({
+      ruleIds: [],
+      categoryId: null,
+      ignoredReason: "returned",
+    });
+  });
+
+  it("tells nothing of the transaction or of the rules of another user", async () => {
+    const { owner, other, save, idOf } = await scenario();
+    await save(owner, received("Loja Exemplo"));
+    await save(other, received("Loja Exemplo"));
+    const ruleId = await add(owner, rule("loja"), true);
+    await add(other, rule("loja exemplo"), true);
+    const transactionId = await idOf(owner, "Loja Exemplo");
+
+    await expect(repository.matching(other, transactionId)).resolves.toBeUndefined();
+    await expect(repository.matching(owner, transactionId)).resolves.toEqual({
+      ruleIds: [ruleId],
+      categoryId: null,
+      ignoredReason: "other",
+    });
+  });
+});
+
 describe("preview", () => {
   async function imported() {
     const people = await scenario();

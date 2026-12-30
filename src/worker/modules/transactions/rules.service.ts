@@ -29,6 +29,14 @@ export class RulesService {
     return matches === undefined ? preview : { ...preview, matches };
   }
 
+  async matching(userId: string, transactionId: string) {
+    const matching = await this.repository.matching(userId, transactionId);
+    if (!matching) {
+      throw new NotFoundError("Transaction not found");
+    }
+    return matching;
+  }
+
   async create(userId: string, { apply, transactionId, ...rule }: NewRule) {
     await this.assertCategory(userId, rule);
     const id = crypto.randomUUID();

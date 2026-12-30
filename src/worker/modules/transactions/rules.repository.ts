@@ -11,6 +11,13 @@ export type RuleResult = { categoryId: string } | { ignoredReason: IgnoredReason
 /** `matchText` cannot be empty. */
 export type RuleData = { text: string; matchText: string } & RuleResult;
 
+export interface Matching {
+  /** The one that wins first. */
+  ruleIds: string[];
+  categoryId: string | null;
+  ignoredReason: IgnoredReason | null;
+}
+
 export interface Preview {
   found: number;
   /** What applying would reach, even if it already has the result of the rule. Not the one asked about. */
@@ -23,10 +30,12 @@ export interface Preview {
 // The spaces around both sides keep "posto" from matching "imposto".
 const matches = (words: SQL) => sql`instr(' ' || t.match_text || ' ', ' ' || ${words} || ' ') > 0`;
 
+const precedence = sql`length(candidate.match_text) DESC, candidate.created_at, candidate.id`;
+
 const bestRule = (rules: SQL) => sql`(
   SELECT candidate.id FROM ${rules} AS candidate
   WHERE candidate.user_id = t.user_id AND ${matches(sql`candidate.match_text`)}
-  ORDER BY length(candidate.match_text) DESC, candidate.created_at, candidate.id
+  ORDER BY ${precedence}
   LIMIT 1
 )`;
 
@@ -134,6 +143,27 @@ export class RulesRepository {
       WHERE ${correctable(userId, transactionId)}
     `);
     return transaction && transaction.takes === 1;
+  }
+
+  async matching(userId: string, transactionId: string): Promise<Matching | undefined> {
+    // One statement, so that the rules and what they did are of the same moment.
+    const rows = await this.database.all<Omit<Matching, "ruleIds"> & { ruleId: string | null }>(sql`
+      SELECT candidate.id AS "ruleId", c.category_id AS "categoryId", c.ignored_reason AS "ignoredReason"
+      FROM bank_transaction AS t
+      LEFT JOIN transaction_correction AS c ON c.transaction_id = t.id AND c.user_id = t.user_id
+      LEFT JOIN transaction_rule AS candidate
+        ON candidate.user_id = t.user_id AND ${matches(sql`candidate.match_text`)}
+      WHERE t.id = ${transactionId} AND t.user_id = ${userId}
+      ORDER BY ${precedence}
+    `);
+    const [first] = rows;
+    return (
+      first && {
+        ruleIds: rows.flatMap(({ ruleId }) => ruleId ?? []),
+        categoryId: first.categoryId,
+        ignoredReason: first.ignoredReason,
+      }
+    );
   }
 
   /** `false` when the user has no such rule, or has another one with these words. */

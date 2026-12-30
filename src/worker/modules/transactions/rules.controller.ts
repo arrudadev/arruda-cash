@@ -38,6 +38,10 @@ export class RulesController {
 
   list = async (c: Context<AuthenticatedEnv>) => c.json(await this.service.list(c.var.user.id));
 
+  matching = factory.createHandlers(validate("param", idParam), async (c) =>
+    c.json(await this.service.matching(c.var.user.id, c.req.valid("param").id)),
+  );
+
   preview = factory.createHandlers(validate("json", previewSchema), async (c) => {
     const { text, ruleId, transactionId } = c.req.valid("json");
     return c.json(await this.service.preview(c.var.user.id, text, ruleId, transactionId));
