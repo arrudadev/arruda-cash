@@ -368,8 +368,8 @@ count in what is committed too.
   `transactions` still does not know `commitments`. The page dims while either one loads another month.
 - The bars are HTML elements with the colors of the theme, as a chart library would weigh on the start page. Each amount
   is also written, so the bars are hidden from screen readers.
-- The rows of the categories, and the pair of the accounts and the biggest expenses, change with a container query and
-  not with `md`, because the sidebar takes a width that the screen does not tell.
+- The three totals, the rows of the categories, and the pair of the accounts and the biggest expenses, change with a
+  container query and not with `md`, because the sidebar takes a width that the screen does not tell.
 - The month and the type are in the address, and the end of the history is not, as it follows from the month. A change
   in the transactions invalidates the overview, through `refresh.ts`.
 

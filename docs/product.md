@@ -13,7 +13,8 @@ was spent, and shows the total of each month and what it went to.
 
 The person organizes the expenses in categories, by hand or with rules that do it on import, and leaves out what was not
 really an expense, such as a transfer between their own accounts. They can also note fixed bills and subscriptions, which
-appear with the card installments, to see how much of a month is already taken.
+appear with the card installments, to see how much of a month is already taken. Apart from those, they see how much of
+the month went to everyday spending.
 
 - It is about expenses, so income gets no attention.
 - It is for personal use today, with few users. Data is still isolated by user as if there were many.
@@ -189,9 +190,9 @@ what they can still change during the month.
 - It opens with the 8 biggest. A button shows them all, and then folds back to those 8.
 - "Mês a mês" shows the twelve months that end in the current one, so that the bars do not move when one is clicked. When
   the open month is not among them, they end in it. The empty months before the first one with something are not shown,
-  by everything that counts, so that switching does not move the bars either,
   and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on this same page. On
-  mobile only the open month has its value written.
+  mobile only the open month has its value written. Which months are empty does not depend on "Tudo" or "Dia a dia", so
+  that the switch does not move the bars.
 - "Por conta e cartão" has the cards and then the accounts, each group with its sum. A row opens the list of the month in
   that account. An account that is off and has something in the month is there, because it counts in the total, but
   opens nothing, as the filter of the list does not take it.
@@ -202,10 +203,11 @@ what they can still change during the month.
   show one that waits for review, and that difference is accepted.
 - What is to review is of every month, like its tab.
 - Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
-  nothing keeps the two totals, and says so instead of the panels. It has no notice of what is pending, even when
+  nothing keeps the three totals, and says so instead of the panels. It has no notice of what is pending, even when
   something waits for review.
 - The synchronization button, the time of the last one and the banks with problems are as in Lançamentos.
-- It has no filters, no forecast of how the month will end, and does not compare what was committed with what was spent.
+- It has no filters besides that switch, no forecast of how the month will end, and does not compare what was committed
+  with what was spent.
 
 ### Lists of transactions
 
