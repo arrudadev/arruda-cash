@@ -94,6 +94,22 @@ const accountLines = () =>
       return [heading, ...rows].map((line) => line.textContent?.replace(/\s/g, " "));
     });
 
+const biggest = () => within(main().getByRole("region", { name: "Maiores gastos" }));
+const expenses = () =>
+  biggest()
+    .queryAllByRole("listitem")
+    .map((item) => item.textContent?.replace(/\s/g, " "));
+
+async function ignore(user: UserEvent, description: string) {
+  await user.click(biggest().getByRole("button", { name: description }));
+  const panel = within(await screen.findByRole("dialog"));
+  await user.click(panel.getByRole("switch", { name: "Contar nos totais" }));
+  await user.click(panel.getByRole("combobox", { name: "Motivo" }));
+  await user.click(await screen.findByRole("option", { name: "Repasse" }));
+  await user.click(panel.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+}
+
 async function chooseMonth(user: UserEvent, month: string) {
   await user.click(screen.getByRole("button", { name: /^Mês: / }));
   const months = within(await screen.findByRole("dialog", { name: "Escolher mês" }));
@@ -354,8 +370,73 @@ describe("overview page", () => {
     expect(accounts().queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("lists the five biggest expenses of the month, as the list of transactions writes them", async () => {
+    api.transactions = [
+      transaction({ id: "1", description: "Aluguel Exemplo", amountCents: -210000 }),
+      transaction({
+        id: "2",
+        description: "Loja Parcelada",
+        amountCents: -9000,
+        categoryId: "category-2",
+        installment: { number: 2, total: 3 },
+      }),
+      transaction({ id: "3", description: "Mercado Exemplo", amountCents: -8000 }),
+      transaction({ id: "4", description: "Posto Exemplo", amountCents: -7000 }),
+      transaction({ id: "5", description: "Padaria Exemplo", amountCents: -6000 }),
+      transaction({ id: "6", description: "Banca Exemplo", amountCents: -5000 }),
+      transaction({ id: "7", description: "Estorno Exemplo", amountCents: 900000 }),
+    ];
+
+    await open();
+
+    expect(expenses()).toEqual([
+      "Aluguel ExemploSem categoria−R$ 2.100,00",
+      "Loja Parcelada2 de 3Lazer, Cartão 0000−R$ 90,00",
+      "Mercado ExemploSem categoria−R$ 80,00",
+      "Posto ExemploSem categoria−R$ 70,00",
+      "Padaria ExemploSem categoria−R$ 60,00",
+    ]);
+  });
+
+  it("says that there is no expense in a month with only refunds", async () => {
+    api.transactions = [transaction({ amountCents: 900 })];
+
+    await open();
+
+    expect(biggest().getByText("Nenhum gasto em janeiro.")).toBeInTheDocument();
+    expect(expenses()).toEqual([]);
+  });
+
+  it("changes the page when an expense is corrected in its panel", async () => {
+    const user = await open();
+
+    await ignore(user, "Padaria Exemplo");
+
+    await waitFor(() => expect(spent()).toHaveTextContent("R$ 450,00"));
+    expect(expenses()).toHaveLength(3);
+    expect(biggest().queryByRole("button", { name: "Padaria Exemplo" })).not.toBeInTheDocument();
+    expect(location()).toBe("/");
+  });
+
+  it("closes the panel when the only transaction of the month stops counting", async () => {
+    api.transactions = [transaction()];
+    const user = await open();
+
+    await ignore(user, "Mercado Exemplo");
+
+    expect(
+      await main().findByRole("heading", { name: "Nenhum lançamento em janeiro de 2026" }),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     ["what was spent", () => spent(), "/transactions?month=2026-01", "Lançamentos"],
+    [
+      "Ver todos",
+      () => biggest().getByRole("link", { name: "Ver todos" }),
+      "/transactions?month=2026-01&sort=amount&order=desc",
+      "Lançamentos",
+    ],
     [
       "an account",
       () => accounts().getByRole("link", { name: /^Cartão 0000/ }),
@@ -443,6 +524,7 @@ describe("overview page", () => {
     expect(main().queryByRole("region", { name: "Por categoria" })).not.toBeInTheDocument();
     expect(main().queryByRole("region", { name: "Mês a mês" })).not.toBeInTheDocument();
     expect(main().queryByRole("region", { name: "Por conta e cartão" })).not.toBeInTheDocument();
+    expect(main().queryByRole("region", { name: "Maiores gastos" })).not.toBeInTheDocument();
     // Although one waits for review, which is of every month.
     expect(main().queryByText(/para revisar/)).not.toBeInTheDocument();
   });
@@ -537,6 +619,15 @@ describe("overview synchronization", () => {
 });
 
 describe("overview on mobile", () => {
+  it("opens an expense in a drawer", async () => {
+    stubMobileViewport();
+    const user = await open();
+
+    await user.click(biggest().getByRole("button", { name: "Padaria Exemplo" }));
+
+    expect(await screen.findByRole("dialog", { name: "Padaria Exemplo" })).toBeInTheDocument();
+  });
+
   it("writes the value of the open month only", async () => {
     stubMobileViewport();
 

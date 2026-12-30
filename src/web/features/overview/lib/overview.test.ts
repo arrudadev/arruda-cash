@@ -27,6 +27,7 @@ const month = (changes: Partial<ShownOverview> = {}): ShownOverview => ({
   review: 0,
   months: [],
   accounts: [],
+  biggest: [],
   ...changes,
 });
 

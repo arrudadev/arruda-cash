@@ -13,7 +13,7 @@ interface AccountBreakdownProps {
 
 export function AccountBreakdown({ month, groups }: AccountBreakdownProps) {
   return (
-    <section aria-label="Por conta e cartão">
+    <section aria-label="Por conta e cartão" className="min-w-0">
       <Card className="h-full gap-0 py-0">
         <h2 className="px-4 py-3 font-heading text-base font-medium">Por conta e cartão</h2>
         {groups.map((group) => (
