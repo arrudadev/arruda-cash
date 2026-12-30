@@ -150,9 +150,13 @@ This deploy uses `--force`, because without it `cf` refuses to replace a Worker 
 Cloudflare dashboard, as happens after adding a secret there. Secrets are kept, but any other setting changed in the
 dashboard can be overwritten: change it in `cloudflare.config.ts` instead.
 
-Claude reviews every push to a pull request that is not a draft, unless it only changes `design/`, following
-[REVIEW.md](REVIEW.md) and [CLAUDE.md](CLAUDE.md). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, which
-`/install-github-app` creates from Claude Code, and uses the limits of that subscription.
+Claude reviews a pull request of the owner when it is opened or stops being a draft, unless it only changes `design/`,
+and again when the owner comments `@claude review`. Nobody else can start it, not even with a pull request from a fork.
+The skill in [.claude/skills/pr-review](.claude/skills/pr-review/SKILL.md) gathers the context, has the `/code-review`
+of Claude Code find what may be wrong, with Opus in the first review and Sonnet in the ones asked for, and gives that to
+a [separate evaluator](.claude/agents/review-evaluator.md) on Opus, which can only read, follows the
+[REVIEW.md](REVIEW.md) of `main` and keeps only what is worth a comment. It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret,
+which `/install-github-app` creates from Claude Code, and uses the limits of that subscription.
 
 Dependabot opens pull requests once a month with new versions of packages and actions, at least a week after
 their release, and at any time for vulnerable ones. Claude does not review them. Read the release notes before
