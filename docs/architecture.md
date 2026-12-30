@@ -1,5 +1,7 @@
 # Architecture
 
+How the code is organized and how each part works. [product.md](product.md) says what the app does and what was decided.
+
 One Cloudflare Worker serves everything. Requests to `/api/*` run the Hono app; every other path is
 served from the static assets of the React SPA. The same Worker publishes and consumes a queue, for what does not fit
 in a request.
@@ -26,6 +28,18 @@ test/                     Test setup; the tests live next to the code
 ```
 
 ## Worker
+
+### Modules
+
+| Module         | Owns                                                                | Uses                                           |
+| -------------- | ------------------------------------------------------------------- | ---------------------------------------------- |
+| `auth`         | Users, sessions and sign-in, through Better Auth                    |                                                |
+| `pluggy`       | The client of Pluggy. It has no tables or routes                    |                                                |
+| `accounts`     | Banks, their accounts and which are on                              | `pluggy`                                       |
+| `transactions` | Transactions, corrections, rules, totals and how a page is imported | `pluggy`, `accounts`, `categories`             |
+| `categories`   | Categories                                                          | `transactions`, through `CategoryUsageService` |
+| `sync`         | The runs of the synchronization and the queue                       | `accounts`, `transactions`                     |
+| `commitments`  | Fixed bills and subscriptions                                       | `transactions`, through `InstallmentsService`  |
 
 ### Layers
 

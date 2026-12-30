@@ -1,8 +1,34 @@
 # Arruda Cash
 
-React and Hono on a single Cloudflare Worker, with D1, Drizzle and Better Auth.
-See [docs/architecture.md](docs/architecture.md) for how the code is organized and
-[docs/development.md](docs/development.md) for how to make a change.
+An app to manage personal expenses. It imports them from banks and cards through [Pluggy](https://pluggy.ai), organizes
+them in categories and shows how much was spent in each month. The interface is in Brazilian Portuguese.
+
+- **Lançamentos**: the transactions of each month, with the total spent, search, filters and sorting. Each one can have a
+  category, a better name, or be left out of the totals.
+- **Categorias e regras**: rules give a category to what is imported, by the words of its description.
+- **Compromissos**: fixed bills, subscriptions and card installments, to see how much of a month is already taken.
+- **Bancos e cartões**: the connected banks and which of their accounts are imported.
+
+"Visão geral" is still an empty page.
+
+## How it works
+
+One Cloudflare Worker serves a Hono API and a React app, with D1 through Drizzle and sign-in by Better Auth.
+
+1. The person presses "Sincronizar", and the API puts a message in a queue.
+2. The same Worker consumes the queue in small steps: it updates the banks, then reads each account from Pluggy, page by
+   page, keeping only what [counts as an expense or a refund](docs/product.md#what-is-imported).
+3. Rules categorize the new transactions as they are saved. What the person corrects is kept apart from what the bank sent,
+   so synchronizing again never overwrites it.
+4. The totals are worked out in SQL on each request. None is stored.
+
+| Document                                     | What it answers                                                 |
+| -------------------------------------------- | --------------------------------------------------------------- |
+| [docs/product.md](docs/product.md)           | What the app does, its vocabulary and what was decided, and why |
+| [docs/architecture.md](docs/architecture.md) | How the code is organized and how each part works               |
+| [docs/development.md](docs/development.md)   | How a change goes from request to `main`                        |
+| [CLAUDE.md](CLAUDE.md)                       | The rules that every change follows                             |
+| [REVIEW.md](REVIEW.md)                       | What a review reports, and what it leaves out                   |
 
 ## Local setup
 
