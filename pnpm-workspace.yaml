@@ -7,3 +7,5 @@ overrides:
   # The deprecated @esbuild-kit, still a dependency of drizzle-kit, pins an esbuild with GHSA-67mh-4wv8-2f99.
   # Remove this once drizzle-kit no longer depends on it.
   "@esbuild-kit/core-utils>esbuild": ^0.25
+  # miniflare and @cloudflare/vite-plugin pin a ws with GHSA-w7p6-25gg-jppr. Remove this once they ship 8.23.2 or newer.
+  "ws@<8.23.2": ^8.23.2
