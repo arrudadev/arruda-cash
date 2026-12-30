@@ -1,0 +1,144 @@
+# Product
+
+What the app does, the words it uses and what was decided about its behavior. [architecture.md](architecture.md) says how
+it is built.
+
+Read this before changing or reviewing behavior. What is written here is on purpose, even when it looks odd. When a
+decision changes, change it here in the same pull request. When something is not here and is not clear, ask.
+
+## What it is
+
+Arruda Cash is an app to manage personal expenses. It connects to the person's banks and cards through Pluggy, imports what
+was spent, and shows the total of each month and what it went to.
+
+The person organizes the expenses in categories, by hand or with rules that do it on import, and leaves out what was not
+really an expense, such as a transfer between their own accounts. They can also note fixed bills and subscriptions, which
+appear with the card installments, to see how much of a month is already taken.
+
+- It is about expenses, so income gets no attention.
+- It is for personal use today, with few users. Data is still isolated by user as if there were many.
+- Volumes are those of one person: a few hundred transactions a month and up to 20 active banks. A cost that only matters
+  far above that is not a problem to solve.
+
+## Words
+
+| In the code          | On the screen     | Meaning                                                                             |
+| -------------------- | ----------------- | ----------------------------------------------------------------------------------- |
+| `bank`               | Banco             | A connection authorized in Meu Pluggy, added by its ID                              |
+| `bank_account`       | Conta             | A checking account, a savings account or a card, which may be on or off             |
+| `bank_transaction`   | Lançamento        | What the bank sent. A negative `amountCents` is an expense, a positive one a refund |
+| refund               | Estorno           | Money back on a card. It lowers what was spent                                      |
+| correction           | Correção          | The category of a transaction, or the reason it does not count                      |
+| ignored              | Ignorado          | A transaction left out of the totals by its correction ("Não contar")               |
+| review               | A revisar         | A saved transaction that the bank stopped sending                                   |
+| `transaction_rule`   | Regra             | Words that give a category, or a reason not to count, to what is imported           |
+| own description      | Descrição própria | The name the user gave to a transaction                                             |
+| `commitment`         | Compromisso       | A fixed bill or a subscription typed by the user, with an estimated amount          |
+| installment          | Parcela           | One part of a card purchase, which the bank sends as a transaction of its own       |
+| synchronization, run | Sincronização     | Reading the banks and importing what is new                                         |
+
+## Screens
+
+| Address         | Screen              | State                                                       |
+| --------------- | ------------------- | ----------------------------------------------------------- |
+| `/`             | Visão geral         | Only an invitation to choose accounts. Charts come last     |
+| `/transactions` | Lançamentos         | List by month, totals, search, filters, corrections, review |
+| `/commitments`  | Compromissos        | What is already taken in a month                            |
+| `/categories`   | Categorias e regras | Two tabs, one for each                                      |
+| `/accounts`     | Bancos e cartões    | Banks, the accounts of each one and which are on            |
+
+Items are edited in a side panel, or a drawer on mobile, never inside the list.
+
+## Decisions
+
+### Banks and accounts
+
+- The person authorizes a bank in Meu Pluggy and types its connection ID in the app, because that ID may change.
+- A new account starts off. Nothing is imported before the first choice of accounts is confirmed with "Sincronizar".
+- Pressing "Sincronizar" confirms every account listed at that moment, including the ones still marked as new, even if
+  Pluggy fails after it. They stay off, and only what that synchronization finds is new afterwards.
+- Turning an account off keeps what was imported from it.
+- An account that Pluggy stops sending stays listed as not found, and goes on by itself if it comes back.
+- Synchronizing only happens when the person presses the button. If it fails, pressing again is the way to retry.
+
+### What is imported
+
+- From checking and savings accounts, only money that goes out. Salary, incoming Pix and money returned to the account are
+  never saved, so they cannot change a total. For a purchase returned that way, the person marks the expense as "Não
+  contar", with the reason "Devolvido".
+- From cards, purchases and refunds. The payment of the bill is left out on the side of the card, where any credit with
+  "pagamento" in its description is taken for one, unless the bank marks it as a refund.
+- The payment of a card bill **is** imported from the bank account, as an expense, because Pluggy does not identify it
+  there. It counts until the person, or a rule, gives it the reason "Pagamento de fatura".
+- Moves to the bank's own reserve are left out. A transfer to another account of the same person is imported, and has the
+  reason "Entre minhas contas".
+- Pending transactions count.
+- Each installment is in its own month, the first in the month of the purchase, even when the bank sends another date.
+
+### Review
+
+- "A revisar" is only for what the bank stopped sending, and covers every month. A transaction with no category is not
+  there: the filter finds it.
+- Nothing is deleted by itself. The person removes it or keeps it, and until then it does not count and cannot be corrected.
+
+### Categories and corrections
+
+- A user starts with no categories.
+- A transaction has a category or a reason not to count, never both.
+- Expenses with no category count.
+- What the person decided by hand is never changed by a synchronization, nor by applying a rule. Choosing "Sem categoria"
+  is a decision too. The exception is a rule made from that same transaction.
+- Saving a panel in which nothing changed saves nothing. If a rule was applied in another tab meanwhile, its result stays.
+- Deleting a category in use asks where its transactions and rules go. With "Sem categoria", its rules are deleted.
+- The own description only changes what is shown and searched. Rules and synchronizations use the one from the bank.
+
+### Rules
+
+- A rule acts on what is imported for the first time. It never changes what is already there, unless the person asks for it
+  when saving the rule.
+- Editing or deleting a rule does not undo what it did.
+- It matches whole words in sequence. The longest text wins.
+- The count shown before applying is of everything the rule reaches, including what already has that result.
+
+### Totals
+
+- What was spent is expenses less refunds, only from bank transactions. It may be negative, shown with a `+`.
+- The total of the month does not follow search, filters, tab or page. The total of a day follows them, except the page.
+- What is ignored or in review does not count.
+
+### Lists of transactions
+
+- Search only looks inside the open month.
+- With a sort, the list is not divided by day and has no day totals.
+- A category filter or sort has no effect in "Ignorados", where nothing has a category. Both stay in the address and come
+  back in the other tabs.
+- Between 768 and 1023 px the account column is hidden, and there is no control to sort by it.
+
+### Commitments
+
+- They are planning: how much of a month is already taken. That is every commitment and every card installment of the month,
+  whatever the tab, and it is never added to what was spent.
+- The amounts typed by the person are estimates. Nothing says whether one was paid or is late, and none is linked to a
+  transaction, a category or a rule.
+- Editing one changes the past months too. Ending one is filling its last month. Deleting takes it out of every month.
+- The installments come from the bank, which already sends the future ones, so nothing is projected. They are only shown: they
+  open nothing, and cannot be edited or ended here. They are also transactions, and count in what was spent in their month.
+- An installment that is ignored or in review is not there.
+- A refund does not take out the installments of its purchase, because matching the two would be a guess. To take them
+  out, the person marks each one as "Não contar", and the refund too: alone, it would lower the total of a purchase that no
+  longer counts.
+- "Nenhum compromisso ainda" only shows when the person typed none and the month has no installment.
+- What is added from the "Parcelas" tab is a commitment, so the page goes to the tab of its kind.
+
+## Known gaps
+
+Accepted for now. They are not decisions, and may be fixed when they start to matter.
+
+- A synchronization whose Pluggy pages go in a loop of two or more never ends. One page that points at itself is refused.
+- A page number or an account ID typed wrong in the address of the transactions may show an error instead of being ignored.
+- A tab does not notice a synchronization started in another tab or device until the app is opened again.
+
+## Not in the app
+
+Not built on purpose: income, invoices, balances, cash expenses typed by hand, budgets, investments, a light theme, sign-up,
+due date warnings and searching every month at once.

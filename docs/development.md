@@ -4,9 +4,9 @@ How a change goes from request to `main`. It applies to people and agents alike.
 
 ## 1. Understand
 
-- Read [architecture.md](architecture.md) and the module closest to the change.
+- Read [product.md](product.md), [architecture.md](architecture.md) and the module closest to the change.
 - If a business rule, a field or the expected behavior is missing or ambiguous, ask before writing code. Do
-  not invent it.
+  not invent it. Write the answer in `product.md`, in the same branch.
 - Keep to what was asked. Report other problems you find instead of fixing them in the same branch.
 
 ## 2. Branch
@@ -47,7 +47,8 @@ For a feature that crosses the whole stack, work from the data outwards. Each st
 
 For a bug, first write a test that fails because of it, then fix it.
 
-Update the documentation in the same branch when a change makes it wrong.
+Update the documentation in the same branch when a change makes it wrong: `product.md` for what the app does and what was
+decided, `architecture.md` for how it does it.
 
 ## 4. Commit
 

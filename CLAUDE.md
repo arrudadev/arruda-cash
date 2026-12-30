@@ -1,8 +1,27 @@
 # Arruda Cash
 
-Full-stack app on a single Cloudflare Worker: Hono API and React SPA, D1 with Drizzle, Better Auth.
+Shows how much one person spent in a month, from the banks and cards that Pluggy reads. A single Cloudflare Worker has the
+Hono API, the React SPA and the consumer of the synchronization queue, with D1 through Drizzle and Better Auth.
 
-Read [docs/architecture.md](docs/architecture.md) before adding or moving code.
+- [docs/product.md](docs/product.md): what the app does, its vocabulary and what was decided. Read it before changing
+  behavior.
+- [docs/architecture.md](docs/architecture.md): how each part works. Read it before adding or moving code.
+
+## Product
+
+- What `docs/product.md` says is on purpose. Do not "fix" it, and do not contradict it without asking.
+- When the user decides how something behaves, write it there in the same branch, with the reason when it is not obvious.
+  Do the same with a limit that was accepted. A decision that is only in a conversation or in a pull request is lost.
+- Never write there who the user is, nor anything about their banks, purchases or amounts. The repository is public.
+
+What is easy to get wrong:
+
+- Amounts are integers in cents. In a transaction a negative one is an expense, and a positive one a refund.
+- `date` is the day a transaction counts in, in São Paulo. `occurredAt` is the instant the bank sent. They may differ.
+- A transaction counts when it is not ignored and does not wait for review. Use `inTotals` instead of writing that again.
+- Pluggy may give a new ID to a transaction that is already saved. What the user said about it has to survive that.
+- Any step of a synchronization may run twice, late or out of order, and has to give the same result.
+- D1 takes 100 parameters in a statement and has no interactive transactions, and Workers Free gives 10 ms of CPU.
 
 ## Workflow
 
