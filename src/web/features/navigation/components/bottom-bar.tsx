@@ -5,8 +5,10 @@ import { commitments, overview, transactions } from "../lib/destinations";
 
 const items = [{ ...overview, label: "Início" }, transactions, commitments];
 
+// `flex-auto` gives each item its label plus an equal share of what is left, so the space between labels is even.
+// Equal widths would leave it uneven, and the longest labels would overlap on a narrow phone.
 const item =
-  "flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg font-medium text-muted-foreground text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-5";
+  "flex h-12 flex-auto flex-col items-center justify-center gap-1 rounded-lg font-medium text-muted-foreground text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-5";
 
 export function BottomBar() {
   const onMore = useMatch("/more") !== null;
