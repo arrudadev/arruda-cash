@@ -44,10 +44,35 @@ describe("GET /api/overview", () => {
     expect(response.status).toBe(401);
   });
 
-  it.each(["", "?month=2026-13", "?month=2026-3", "?month=march"])("refuses %j", async (query) => {
+  it.each([
+    "",
+    "?month=2026-13",
+    "?month=2026-3",
+    "?month=march",
+    "?month=march&until=2026-03",
+    "?month=2026-03&until=2026-13",
+    "?month=2026-03&until=2026-02",
+    "?month=2026-03&until=2027-03",
+  ])("refuses %j", async (query) => {
     const response = await request(`/overview${query}`, ana);
 
     expect(response.status).toBe(400);
+  });
+
+  it("ends the months at the month when `until` is missing", async () => {
+    const { months } = await overview(ana);
+
+    expect(months).toHaveLength(12);
+    expect(months.at(-1)).toEqual({ month: "2026-03", spentCents: 2000, count: 2 });
+  });
+
+  it("ends the months as far as 11 months after the month", async () => {
+    const response = await request("/overview?month=2026-03&until=2027-02", ana);
+    const { months } = (await response.json()) as Overview;
+
+    expect(response.status).toBe(200);
+    expect(months[0]).toEqual({ month: "2026-03", spentCents: 2000, count: 2 });
+    expect(months.at(-1)?.month).toBe("2027-02");
   });
 
   it("returns the numbers of the month and nothing else", async () => {
@@ -62,6 +87,7 @@ describe("GET /api/overview", () => {
       ]),
       uncategorized: 1,
       review: 0,
+      months: expect.arrayContaining([{ month: "2026-03", spentCents: 2000, count: 2 }]),
     });
   });
 
@@ -82,6 +108,7 @@ describe("GET /api/overview", () => {
       spentCents: 0,
       categories: [],
       uncategorized: 0,
+      months: expect.arrayContaining([{ month: "2026-03", spentCents: 0, count: 0 }]),
     });
   });
 });

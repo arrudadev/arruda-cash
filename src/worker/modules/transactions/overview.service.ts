@@ -1,3 +1,4 @@
+import { addMonths } from "./months";
 import type { OverviewRepository } from "./overview.repository";
 
 export interface Overview {
@@ -10,17 +11,23 @@ export interface Overview {
   categories: { categoryId: string | null; spentCents: number; previousSpentCents: number }[];
   uncategorized: number;
   review: number;
+  /** The twelve months up to `until`, the oldest first. */
+  months: { month: string; spentCents: number; count: number }[];
 }
+
+export const monthsShown = 12;
 
 export class OverviewService {
   constructor(private readonly repository: OverviewRepository) {}
 
-  async get(userId: string, month: string): Promise<Overview> {
-    const { categories, review, hasAny } = await this.repository.read(
-      userId,
+  async get(userId: string, month: string, until = month): Promise<Overview> {
+    const firstMonth = addMonths(until, 1 - monthsShown);
+    const { categories, months, review, hasAny } = await this.repository.read(userId, {
       month,
-      monthBefore(month),
-    );
+      previousMonth: addMonths(month, -1),
+      firstMonth,
+      until,
+    });
     // Summed here and not asked for, so that the totals cannot disagree with the categories.
     const previousCount = sum(categories.map((category) => category.previousCount));
 
@@ -38,16 +45,20 @@ export class OverviewService {
       })),
       uncategorized: categories.find(({ categoryId }) => categoryId === null)?.count ?? 0,
       review,
+      months: Array.from({ length: monthsShown }, (_, index) => {
+        const shown = addMonths(firstMonth, index);
+        return (
+          months.find((total) => total.month === shown) ?? {
+            month: shown,
+            spentCents: 0,
+            count: 0,
+          }
+        );
+      }),
     };
   }
 }
 
 function sum(values: number[]) {
   return values.reduce((total, value) => total + value, 0);
-}
-
-function monthBefore(month: string) {
-  const [year = 0, number = 0] = month.split("-").map(Number);
-  // `Date` counts months from zero, so this is the one before.
-  return new Date(Date.UTC(year, number - 2)).toISOString().slice(0, 7);
 }

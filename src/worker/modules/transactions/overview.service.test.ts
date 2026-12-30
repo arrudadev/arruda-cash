@@ -30,7 +30,43 @@ describe("get", () => {
       ]),
       uncategorized: 1,
       review: 0,
+      months: expect.arrayContaining([{ month: "2026-03", spentCents: 3000, count: 3 }]),
     });
+  });
+
+  it("gives the twelve months up to the month, with the empty ones", async () => {
+    const userId = await createUser();
+    await createTransaction(userId);
+
+    const { months } = await service.get(userId, "2026-03");
+
+    expect(months.map(({ month }) => month)).toEqual([
+      "2025-04",
+      "2025-05",
+      "2025-06",
+      "2025-07",
+      "2025-08",
+      "2025-09",
+      "2025-10",
+      "2025-11",
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+    ]);
+    expect(months[0]).toEqual({ month: "2025-04", spentCents: 0, count: 0 });
+    expect(months.at(-1)).toEqual({ month: "2026-03", spentCents: 1000, count: 1 });
+  });
+
+  it("ends the twelve months at `until`, and totals the month that was asked for", async () => {
+    const userId = await createUser();
+    await createTransaction(userId);
+
+    const overview = await service.get(userId, "2026-03", "2027-02");
+
+    expect(overview.spentCents).toBe(1000);
+    expect(overview.months[0]).toEqual({ month: "2026-03", spentCents: 1000, count: 1 });
+    expect(overview.months.at(-1)).toEqual({ month: "2027-02", spentCents: 0, count: 0 });
   });
 
   it("gives the total of the month before, in the next one", async () => {
@@ -78,6 +114,7 @@ describe("get", () => {
       categories: [],
       uncategorized: 0,
       review: 0,
+      months: expect.arrayContaining([{ month: "2026-03", spentCents: 0, count: 0 }]),
     });
   });
 });

@@ -666,8 +666,8 @@ function positionIn(ids: string[], column: SQLiteColumn) {
   return sql`(SELECT key FROM json_each(${JSON.stringify(ids)}) WHERE value = ${column})`;
 }
 
-export function datedIn(month: string) {
-  return between(bankTransaction.date, `${month}-01`, `${month}-31`);
+export function datedIn(first: string, last = first) {
+  return between(bankTransaction.date, `${first}-01`, `${last}-31`);
 }
 
 // Of a transaction without a name of its own, the second one is null, which matches nothing.
