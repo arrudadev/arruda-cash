@@ -17,7 +17,9 @@ Hono API, the React SPA and the consumer of the synchronization queue, with D1 t
 What is easy to get wrong:
 
 - Amounts are integers in cents. In a transaction a negative one is an expense, and a positive one a refund.
-- `date` is the day a transaction counts in, in São Paulo. `occurredAt` is the instant the bank sent. They may differ.
+- `date` is the day of a transaction, in São Paulo. `occurredAt` is the instant the bank sent. They may differ.
+- The month a transaction counts in is `month`, not the one of `date`: the user may move it. Filter and total with
+  `countedIn`.
 - A transaction counts when it is not ignored and does not wait for review. Use `inTotals` instead of writing that again.
 - Pluggy may give a new ID to a transaction that is already saved. What the user said about it has to survive that.
 - Any step of a synchronization may run twice, late or out of order, and has to give the same result.

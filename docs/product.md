@@ -33,6 +33,7 @@ appear with the card installments, to see how much of a month is already taken.
 | review               | A revisar         | A saved transaction that the bank stopped sending                                   |
 | `transaction_rule`   | Regra             | Words that give a category, or a reason not to count, to what is imported           |
 | own description      | Descrição própria | The name the user gave to a transaction                                             |
+| own month            | Conta em          | The month the user chose for a transaction to count in                              |
 | `commitment`         | Compromisso       | A fixed bill or a subscription typed by the user, with an estimated amount          |
 | installment          | Parcela           | One part of a card purchase, which the bank sends as a transaction of its own       |
 | synchronization, run | Sincronização     | Reading the banks and importing what is new                                         |
@@ -100,6 +101,23 @@ Items are edited in a side panel, or a drawer on mobile, never inside the list.
 - Deleting a category in use asks where its transactions and rules go. With "Sem categoria", its rules are deleted.
 - The own description only changes what is shown and searched. Rules and synchronizations use the one from the bank.
 
+### The month in which a transaction counts
+
+- The person may move a transaction to any month, before or after, in its panel, under "Conta em". A bill is often paid
+  a few days before its month starts or after it ends, so two payments of it fall in one month and none in the other, and
+  the months cannot be compared.
+- It is only done by hand. Nothing moves by itself, neither by a rule nor from a day of the month on.
+- Choosing the month of its date again takes the choice back.
+- It is listed only in the month in which it counts, so that the list adds up to the total, and everything of a month
+  follows it: the list, the counts, the total of the month and of each day, the overview and the commitments. A day of
+  another month may then show in the list, with the total of only what counts there.
+- The date that the bank sent does not change, and is the one shown and sorted by. The list marks it, as in "Conta em
+  janeiro", with the year when the two months are half a year apart or more.
+- Installments may be moved too, one at a time, so a month may have two of the same purchase. The last month told for a
+  purchase stays the one of its installments as the bank dates them.
+- A synchronization does not undo it, also when Pluggy gives the transaction a new ID or another date.
+- What waits for review cannot be moved.
+
 ### Rules
 
 - A rule acts on what is imported for the first time. It never changes what is already there, unless the person asks for it
@@ -159,7 +177,8 @@ Items are edited in a side panel, or a drawer on mobile, never inside the list.
   transaction, a category or a rule.
 - Editing one changes the past months too. Ending one is filling its last month. Deleting takes it out of every month.
 - The installments come from the bank, which already sends the future ones, so nothing is projected. They are only shown: they
-  open nothing, and cannot be edited or ended here. They are also transactions, and count in what was spent in their month.
+  open nothing, and cannot be edited or ended here. They are also transactions, and count in what was spent in the same
+  month.
 - An installment that is ignored or in review is not there.
 - A refund does not take out the installments of its purchase, because matching the two would be a guess. To take them
   out, the person marks each one as "Não contar", and the refund too: alone, it would lower the total of a purchase that no

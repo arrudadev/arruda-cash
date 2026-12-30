@@ -195,9 +195,9 @@ step does little, and any of them can be repeated without changing the result.
   read. One that is equal to another first saved after the last run that found it only changed its ID, and keeps its
   record. That run may have stopped before its `finish`. A correction by hand on the other record goes to the one that
   is kept, over what a rule said there, unless that one already has its own by hand. What a rule said on the other
-  record goes with it. The [own description](#own-description) of the other record moves to the one that is kept, unless
-  that one already has its own. The others are marked with `missingSince`, which puts them in review: the user removes
-  or keeps them, and the mark clears itself if they come back.
+  record goes with it. The [own description](#own-description) and the [own month](#own-month) of the other record move
+  to the one that is kept, unless that one already has its own. The others are marked with `missingSince`, which puts
+  them in review: the user removes or keeps them, and the mark clears itself if they come back.
 - Nothing is marked before the oldest transaction received, nor when none was, because a bank may send less than it
   was asked for.
 
@@ -229,6 +229,18 @@ which would take the name with them. Rules compare only with the bank descriptio
 
 `PUT /api/transactions/:id/description` saves it, and `null`, an empty one or one equal to the bank description goes
 back to that one. The web app sends the name apart from the correction, and only what changed.
+
+### Own month
+
+The user may count a transaction in another month than the one of its `date`, which stays as the import writes it. The
+choice is `ownMonth`, in `bank_transaction` for the same reasons as the [own description](#own-description).
+
+`month` is a column that SQLite generates from the two, virtual and indexed with `userId`. Everything of a month filters
+and groups by it, through `countedIn`, and never by `date`, which only orders the lists and divides them by day. So the
+total of a day has only what counts in the open month.
+
+`PUT /api/transactions/:id/month` saves it, and `null` or the month of the date goes back to that one. The web app sends
+it after the name and before the correction, only when it changed.
 
 ### Rules
 
@@ -301,8 +313,8 @@ count in what is committed too.
   so `transactions` does not know `commitments`. The same request answers with them in `installments`, apart from
   `hasAny`.
 - Nothing is projected: the bank sends the future installments, and [importing](#importing-transactions) puts each in
-  its own month. The last month of one is worked out from its number. They are only shown, so they cannot be edited or
-  ended.
+  its own month. The last month of one is worked out from its date and number, as the month it is shown in may be one
+  the user [moved it to](#own-month). They are only shown, so they cannot be edited or ended.
 - A refund is a credit of its own, so it does not take out the installments of the purchase: the user marks each one
   as not counted.
 - The total of the month counts every commitment and installment, whatever the tab. The month and the tab are in the
