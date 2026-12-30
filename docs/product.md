@@ -116,11 +116,21 @@ Items are edited in a side panel, or a drawer on mobile, never inside the list.
   only in the month before shows R$ 0,00. One with more refunded than spent shows with a `+`, without bar or percentage.
 - The percentage is of the sum of the categories with something spent, and the bar is in relation to the biggest.
 - It opens with the 8 biggest. A button shows them all, and then folds back to those 8.
+- "Mês a mês" shows the twelve months that end in the current one, so that the bars do not move when one is clicked. When
+  the open month is not among them, they end in it. The empty months before the first one with something are not shown,
+  and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on this same page. On
+  mobile only the open month has its value written.
+- "Por conta e cartão" has the cards and then the accounts, each group with its sum. A row opens the list of the month in
+  that account. An account that is off and has something in the month is there, because it counts in the total, but
+  opens nothing, as the filter of the list does not take it.
+- "Maiores gastos" has the 5 biggest expenses of the month, and no refund. A purchase that was refunded stays, because
+  matching the two would be a guess, and each installment has its own amount. A row opens the panel of the transaction,
+  and "Ver todos" the list of the month from the biggest amount.
 - "Sem categoria", there and in the notice, counts what is in the totals of the month. The list that it opens may also
   show one that waits for review, and that difference is accepted.
 - What is to review is of every month, like its tab.
 - Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
-  nothing keeps the two totals, and says so instead of the categories. It has no notice of what is pending, even when
+  nothing keeps the two totals, and says so instead of the panels. It has no notice of what is pending, even when
   something waits for review.
 - The synchronization button, the time of the last one and the banks with problems are as in Lançamentos.
 - It has no filters, no forecast of how the month will end, and does not compare what was committed with what was spent.
