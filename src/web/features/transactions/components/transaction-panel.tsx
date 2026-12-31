@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { type AccountsOverview, findAccount, nameOf } from "@/features/accounts/lib/accounts";
 import { CategoryPanel } from "@/features/categories/components/category-panel";
 import type { Category } from "@/features/categories/lib/categories";
@@ -64,6 +64,8 @@ interface TransactionPanelProps {
   categories: Category[];
   open: boolean;
   onClose: () => void;
+  /** Where the focus goes on closing, when the row that opened it may be gone by then. */
+  finalFocus?: ComponentProps<typeof SidePanel>["finalFocus"];
 }
 
 export function TransactionPanel({
@@ -72,6 +74,7 @@ export function TransactionPanel({
   categories,
   open,
   onClose,
+  finalFocus,
 }: TransactionPanelProps) {
   const rename = useRenameTransaction();
   const move = useMoveTransaction();
@@ -232,6 +235,7 @@ export function TransactionPanel({
       }}
       title={current?.ownDescription ?? current?.description ?? ""}
       {...(transaction && { description: summaryOf(transaction, overview) })}
+      {...(finalFocus && { finalFocus })}
       onSubmit={submit}
       overlay={
         <>

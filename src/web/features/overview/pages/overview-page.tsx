@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ArrowLeftRight } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
 import { type AccountsOverview, canStartSync } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
@@ -31,6 +31,7 @@ import { formatMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 import { AccountBreakdown } from "../components/account-breakdown";
 import { BiggestExpenses } from "../components/biggest-expenses";
+import { BreakdownPanel } from "../components/breakdown-panel";
 import { CategoryBreakdown } from "../components/category-breakdown";
 import { Invitation } from "../components/invitation";
 import { MonthlyHistory } from "../components/monthly-history";
@@ -41,6 +42,7 @@ import { useMonthAndType } from "../hooks/use-month-and-type";
 import { useOverview } from "../hooks/use-overview";
 import {
   accountGroups,
+  type Breakdown,
   categoryRows,
   describeComparison,
   type OverviewType,
@@ -150,12 +152,25 @@ function Results({
   const { month, type, count, uncategorized, review, everyday } = overview;
   const groups = groupRows(commitments);
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
+  const [browsing, setBrowsing] = useState<{ opened: Breakdown; open: boolean }>();
+  const results = useRef<HTMLDivElement>(null);
+  const row = useRef<Element | null>(null);
+
+  function browse(opened: Breakdown) {
+    row.current = document.activeElement;
+    setBrowsing({ opened, open: true });
+  }
 
   return (
     <>
       <div
+        ref={results}
+        tabIndex={-1}
         aria-busy={updating}
-        className={cn("flex flex-col gap-4 transition-opacity md:gap-6", updating && "opacity-50")}
+        className={cn(
+          "flex flex-col gap-4 transition-opacity outline-none md:gap-6",
+          updating && "opacity-50",
+        )}
       >
         <div className="@container">
           <div className="grid gap-4 lg:gap-6 @lg:grid-cols-2 @3xl:grid-cols-3">
@@ -205,17 +220,16 @@ function Results({
               <>
                 <CategoryBreakdown
                   month={month}
-                  type={type}
                   rows={categoryRows(overview.categories, categories)}
+                  onOpen={browse}
                 />
                 <MonthlyHistory month={month} type={chosenType} months={overview.months} />
                 {/* Side by side only with room for the names, which the screen does not tell, because of the sidebar. */}
                 <div className="@container">
                   <div className="grid grid-cols-1 gap-4 lg:gap-6 @2xl:grid-cols-2">
                     <AccountBreakdown
-                      month={month}
-                      type={type}
                       groups={accountGroups(overview.accounts, accounts)}
+                      onOpen={browse}
                     />
                     <BiggestExpenses
                       month={month}
@@ -238,7 +252,17 @@ function Results({
           />
         )}
       </div>
-      {/* Outside of the panels, which go away when the only transaction of the month stops counting. */}
+      {/* Both outside of the panels, which go away when the only transaction of the month stops counting. */}
+      <BreakdownPanel
+        opened={browsing?.opened}
+        overview={overview}
+        categories={categories}
+        accounts={accounts}
+        open={!!browsing?.open}
+        onClose={() => setBrowsing((current) => current && { ...current, open: false })}
+        // A correction may take its row away.
+        finalFocus={() => row.current?.isConnected || results.current}
+      />
       <TransactionPanel
         opened={editing?.opened}
         overview={accounts}

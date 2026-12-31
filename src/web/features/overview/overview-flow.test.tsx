@@ -136,7 +136,7 @@ describe("overview page", () => {
 
       await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
 
-      expect(await categories().findByRole("link", { name: /^Mercado/ })).toBeInTheDocument();
+      expect(await categories().findByRole("button", { name: /^Mercado/ })).toBeInTheDocument();
     },
   );
 
@@ -252,7 +252,7 @@ describe("overview page", () => {
   it("has no button to show all of eight categories or less", async () => {
     await open();
 
-    expect(categories().queryByRole("button")).not.toBeInTheDocument();
+    expect(categories().queryByRole("button", { name: /^Mostrar/ })).not.toBeInTheDocument();
   });
 
   it("has a bar for each month since the first with something, with the open one marked", async () => {
@@ -351,14 +351,14 @@ describe("overview page", () => {
   it.each([
     ["is off", accountsOverview()],
     ["is of a bank that is off", accountsOverview({ banks: [bank({ active: false })] })],
-  ])("shows without a link an account that %s", async (_, overview) => {
+  ])("opens nothing from an account that %s", async (_, overview) => {
     api.overview = overview;
     api.transactions = [transaction({ amountCents: -700, accountId: "account-3" })];
 
     await open();
 
     expect(accountLines()).toContain("PoupançaR$ 7,00");
-    expect(accounts().queryByRole("link")).not.toBeInTheDocument();
+    expect(accounts().queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("still counts an account that is not among the ones loaded", async () => {
@@ -367,7 +367,7 @@ describe("overview page", () => {
     await open();
 
     expect(accountLines()).toEqual(["ContasR$ 7,00", "Outra contaR$ 7,00"]);
-    expect(accounts().queryByRole("link")).not.toBeInTheDocument();
+    expect(accounts().queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("lists the five biggest expenses of the month, as the list of transactions writes them", async () => {
@@ -437,25 +437,7 @@ describe("overview page", () => {
       "/transactions?month=2026-01&sort=amount&order=desc",
       "Lançamentos",
     ],
-    [
-      "an account",
-      () => accounts().getByRole("link", { name: /^Cartão 0000/ }),
-      "/transactions?month=2026-01&account=account-2",
-      "Lançamentos",
-    ],
     ["what is committed", () => committed(), "/commitments?month=2026-01", "Compromissos"],
-    [
-      "a category",
-      () => categories().getByRole("link", { name: /^Mercado/ }),
-      "/transactions?month=2026-01&category=category-1",
-      "Lançamentos",
-    ],
-    [
-      "what has no category",
-      () => categories().getByRole("link", { name: /^Sem categoria/ }),
-      "/transactions?month=2026-01&category=none",
-      "Lançamentos",
-    ],
     [
       "Categorizar",
       () => main().getByRole("link", { name: "Categorizar" }),
@@ -724,18 +706,6 @@ describe("everyday spending", () => {
   it.each([
     ["the everyday total, from any choice", "/", () => everyday(), "?month=2026-01&type=everyday"],
     ["what was spent, which is of everything", "/?type=everyday", () => spent(), "?month=2026-01"],
-    [
-      "a category",
-      "/?type=everyday",
-      () => categories().getByRole("link", { name: /^Mercado/ }),
-      "?month=2026-01&category=category-1&type=everyday",
-    ],
-    [
-      "an account",
-      "/?type=everyday",
-      () => accounts().getByRole("link", { name: /^Cartão 0000/ }),
-      "?month=2026-01&account=account-2&type=everyday",
-    ],
     [
       "Ver todos",
       "/?type=everyday",

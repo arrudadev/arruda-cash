@@ -1,23 +1,16 @@
 import { cn } from "cn";
-import { Link } from "react-router";
 import { formatSpent } from "@/features/transactions/lib/transactions";
 import { Card } from "@/global/components/ui/card";
-import {
-  type AccountGroup,
-  type AccountRow,
-  type OverviewType,
-  transactionsPath,
-} from "../lib/overview";
+import type { AccountGroup, AccountRow, Breakdown } from "../lib/overview";
 
 const line = "flex min-h-10 items-center justify-between gap-3 px-4";
 
 interface AccountBreakdownProps {
-  month: string;
-  type: OverviewType | undefined;
   groups: AccountGroup[];
+  onOpen: (breakdown: Breakdown) => void;
 }
 
-export function AccountBreakdown({ month, type, groups }: AccountBreakdownProps) {
+export function AccountBreakdown({ groups, onOpen }: AccountBreakdownProps) {
   return (
     <section aria-label="Por conta e cartão" className="min-w-0">
       <Card className="h-full gap-0 py-0">
@@ -31,7 +24,7 @@ export function AccountBreakdown({ month, type, groups }: AccountBreakdownProps)
             <ul>
               {group.rows.map((row) => (
                 <li key={row.accountId}>
-                  <Row month={month} type={type} row={row} />
+                  <Row row={row} onOpen={onOpen} />
                 </li>
               ))}
             </ul>
@@ -42,7 +35,7 @@ export function AccountBreakdown({ month, type, groups }: AccountBreakdownProps)
   );
 }
 
-function Row({ month, type, row }: Omit<AccountBreakdownProps, "groups"> & { row: AccountRow }) {
+function Row({ row, onOpen }: { row: AccountRow; onOpen: AccountBreakdownProps["onOpen"] }) {
   const content = (
     <>
       <span className="truncate">{row.name}</span>
@@ -56,14 +49,16 @@ function Row({ month, type, row }: Omit<AccountBreakdownProps, "groups"> & { row
     return <div className={line}>{content}</div>;
   }
   return (
-    <Link
-      to={transactionsPath({ month, type, account: row.accountId })}
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={() => onOpen({ accountId: row.accountId })}
       className={cn(
         line,
-        "outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+        "w-full cursor-pointer text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
       )}
     >
       {content}
-    </Link>
+    </button>
   );
 }
