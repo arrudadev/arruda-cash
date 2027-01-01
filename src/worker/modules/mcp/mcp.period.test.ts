@@ -1,3 +1,4 @@
+import { ValidationError } from "@worker/platform/http/app-error";
 import { describe, expect, it } from "vitest";
 import { type PeriodRequest, resolvePeriod } from "./mcp.period";
 
@@ -6,6 +7,17 @@ const allClosed = ["2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-
 
 const totals = (request: PeriodRequest, changes: Partial<typeof available> = {}) =>
   resolvePeriod(request, { ...available, ...changes }, "totals");
+
+describe("a range that ends before it starts", () => {
+  it.each(["totals", "list"] as const)("is refused for %s, whatever data there is", (use) => {
+    const request = { from: "2027-02", to: "2026-10" };
+
+    expect(() => resolvePeriod(request, available, use)).toThrow(ValidationError);
+    expect(() => resolvePeriod(request, { ...available, firstMonth: undefined }, use)).toThrow(
+      ValidationError,
+    );
+  });
+});
 
 describe("the period of totals and averages", () => {
   it("is every closed month without one", () => {

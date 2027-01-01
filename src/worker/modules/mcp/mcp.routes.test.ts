@@ -229,6 +229,20 @@ describe("get_spending", () => {
   });
 });
 
+describe("a range that ends before it starts", () => {
+  it.each(["get_spending", "list_transactions"])(
+    "is an error of %s, and not a period without anything",
+    async (name) => {
+      const result = await call(name, { from: "2027-02", to: "2027-01" });
+
+      expect(result).toMatchObject({
+        isError: true,
+        content: [{ text: "to: Must not be before 'from'" }],
+      });
+    },
+  );
+});
+
 describe("list_transactions", () => {
   it("lists a page with the total of everything found", async () => {
     await expect(answerOf("list_transactions", { pageSize: 2 })).resolves.toMatchObject({

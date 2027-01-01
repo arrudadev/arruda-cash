@@ -1,4 +1,5 @@
 import { addMonths, monthsBetween } from "@worker/modules/transactions/months";
+import { ValidationError } from "@worker/platform/http/app-error";
 
 /** Months as `2026-12`. */
 export interface PeriodRequest {
@@ -34,6 +35,10 @@ export function resolvePeriod(
   { firstMonth, currentMonth }: Available,
   use: "totals" | "list",
 ): Period {
+  // An empty period would be told as a time in which nothing was spent.
+  if (from && to && from > to) {
+    throw new ValidationError([{ path: "to", message: "Must not be before 'from'" }]);
+  }
   if (!firstMonth) {
     return empty("There is no transaction yet.");
   }
