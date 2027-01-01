@@ -6,15 +6,12 @@ import { barHeights, capitalize, formatBarValue } from "../lib/overview";
 
 export interface MonthBar {
   month: string;
-  /** Read in place of what is drawn. */
   label: string;
   cents: number;
-  /** From the top of the bar, which they fill in proportion to their amounts. */
   segments: { key: string; cents: number; className: string }[];
 }
 
 interface MonthBarsProps {
-  /** The open one. */
   month: string;
   bars: MonthBar[];
   pathOf: (month: string) => string;

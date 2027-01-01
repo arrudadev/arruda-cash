@@ -13,7 +13,6 @@ import { bankTransaction, transactionCorrection } from "./transactions.schema";
 /** Months as `2026-12`. */
 export interface Period {
   month: string;
-  /** `undefined` when there is nothing to compare with. */
   previousMonth: string | undefined;
   historyStart: string;
   until: string;
@@ -88,7 +87,6 @@ export class OverviewRepository {
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        // The open month is there even when it is from before the history.
         .where(and(ofUser, or(countedIn(historyStart, until), inMonth), inTotals))
         .groupBy(bankTransaction.month),
       this.database

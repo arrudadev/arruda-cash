@@ -294,7 +294,6 @@ describe("committed months", () => {
       "2026-01",
       "2026-02",
     ]);
-    // In the place of the last, so that they stay as many.
     expect(monthsOf(committedBars(months, "2026-01", committed("2025-09", 1)))).toEqual([
       "2025-09",
       "2026-01",

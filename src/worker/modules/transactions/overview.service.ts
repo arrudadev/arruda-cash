@@ -19,9 +19,7 @@ export interface Overview extends Totals {
   categories: { categoryId: string | null; spentCents: number; previousSpentCents: number }[];
   uncategorized: number;
   review: number;
-  /** The month from which the user wants to have transactions. */
   importStart: string | null;
-  /** The twelve months up to `until`, the oldest first, without the ones before `importStart` but the open one. */
   months: { month: string; spentCents: number; count: number }[];
   /** Of the month. */
   accounts: { accountId: string; spentCents: number }[];

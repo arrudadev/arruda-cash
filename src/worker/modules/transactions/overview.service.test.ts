@@ -205,7 +205,6 @@ describe("get", () => {
     await createTransaction(userId);
     const moved = await createTransaction(userId);
     await importStarts.save(userId, "2026-03");
-    // Moved to before the first month, it stays, and counts there.
     await transactions.moveToMonth(userId, moved, "2026-02");
     return userId;
   }

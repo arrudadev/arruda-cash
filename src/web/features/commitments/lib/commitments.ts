@@ -73,7 +73,6 @@ export interface ShownMonth extends MonthCommitments {
 
 export interface CommittedMonth {
   month: string;
-  /** Of the fixed bills and subscriptions. */
   billsCents: number;
   installmentsCents: number;
 }

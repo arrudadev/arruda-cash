@@ -122,10 +122,6 @@ export const historyViews = { spent: "Gastos", commitments: "Compromissos" };
 
 export type HistoryView = keyof typeof historyViews;
 
-/**
- * The twelve months of the chart of commitments, from the one before the current one, or before the open one when it
- * is not among them. `from` is where to ask from.
- */
 export function commitmentsPeriod(
   month: string,
   importStart: string | null,
@@ -143,7 +139,6 @@ export function commitmentsPeriod(
   };
 }
 
-/** The open month is always there, also when it is from before the first one. */
 export function committedBars(
   months: CommittedMonth[],
   first: string,
@@ -227,7 +222,6 @@ export function accountName(accountId: string, overview: AccountsOverview) {
 }
 
 export interface Share {
-  /** Of what has something spent. `null` when more came back than was spent. */
   share: number | null;
   /** Of the bar, from 0 to 100, in relation to the biggest. */
   width: number;
@@ -357,8 +351,6 @@ export function transactionsPath({
   category?: string;
   account?: string;
   view?: "review";
-  sort?: "amount";
-  order?: "desc";
 }) {
   return `/transactions?${new URLSearchParams({ ...filters, ...(type && { type }) })}`;
 }
