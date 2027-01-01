@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { createApp } from "@worker/app";
 import { createPlatform } from "@worker/platform/platform";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   authorizationQuery,
   claude,
@@ -117,6 +117,25 @@ describe("authorization", () => {
 
     expect(response.status).toBe(400);
     expect(fetchDocument).not.toHaveBeenCalled();
+  });
+
+  it("logs once that claude.ai did not answer", async () => {
+    fetchDocument.mockRejectedValueOnce(new TypeError("network"));
+    const spies = (["error", "warn"] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => {}),
+    );
+
+    const { response } = await authorize(
+      { client_id: "https://claude.ai/oauth/unreachable-client-metadata" },
+      ana.cookie,
+    );
+    const lines = spies.flatMap((spy) => spy.mock.calls.map((args) => args.join(" ")));
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+
+    expect(response.status).toBe(400);
+    expect(lines.filter((line) => line.includes('"failure"'))).toHaveLength(1);
   });
 
   it("refuses to redirect to another address", async () => {
