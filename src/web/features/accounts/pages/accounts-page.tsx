@@ -13,6 +13,7 @@ import { AccountsSkeleton } from "../components/accounts-skeleton";
 import { AddBankButton } from "../components/add-bank-button";
 import { BankCard } from "../components/bank-card";
 import { BankPanel } from "../components/bank-panel";
+import { ImportStart } from "../components/import-start";
 import { PluggyLink } from "../components/pluggy-link";
 import { useAccounts } from "../hooks/use-accounts";
 import { type Account, type AccountsOverview, type Bank, syncingAccounts } from "../lib/accounts";
@@ -148,6 +149,7 @@ function Banks({ overview, onAddBank, onEditBank, onEditAccount }: BanksProps) {
           onEditAccount={(account) => onEditAccount(bank, account)}
         />
       ))}
+      <ImportStart />
       {canSync && isMobile && <AddBankButton className="w-full" onClick={onAddBank} />}
       {canSync && (
         <p className="text-sm text-muted-foreground">
