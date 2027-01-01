@@ -7,6 +7,7 @@ import { createAccount } from "../../../../test/worker/create-account";
 import { createUser } from "../../../../test/worker/create-user";
 import { type FakeTransaction, fakePluggy } from "../../../../test/worker/fake-pluggy";
 import { storedCorrections, storedTransactions } from "../../../../test/worker/stored-transactions";
+import { ImportStartRepository } from "./import-start.repository";
 import { RulesRepository } from "./rules.repository";
 import { type ImportAccount, TransactionImportService } from "./transaction-import.service";
 import { TransactionsRepository } from "./transactions.repository";
@@ -671,5 +672,35 @@ describe("finish", () => {
     expect(stored.find((transaction) => transaction.pluggy_transaction_id === "c")?.id).toBe(
       missing?.id,
     );
+  });
+});
+
+describe("with a month to start from", () => {
+  const starts = new ImportStartRepository(createDatabase(env.DB));
+
+  it("does not bring back what is before it when the bank sends everything with new IDs", async () => {
+    bankSends(on("2026-05-10", "may"), on("2026-06-10", "june"));
+    await run("run-1");
+    await starts.save(owner, "2026-06");
+
+    bankSends(on("2026-05-10", "new-may"), on("2026-06-10", "new-june"));
+    await run("run-2");
+
+    await expect(review()).resolves.toEqual({ "new-june": false });
+  });
+
+  it("does not take for vanished one from before it that the user moved to a month that is kept", async () => {
+    bankSends(on("2026-05-10", "older"), on("2026-05-31", "moved"), on("2026-06-10", "june"));
+    await run("run-1");
+    for (const { id } of await storedTransactions(owner)) {
+      await repository.moveToMonth(owner, id, "2026-06");
+    }
+    await starts.save(owner, "2026-06");
+
+    // What vanishes is looked for from the oldest one received, which has to be before the other.
+    bankSends(on("2026-05-10", "older"), on("2026-05-31", "new-moved"), on("2026-06-10", "june"));
+    await run("run-2");
+
+    await expect(review()).resolves.toEqual({ older: false, moved: false, june: false });
   });
 });

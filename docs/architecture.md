@@ -201,6 +201,18 @@ step does little, and any of them can be repeated without changing the result.
 - Nothing is marked before the oldest transaction received, nor when none was, because a bank may send less than it
   was asked for.
 
+### First month
+
+The month that the user wants to import from is in `import_start`, one row for each user, served at `/api/import-start`.
+Its `preview` tells how many transactions a month would delete.
+
+- `PUT /api/import-start` saves the month and deletes what is before it in one batch. One is before it when both its
+  `date` and the `month` in which it counts are.
+- The synchronization does not know about it. `savePage` compares each new transaction with it in the same statement that
+  saves them, so a page that was being read when the month changed does not bring anything back.
+- One that is already saved is updated whatever its date, as the user may have moved it to a month that is kept. With a
+  new ID it would not be saved again, so `finish` never marks one from before the month as missing.
+
 ### Corrections
 
 What was decided about a transaction is in `transaction_correction`, apart from what the bank sends, so importing

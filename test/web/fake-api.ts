@@ -34,6 +34,8 @@ interface FakeApi {
   /** The IDs of the rules that any transaction has the words of, the one that wins first. */
   matchingIds: string[];
   preview: RulePreview;
+  /** The month from which to import. Choosing one deletes the `transactions` before it. */
+  importStart: string | null;
   requests: ApiRequest[];
   responses: Map<string, Respond>;
   respond(route: string, response: Respond): void;
@@ -60,6 +62,7 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     rules: [],
     matchingIds: [],
     preview: preview(),
+    importStart: null,
     requests: [],
     responses: new Map<string, Respond>(),
     respond(route, response) {
@@ -89,6 +92,9 @@ export function fakeApi(initial: AccountsOverview = overview()) {
           api.sync = { ...api.sync, state: "running" };
         }
         return Response.json(api.sync, { status: method === "POST" ? 202 : 200 });
+      }
+      if (path.startsWith("/api/import-start")) {
+        return importStart(api, method, url.searchParams.get("month"), init?.body);
       }
       if (path === "/api/overview") {
         const month = url.searchParams.get("month") ?? "";
@@ -137,6 +143,20 @@ export function fakeApi(initial: AccountsOverview = overview()) {
     }),
   };
   return api;
+}
+
+function importStart(api: FakeApi, method: string, asked: string | null, body: unknown) {
+  if (method === "GET" && !asked) {
+    return Response.json({ month: api.importStart });
+  }
+  const month = asked ?? (JSON.parse(String(body)) as { month: string }).month;
+  const kept = api.transactions.filter(({ date }) => date.slice(0, 7) >= month);
+  const removed = api.transactions.length - kept.length;
+  if (method === "PUT") {
+    api.importStart = month;
+    api.transactions = kept;
+  }
+  return Response.json({ removed });
 }
 
 function transaction(api: FakeApi, id: string, action: string | undefined, body: unknown) {

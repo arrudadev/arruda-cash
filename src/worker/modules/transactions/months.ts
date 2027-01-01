@@ -1,3 +1,15 @@
+/** Gives a day as `2026-12-31`. */
+export const localDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function currentMonth() {
+  return localDay.format(new Date()).slice(0, 7);
+}
+
 export function addMonths(month: string, count: number) {
   const [year = 0, number = 0] = month.split("-").map(Number);
   // `Date` counts months from zero.

@@ -35,6 +35,7 @@ the month went to everyday spending.
 | missing              | Sumiu do banco    | A saved transaction that the bank stopped sending, which "waits for review" here    |
 | `transaction_rule`   | Regra             | Words that give a category, or a reason not to count, to what is imported           |
 | own description      | Descrição própria | The name the user gave to a transaction                                             |
+| first month          | Mês inicial       | The month from which the user wants to have transactions                            |
 | own month            | Conta em          | The month the user chose for a transaction to count in                              |
 | `commitment`         | Compromisso       | A fixed bill or a subscription typed by the user, with an estimated amount          |
 | installment          | Parcela           | One part of a card purchase, which the bank sends as a transaction of its own       |
@@ -90,6 +91,22 @@ scroll away with the page, because the height of a phone is precious.
   reason "Entre minhas contas".
 - Pending transactions count.
 - Each installment is in its own month, the first in the month of the purchase, even when the bank sends another date.
+
+### The first month
+
+- The person may choose the month to import from, in "Bancos e cartões", because the first months that a bank sends may be
+  incomplete, and a month that is not whole only gets in the way. It is one for all the accounts. Without it, everything
+  that the banks send is imported.
+- Choosing it deletes what is before, which is the one time that several transactions are deleted at once. The panel says
+  how many they are, and asks before doing it. It cannot be undone.
+- No synchronization brings that back, not even of a new account or of a bank that was connected again.
+- It goes by the date of each transaction, so an installment from that month on is there although its purchase was before.
+- What the person moved across it stays. Moved from before it, the transaction is wanted in the month it was taken to.
+  Moved to before it, the bank may still send it, and it would come back in the month of its date.
+- A month to come cannot be chosen, as it would delete everything until today.
+- Choosing an earlier month later does not bring back what was deleted, as a synchronization only reads the last months
+  again. That is accepted. There is no way back to having no first month, and an old one does the same.
+- Commitments, categories and rules do not follow it.
 
 ### Review
 
