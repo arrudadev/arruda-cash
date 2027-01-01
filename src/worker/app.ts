@@ -3,7 +3,7 @@ import { createAccountsRoutes } from "./modules/accounts/accounts.routes";
 import { AccountsService } from "./modules/accounts/accounts.service";
 import { createAuth } from "./modules/auth/auth";
 import { createRequireSession } from "./modules/auth/auth.middleware";
-import { createAuthRoutes } from "./modules/auth/auth.routes";
+import { createAuthRoutes, createDiscoveryRoutes } from "./modules/auth/auth.routes";
 import { CategoriesRepository } from "./modules/categories/categories.repository";
 import { createCategoriesRoutes } from "./modules/categories/categories.routes";
 import { CategoriesService } from "./modules/categories/categories.service";
@@ -34,6 +34,7 @@ export function createApp(platform: Platform) {
 
   const app = createRouter({ logger });
   app.route("/api/auth", createAuthRoutes(auth));
+  app.route("/.well-known", createDiscoveryRoutes(auth));
 
   // Everything mounted after this line needs a session.
   app.use("/api/*", createRequireSession(auth));
