@@ -40,7 +40,8 @@ the month went to everyday spending.
 | `commitment`         | Compromisso       | A fixed bill or a subscription typed by the user, with an estimated amount          |
 | installment          | Parcela           | One part of a card purchase, which the bank sends as a transaction of its own       |
 | `commitment` flag    | É compromisso     | The mark of a category whose transactions are all taken for commitments             |
-| everyday spending    | Dia a dia         | What counts in the totals and is neither an installment nor in a marked category    |
+| `commitments` type   | Fixos             | What counts and is an installment or in a marked category                           |
+| everyday spending    | Variáveis         | The rest of what counts. With the fixed, it is everything                           |
 | synchronization, run | Sincronização     | Reading the banks and importing what is new                                         |
 
 ## Screens
@@ -271,8 +272,8 @@ what they can still change during the month.
 - What is ignored is listed only in the "Ignorados" tab, because by default the person does not want to see it. The
   first tab has the other transactions of the month and is called "Gastos", as "Todos" would not be true of it. The tab
   of what is to review still has everything that vanished, ignored or not, or one of them could not be answered.
-- The list has a filter by type: "Tudo", "Dia a dia", "Compromissos", "Só parcelas" and "Sem parcelas". "Dia a dia" and
-  "Compromissos" split the list by the [everyday spending](#everyday-spending), and the other two by the installments
+- The list has a filter by type: "Tudo", "Variáveis", "Fixos", "Só parcelas" and "Sem parcelas". "Variáveis" and
+  "Fixos" split the list by the [everyday spending](#everyday-spending), and the other two by the installments
   alone. It joins the other filters, and the total of the month does not follow it. What waits for review is listed by it
   too, although it does not count, as with "Sem categoria".
 - Search only looks inside the open month, and in "A revisar" also in what vanished from any.

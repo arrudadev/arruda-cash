@@ -131,8 +131,8 @@ export function NothingFound({ search, ignored, onClearSearch }: NothingFoundPro
 }
 
 const typeTitles: Record<TransactionType, string> = {
-  everyday: "Nenhum lançamento do dia a dia",
-  commitments: "Nenhum lançamento de compromisso",
+  everyday: "Nenhum lançamento variável",
+  commitments: "Nenhum lançamento fixo",
   installments: "Nenhuma parcela",
   no_installments: "Nenhum lançamento sem parcelas",
 };

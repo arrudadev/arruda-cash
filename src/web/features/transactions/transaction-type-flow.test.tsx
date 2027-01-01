@@ -63,8 +63,8 @@ async function choose(user: UserEvent, option: string) {
 
 describe("filter by type", () => {
   it.each([
-    ["Dia a dia", "everyday", ["Padaria"]],
-    ["Compromissos", "commitments", ["Aluguel", "Geladeira"]],
+    ["Variáveis", "everyday", ["Padaria"]],
+    ["Fixos", "commitments", ["Aluguel", "Geladeira"]],
     ["Só parcelas", "installments", ["Geladeira"]],
     ["Sem parcelas", "no_installments", ["Padaria", "Aluguel"]],
   ])("lists %s, by an enum in the address", async (label, type, expected) => {
@@ -116,8 +116,8 @@ describe("filter by type", () => {
   });
 
   it.each([
-    ["everyday", "Nenhum lançamento do dia a dia"],
-    ["commitments", "Nenhum lançamento de compromisso"],
+    ["everyday", "Nenhum lançamento variável"],
+    ["commitments", "Nenhum lançamento fixo"],
     ["installments", "Nenhuma parcela"],
     ["no_installments", "Nenhum lançamento sem parcelas"],
     ["installments&category=category-1", "Nenhum lançamento com esses filtros"],
@@ -137,7 +137,7 @@ describe("filter by type", () => {
 
     await user.click(main().getByRole("button", { name: "Filtrar" }));
     const drawer = within(await screen.findByRole("dialog", { name: "Filtrar lançamentos" }));
-    await choose(user, "Dia a dia");
+    await choose(user, "Variáveis");
 
     await user.click(await drawer.findByRole("button", { name: "Ver 1 lançamento" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
