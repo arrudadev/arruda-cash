@@ -18,8 +18,12 @@ export type CommitmentData = Omit<Commitment, "id">;
 export class CommitmentsRepository {
   constructor(private readonly database: Database) {}
 
-  listByMonth(userId: string, month: string): Promise<Commitment[]> {
-    return this.database.select(commitmentColumns).from(commitment).where(validIn(userId, month));
+  /** The ones that count in any month from `first` to `last`. */
+  listByMonth(userId: string, first: string, last = first): Promise<Commitment[]> {
+    return this.database
+      .select(commitmentColumns)
+      .from(commitment)
+      .where(validIn(userId, first, last));
   }
 
   listByPeriod(userId: string, first: string, last: string) {

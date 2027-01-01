@@ -93,6 +93,16 @@ describe("listByMonth", () => {
     await expect(repository.listByMonth(owner, "2027-04")).resolves.toEqual([]);
   });
 
+  it("returns the ones that count in any month of a range", async () => {
+    const { owner, other, commitment } = await scenario({ endMonth: "2027-08" });
+
+    await expect(repository.listByMonth(owner, "2027-01", "2027-03")).resolves.toEqual([
+      commitment,
+    ]);
+    await expect(repository.listByMonth(owner, "2027-09", "2027-12")).resolves.toEqual([]);
+    await expect(repository.listByMonth(other, "2027-01", "2027-12")).resolves.toEqual([]);
+  });
+
   it("does not return the commitments of another user", async () => {
     const { other } = await scenario();
 

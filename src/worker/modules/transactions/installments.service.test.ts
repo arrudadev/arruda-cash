@@ -94,3 +94,23 @@ describe("listByMonth", () => {
     await expect(service.listByMonth(userId, "2027-01")).resolves.toEqual([]);
   });
 });
+
+describe("listByPeriod", () => {
+  it("returns the ones of every month of it, with the month each counts in", async () => {
+    const userId = await userWith(
+      { description: "Loja Exemplo", date: "2027-01-14" },
+      { description: "Loja Modelo", date: "2027-03-02" },
+      { description: "Loja Fora", date: "2027-04-02" },
+    );
+
+    const found = await service.listByPeriod(userId, "2027-01", "2027-03");
+
+    expect(found.map(({ month, description }) => [month, description])).toEqual([
+      ["2027-01", "Loja Exemplo"],
+      ["2027-03", "Loja Modelo"],
+    ]);
+    await expect(service.listByPeriod(await createUser(), "2027-01", "2027-03")).resolves.toEqual(
+      [],
+    );
+  });
+});

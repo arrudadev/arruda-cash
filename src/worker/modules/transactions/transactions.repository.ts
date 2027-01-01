@@ -344,12 +344,12 @@ export class TransactionsRepository {
     };
   }
 
-  listInstallments(userId: string, month: string) {
+  listInstallments(userId: string, first: string, last = first) {
     return this.database
-      .select(listedColumns)
+      .select({ ...listedColumns, month: sql<string>`${bankTransaction.month}` })
       .from(bankTransaction)
       .leftJoin(transactionCorrection, correctionOfTransaction)
-      .where(installmentsOf(userId, month));
+      .where(installmentsOf(userId, first, last));
   }
 
   totalInstallments(userId: string, first: string, last: string) {
@@ -772,14 +772,14 @@ function installmentsOf(userId: string, first: string, last?: string) {
 }
 
 // Of a transaction without a name of its own, the second one is null, which matches nothing.
-function described(searchText: string) {
+export function described(searchText: string) {
   return or(
     sql`instr(${bankTransaction.searchText}, ${searchText}) > 0`,
     sql`instr(${bankTransaction.ownSearchText}, ${searchText}) > 0`,
   );
 }
 
-function inCategory(category: string) {
+export function inCategory(category: string) {
   // Of a transaction without a correction, both are null too.
   return category === "none"
     ? and(isNull(transactionCorrection.categoryId), isNull(transactionCorrection.ignoredReason))
