@@ -8,7 +8,8 @@ them in categories and shows how much was spent in each month. The interface is 
 - **Categorias e regras**: rules give a category to what is imported, by the words of its description.
 - **Compromissos**: fixed bills, subscriptions and card installments, to see how much of a month is already taken.
 - **Bancos e cartões**: the connected banks and which of their accounts are imported.
-- **Claude**: connected to the app, it answers questions about the expenses, without changing anything.
+- **Claude**: connected to the app, it answers questions about the expenses and shows them in the look of the app,
+  without changing anything.
 
 "Visão geral" is still an empty page.
 
@@ -58,7 +59,11 @@ addresses. [What Claude can read](docs/product.md#asking-claude) goes into the c
 1. In Claude, open the settings, then "Connectors", and add a custom connector with the address of the app followed by
    `/mcp`, such as `https://example.com/mcp`.
 2. Connect it. The app opens to sign in, when not signed in yet, and then to authorize.
-3. In a conversation, turn the connector on and ask, for example, what was spent on average in the last 3 months.
+3. In a conversation, turn the connector on and ask, for example, what was spent on average in the last 3 months, or
+   for a view that compares the last month with the one before by category.
+
+A new version of the app may add tools that a conversation already open does not have. Start a new one, and if they are
+still missing, disconnect the connector and connect it again.
 
 To disconnect, remove the connector in the same settings. The app has no screen for it: to cut every connection from its
 side, run `DELETE FROM oauth_refresh_token; DELETE FROM oauth_consent;` in the console of the D1 database, in the

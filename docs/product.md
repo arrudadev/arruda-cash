@@ -330,7 +330,8 @@ always add up to everything.
 ### Asking Claude
 
 The person adds the address of the app plus `/mcp` as a connector in Claude, signs in with their account of the app and
-authorizes it. Claude can then read their data to answer questions, such as the average spending on a category.
+authorizes it. Claude can then read their data to answer questions, such as the average spending on a category, and show
+it in a view with the look of the app, inside the conversation.
 
 - What is asked, and what Claude reads to answer it, goes into the conversation with Claude, outside the app. The page
   that authorizes says so.
@@ -345,6 +346,20 @@ authorizes it. Claude can then read their data to answer questions, such as the 
 - Spending and lists have only what counts in the totals: what is ignored or vanished is not there.
 - It stays connected until the person removes the connector in Claude. Signing out of the app does not disconnect it,
   and a connection that is not used for 30 days asks to sign in again.
+
+#### The view
+
+- Claude chooses what it shows, among totals, spending month by month, commitments month by month, spending by category
+  or by account, and a list of transactions, with up to 6 of them. Each may be of its own period and filters, and the
+  totals and the spending by category or account may be compared with another period.
+- Every number comes from the app. Claude says what to show and never how much it is, so a view cannot be wrong about an
+  amount. The only words it writes there are the titles.
+- It has the look of the app, dark even inside a light conversation, and says the period and the filters of each part.
+- It is only read: nothing there opens the app or changes anything. Claude stays free to draw something else when none of
+  the parts fits.
+- The bars by month are at most 12, the categories or accounts 20, with the rest together, and the transactions 20.
+- Two periods of different lengths are compared by their monthly averages in the totals. In the spending by category or
+  account both columns are totals.
 
 ## Known gaps
 

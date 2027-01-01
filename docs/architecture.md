@@ -506,12 +506,34 @@ sessions: each request builds its own server, which lasts until it is answered, 
   the same request. The tools receive the user of the token when the server is built, and take none as an argument.
 - `mcp.routes.ts` builds the layers. `mcp.controller.ts` declares the tools and their inputs, `mcp.service.ts` answers
   them with names instead of IDs and amounts in reais, and `mcp.period.ts` says which months a question is about.
+  `mcp.context.ts` is what every answer needs of the user first: the names and the first month.
 - What was spent comes from `SpendingService`, of `transactions`, which totals and lists any period in SQL with the
   conditions of [the totals](#totals) and of the [fixed and variable spending](#fixed-and-variable-spending).
 - Names and descriptions of transactions are sent in fields of their own, never inside a sentence, because they come
   from outside and a model reads them.
 - The SDK answers with the message of any error thrown by a tool and logs nothing, so the controller catches them. It
   tells the client the message of a `4xx` and nothing of the rest, and [logs](#logs) that.
+
+#### The view
+
+`show_view` draws inside the conversation, with [MCP Apps](https://github.com/modelcontextprotocol/ext-apps). The tool
+names a page in `_meta.ui.resourceUri`, which the client reads as a resource and shows in a frame, and then sends it the
+result of the call. A client without MCP Apps gets the same data as text.
+
+- The inputs, in `mcp.inputs.ts`, are up to six blocks, each a query. The schemas are strict, so an amount sent by the
+  model is refused. `mcp-view.service.ts` answers each one, and six comparisons stay under the 50 queries of a request.
+- The page is the same for everyone and has no data. `vite.view.config.ts` builds it from `mcp-view.html` and
+  `src/web/mcp-view.tsx` into one file, `public/mcp-view.txt`, which `pnpm dev` and `pnpm build` make first. The Worker
+  reads it from the assets, so it is not in its bundle. It is a `.txt` because the assets answer a `.html` at another
+  address, and anyone may open it.
+- It asks for nothing, so it declares no origin and the client gives it its narrowest policy. That policy refuses fonts
+  in a `data:` address, so the page loads Geist from bytes, and refuses `eval`, so Zod is told not to try it.
+- It draws with the components of the app, from `features/mcp-view`. Those that it shares with the screens take what
+  needs the router or the API from whoever draws them, such as the link of a bar.
+- Its theme is the one of the app, `global/styles/theme.css`, always dark. Outside the card it is transparent, and it
+  takes the color scheme of the conversation, or the frame would be painted.
+- `view-data.ts` repeats in the web app the shape that the worker answers, as the web app never imports from it.
+- It has no width of the screen to go by, only its own, so the bars and the table measure themselves.
 
 ## Web
 
