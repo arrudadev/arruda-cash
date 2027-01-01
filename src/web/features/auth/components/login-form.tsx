@@ -9,6 +9,8 @@ import { useSignIn } from "../hooks/use-sign-in";
 
 export function LoginForm() {
   const signIn = useSignIn();
+  // With an authorization request, the page stays while the browser leaves it.
+  const isBusy = signIn.isPending || signIn.isSuccess;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,8 +44,8 @@ export function LoginForm() {
             required
           />
         </Field>
-        <Button type="submit" disabled={signIn.isPending}>
-          {signIn.isPending && <Spinner aria-hidden />}
+        <Button type="submit" disabled={isBusy}>
+          {isBusy && <Spinner aria-hidden />}
           Entrar
         </Button>
       </FieldGroup>
