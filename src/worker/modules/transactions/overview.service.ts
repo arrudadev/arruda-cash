@@ -1,4 +1,5 @@
 import type { CategoriesService } from "@worker/modules/categories/categories.service";
+import type { ImportStartRepository } from "./import-start.repository";
 import { addMonths } from "./months";
 import type { OverviewRepository } from "./overview.repository";
 import type { SpendingType } from "./transaction-types";
@@ -19,7 +20,9 @@ export interface Overview extends Totals {
   categories: { categoryId: string | null; spentCents: number; previousSpentCents: number }[];
   uncategorized: number;
   review: number;
-  /** The twelve months up to `until`, the oldest first. */
+  /** The month from which the user wants to have transactions. */
+  importStart: string | null;
+  /** The twelve months up to `until`, the oldest first, without the ones before `importStart` but the open one. */
   months: { month: string; spentCents: number; count: number }[];
   /** Of the month. */
   accounts: { accountId: string; spentCents: number }[];
@@ -39,14 +42,23 @@ export class OverviewService {
   constructor(
     private readonly repository: OverviewRepository,
     private readonly categories: CategoriesService,
+    private readonly importStarts: ImportStartRepository,
   ) {}
 
   async get(userId: string, { month, until = month, type }: OverviewQuery): Promise<Overview> {
-    const firstMonth = addMonths(until, 1 - monthsShown);
+    const [commitmentIds, importStart = null] = await Promise.all([
+      this.categories.listCommitmentIds(userId),
+      this.importStarts.find(userId),
+    ]);
+    const windowStart = addMonths(until, 1 - monthsShown);
+    const historyStart = importStart && importStart > windowStart ? importStart : windowStart;
+    // What is before the first month is not whole, so nothing is compared with it.
+    const previous = addMonths(month, -1);
+    const previousMonth = importStart && previous < importStart ? undefined : previous;
     const { categories, months, accounts, biggest, review, hasAny } = await this.repository.read(
       userId,
-      { month, previousMonth: addMonths(month, -1), firstMonth, until },
-      { commitmentIds: await this.categories.listCommitmentIds(userId), type },
+      { month, previousMonth, historyStart, until },
+      { commitmentIds, type },
     );
     const everyday = categories.map((category) => ({
       categoryId: category.categoryId,
@@ -81,16 +93,17 @@ export class OverviewService {
       })),
       uncategorized: categories.find(({ categoryId }) => categoryId === null)?.count ?? 0,
       review,
-      months: Array.from({ length: monthsShown }, (_, index) => {
-        const shown = addMonths(firstMonth, index);
-        return (
-          months.find((total) => total.month === shown) ?? {
-            month: shown,
-            spentCents: 0,
-            count: 0,
-          }
-        );
-      }),
+      importStart,
+      months: Array.from({ length: monthsShown }, (_, index) => addMonths(windowStart, index))
+        .filter((shown) => shown >= historyStart || shown === month)
+        .map(
+          (shown) =>
+            months.find((total) => total.month === shown) ?? {
+              month: shown,
+              spentCents: 0,
+              count: 0,
+            },
+        ),
       accounts,
       biggest: biggest.map(toListedTransaction),
     };

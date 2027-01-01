@@ -50,10 +50,10 @@ async function putInReview(id: string) {
 const read = (
   userId: string,
   month = "2026-03",
-  previousMonth = "2026-02",
-  { firstMonth = "2025-04", until = month } = {},
+  previousMonth: string | undefined = "2026-02",
+  { historyStart = "2025-04", until = month } = {},
   shown: Shown = { commitmentIds: [] },
-) => repository.read(userId, { month, previousMonth, firstMonth, until }, shown);
+) => repository.read(userId, { month, previousMonth, historyStart, until }, shown);
 
 async function categoriesOf(userId: string, month?: string, previousMonth?: string) {
   const { categories } = await read(userId, month, previousMonth);
@@ -127,6 +127,37 @@ describe("read", () => {
     const categories = await categoriesOf(owner.userId, "2026-01", "2025-12");
 
     expect(categories.get(null)).toMatchObject({ spentCents: 100, previousSpentCents: 200 });
+  });
+
+  it("totals only the month when there is nothing to compare it with", async () => {
+    const owner = await userWithAccount();
+    await save(owner, { amountCents: -100 });
+    await save(owner, { date: "2026-02-10", amountCents: -200 });
+
+    // `undefined` would take the default of `read`.
+    const { categories } = await repository.read(
+      owner.userId,
+      { month: "2026-03", previousMonth: undefined, historyStart: "2026-03", until: "2026-03" },
+      { commitmentIds: [] },
+    );
+
+    expect(categories).toMatchObject([
+      { spentCents: 100, previousSpentCents: 0, count: 1, previousCount: 0 },
+    ]);
+  });
+
+  it("totals the open month even when it is before the history", async () => {
+    const owner = await userWithAccount();
+    for (const date of ["2025-12-10", "2026-01-10", "2026-02-10", "2026-03-10"]) {
+      await save(owner, { date });
+    }
+
+    const { months } = await read(owner.userId, "2025-12", "2025-11", {
+      historyStart: "2026-02",
+      until: "2026-03",
+    });
+
+    expect(months.map(({ month }) => month).sort()).toEqual(["2025-12", "2026-02", "2026-03"]);
   });
 
   it("has no category in an empty month, but knows the user has transactions", async () => {

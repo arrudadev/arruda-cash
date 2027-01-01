@@ -90,6 +90,7 @@ describe("GET /api/overview", () => {
       ]),
       uncategorized: 1,
       review: 0,
+      importStart: null,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 2000, count: 2 }]),
       accounts: expect.arrayContaining([{ accountId: expect.any(String), spentCents: 1000 }]),
       biggest: expect.any(Array),

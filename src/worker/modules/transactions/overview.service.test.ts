@@ -7,6 +7,7 @@ import { createUser } from "../../../../test/worker/create-user";
 import { CategoriesRepository } from "../categories/categories.repository";
 import { CategoriesService } from "../categories/categories.service";
 import { CategoryUsageService } from "./category-usage.service";
+import { ImportStartRepository } from "./import-start.repository";
 import { OverviewRepository } from "./overview.repository";
 import { OverviewService } from "./overview.service";
 import { TransactionsRepository } from "./transactions.repository";
@@ -16,7 +17,12 @@ const categories = new CategoriesService(
   new CategoriesRepository(createDatabase(env.DB)),
   new CategoryUsageService(transactions),
 );
-const service = new OverviewService(new OverviewRepository(createDatabase(env.DB)), categories);
+const importStarts = new ImportStartRepository(createDatabase(env.DB));
+const service = new OverviewService(
+  new OverviewRepository(createDatabase(env.DB)),
+  categories,
+  importStarts,
+);
 
 describe("get", () => {
   it("adds up the categories into the totals of the month", async () => {
@@ -39,6 +45,7 @@ describe("get", () => {
       ]),
       uncategorized: 1,
       review: 0,
+      importStart: null,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 3000, count: 3 }]),
       accounts: expect.any(Array),
       biggest: expect.any(Array),
@@ -216,6 +223,59 @@ describe("get", () => {
     });
   });
 
+  async function startingInMarch() {
+    const userId = await createUser();
+    await createTransaction(userId);
+    const moved = await createTransaction(userId);
+    await importStarts.save(userId, "2026-03");
+    // Moved to before the first month, it stays, and counts there.
+    await transactions.moveToMonth(userId, moved, "2026-02");
+    return userId;
+  }
+
+  it("compares nothing with a month from before the first one", async () => {
+    const userId = await startingInMarch();
+
+    await expect(service.get(userId, { month: "2026-03" })).resolves.toMatchObject({
+      importStart: "2026-03",
+      previousSpentCents: null,
+      everyday: { previousSpentCents: null },
+      commitments: { previousSpentCents: null },
+      categories: [{ categoryId: null, spentCents: 1000, previousSpentCents: 0 }],
+    });
+    await expect(service.get(userId, { month: "2026-04" })).resolves.toMatchObject({
+      previousSpentCents: 1000,
+    });
+  });
+
+  it("starts the history in the first month, with the open one even when it is earlier", async () => {
+    const userId = await startingInMarch();
+    const monthsOf = async (month: string) =>
+      (await service.get(userId, { month, until: "2026-05" })).months.map((total) => total.month);
+
+    await expect(monthsOf("2026-04")).resolves.toEqual(["2026-03", "2026-04", "2026-05"]);
+    await expect(monthsOf("2026-02")).resolves.toEqual([
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+    ]);
+    await expect(
+      service.get(userId, { month: "2026-02", until: "2026-05" }),
+    ).resolves.toMatchObject({ spentCents: 1000, previousSpentCents: null });
+  });
+
+  it("does not follow the first month of another user", async () => {
+    await startingInMarch();
+    const userId = await createUser();
+    await createTransaction(userId);
+
+    const found = await service.get(userId, { month: "2026-04" });
+
+    expect(found).toMatchObject({ importStart: null, previousSpentCents: 1000 });
+    expect(found.months).toHaveLength(12);
+  });
+
   it("answers a user without transactions", async () => {
     await expect(service.get(await createUser(), { month: "2026-03" })).resolves.toEqual({
       hasAny: false,
@@ -227,6 +287,7 @@ describe("get", () => {
       categories: [],
       uncategorized: 0,
       review: 0,
+      importStart: null,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 0, count: 0 }]),
       accounts: [],
       biggest: [],

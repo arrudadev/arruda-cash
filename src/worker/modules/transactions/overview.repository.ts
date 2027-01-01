@@ -1,5 +1,5 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, asc, count, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { SpendingType } from "./transaction-types";
 import {
   correctionOfTransaction,
@@ -15,8 +15,9 @@ import { bankTransaction, transactionCorrection } from "./transactions.schema";
 /** Months as `2026-12`. */
 export interface Period {
   month: string;
-  previousMonth: string;
-  firstMonth: string;
+  /** `undefined` when there is nothing to compare with. */
+  previousMonth: string | undefined;
+  historyStart: string;
   until: string;
 }
 
@@ -33,12 +34,12 @@ export class OverviewRepository {
   // One batch, so that the numbers agree with each other.
   async read(
     userId: string,
-    { month, previousMonth, firstMonth, until }: Period,
+    { month, previousMonth, historyStart, until }: Period,
     { commitmentIds, type }: Shown,
   ) {
     const ofUser = eq(bankTransaction.userId, userId);
     const inMonth = countedIn(month);
-    const inPrevious = countedIn(previousMonth);
+    const inPrevious = previousMonth ? countedIn(previousMonth) : sql`0`;
     const everyday = ofType({ type: "everyday", commitmentIds });
     const shown = type && ofType({ type, commitmentIds });
 
@@ -71,7 +72,7 @@ export class OverviewRepository {
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, countedIn(previousMonth, month), inTotals))
+        .where(and(ofUser, countedIn(previousMonth ?? month, month), inTotals))
         .groupBy(transactionCorrection.categoryId),
       // Of every month, as the tab of what is to review.
       this.database
@@ -91,7 +92,8 @@ export class OverviewRepository {
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, countedIn(firstMonth, until), inTotals))
+        // The open month is there even when it is from before the history.
+        .where(and(ofUser, or(countedIn(historyStart, until), inMonth), inTotals))
         .groupBy(bankTransaction.month),
       this.database
         .select({
