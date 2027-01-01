@@ -13,6 +13,7 @@ const auth = createAuth({
   config: platform.config.auth,
   database: platform.database,
   logger: platform.logger,
+  fetchClientDocument: fetch,
 });
 const users = new UserProvisioningService(auth);
 const app = createApp(platform);

@@ -4,6 +4,7 @@ import { AccountsService } from "./modules/accounts/accounts.service";
 import { createAuth, mcpResource } from "./modules/auth/auth";
 import { createRequireSession } from "./modules/auth/auth.middleware";
 import { createAuthRoutes, createDiscoveryRoutes } from "./modules/auth/auth.routes";
+import { createClaudeClientFetch } from "./modules/auth/claude.client";
 import { CategoriesRepository } from "./modules/categories/categories.repository";
 import { createCategoriesRoutes } from "./modules/categories/categories.routes";
 import { CategoriesService } from "./modules/categories/categories.service";
@@ -29,7 +30,13 @@ import { createPluggyService, createSyncService } from "./queue";
 
 export function createApp(platform: Platform) {
   const { config, database, logger } = platform;
-  const auth = createAuth({ config: config.auth, database, logger });
+  const auth = createAuth({
+    config: config.auth,
+    database,
+    logger,
+    // Workers refuses `fetch` when it is called as a method of another object.
+    fetchClientDocument: createClaudeClientFetch((input, init) => fetch(input, init), logger),
+  });
 
   const pluggy = createPluggyService(config.pluggy);
   const categories = new CategoriesService(

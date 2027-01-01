@@ -385,7 +385,11 @@ describe("a second user", () => {
 
 describe("the access token", () => {
   const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
-  const auth = createAuth({ ...platform, config: platform.config.auth });
+  const auth = createAuth({
+    ...platform,
+    config: platform.config.auth,
+    fetchClientDocument: fetch,
+  });
 
   async function sign(changes: Record<string, unknown> = {}) {
     const now = Math.floor(Date.now() / 1000);

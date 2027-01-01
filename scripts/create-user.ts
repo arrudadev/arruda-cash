@@ -50,6 +50,7 @@ async function main() {
       },
       database: createDatabase(d1),
       logger: createLogger(),
+      fetchClientDocument: fetch,
     });
     const user = await new UserProvisioningService(auth).createUser(newUser);
     console.log(`Created ${user.email} in the ${values.remote ? "remote" : "local"} database.`);

@@ -7,7 +7,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
 import * as schema from "./auth.schema";
-import { createClaudeClientFetch, isClaudeClientDocument } from "./claude.client";
+import { type Fetch, isClaudeClientDocument } from "./claude.client";
 
 export const readScope = "expenses:read";
 
@@ -43,9 +43,10 @@ interface AuthDependencies {
   config: Config["auth"];
   database: Database;
   logger: Logger;
+  fetchClientDocument: Fetch;
 }
 
-export function createAuth({ config, database, logger }: AuthDependencies) {
+export function createAuth({ config, database, logger, fetchClientDocument }: AuthDependencies) {
   return betterAuth({
     secret: config.secret,
     baseURL: config.baseURL,
@@ -81,11 +82,7 @@ export function createAuth({ config, database, logger }: AuthDependencies) {
       cimd({
         metadataProfile: "mcp-2026-07-28",
         isMetadataDocumentUrlAllowed: isClaudeClientDocument,
-        // Workers refuses `fetch` when it is called as a method of another object.
-        fetchClientMetadataResource: createClaudeClientFetch(
-          (input, init) => fetch(input, init),
-          logger,
-        ),
+        fetchClientMetadataResource: fetchClientDocument,
       }),
     ],
   });

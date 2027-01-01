@@ -2,7 +2,7 @@ import { ExternalServiceError } from "@worker/platform/http/external-service-err
 import { logFailure } from "@worker/platform/http/log-failure";
 import type { Logger } from "@worker/platform/logger/logger";
 
-type Fetch = (input: URL | Request | string, init?: RequestInit) => Promise<Response>;
+export type Fetch = (input: URL | Request | string, init?: RequestInit) => Promise<Response>;
 
 const operation = "GET client metadata";
 

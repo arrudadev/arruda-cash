@@ -22,7 +22,11 @@ let ana: Person;
 let bia: Person;
 
 async function signUp(email: string): Promise<Person> {
-  const auth = createAuth({ ...platform, config: platform.config.auth });
+  const auth = createAuth({
+    ...platform,
+    config: platform.config.auth,
+    fetchClientDocument: fetch,
+  });
   const { id } = await new UserProvisioningService(auth).createUser({
     name: "Fictional User",
     email,
