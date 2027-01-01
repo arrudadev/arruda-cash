@@ -1,12 +1,10 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, asc, count, eq, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, count, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { SpendingType } from "./transaction-types";
 import {
   correctionOfTransaction,
   countedIn,
   inTotals,
-  listedColumns,
-  newestFirst,
   ofType,
   spent,
 } from "./transactions.repository";
@@ -26,8 +24,6 @@ export interface Shown {
   type?: SpendingType | undefined;
 }
 
-export const biggestShown = 5;
-
 export class OverviewRepository {
   constructor(private readonly database: Database) {}
 
@@ -43,7 +39,7 @@ export class OverviewRepository {
     const everyday = ofType({ type: "everyday", commitmentIds });
     const shown = type && ofType({ type, commitmentIds });
 
-    const [categories, [review], any, months, accounts, biggest] = await this.database.batch([
+    const [categories, [review], any, months, accounts] = await this.database.batch([
       this.database
         .select({
           categoryId: transactionCorrection.categoryId,
@@ -104,21 +100,12 @@ export class OverviewRepository {
         .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(and(ofUser, inMonth, inTotals, shown))
         .groupBy(bankTransaction.accountId),
-      this.database
-        .select(listedColumns)
-        .from(bankTransaction)
-        .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, inMonth, inTotals, shown, lt(bankTransaction.amountCents, 0)))
-        // Expenses are negative, so the biggest one is the lowest amount.
-        .orderBy(asc(bankTransaction.amountCents), ...newestFirst)
-        .limit(biggestShown),
     ]);
 
     return {
       categories,
       months,
       accounts,
-      biggest,
       review: review?.total ?? 0,
       hasAny: any.length > 0,
     };

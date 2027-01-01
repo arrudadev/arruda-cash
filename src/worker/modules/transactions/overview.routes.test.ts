@@ -93,7 +93,7 @@ describe("GET /api/overview", () => {
       importStart: null,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 2000, count: 2 }]),
       accounts: expect.arrayContaining([{ accountId: expect.any(String), spentCents: 1000 }]),
-      biggest: expect.any(Array),
+      biggest: [],
     });
   });
 
@@ -108,18 +108,6 @@ describe("GET /api/overview", () => {
     await expect(overview(ana)).resolves.toMatchObject({ spentCents: monthSummary.spentCents });
   });
 
-  it("gives the biggest expenses as the list of transactions gives them", async () => {
-    const response = await request("/transactions/search", ana, {
-      view: "all",
-      month: "2026-03",
-      page: 1,
-      sort: { key: "amount", direction: "desc" },
-    });
-    const { items } = (await response.json()) as TransactionList;
-
-    await expect(overview(ana)).resolves.toMatchObject({ biggest: items });
-  });
-
   it("totals the everyday spending as the list of transactions filters it", async () => {
     await env.DB.prepare("UPDATE category SET commitment = 1 WHERE id = ?").bind(categoryId).run();
     const list = await request("/transactions/search", ana, {
@@ -128,7 +116,7 @@ describe("GET /api/overview", () => {
       page: 1,
       type: "everyday",
     });
-    const { items } = (await list.json()) as TransactionList;
+    const { found: listed } = (await list.json()) as TransactionList;
     const response = await request("/overview?month=2026-03&type=everyday", ana);
     const found = (await response.json()) as Overview;
     await env.DB.prepare("UPDATE category SET commitment = 0 WHERE id = ?").bind(categoryId).run();
@@ -137,7 +125,7 @@ describe("GET /api/overview", () => {
     expect(found.categories).toEqual([
       { categoryId: null, spentCents: 1000, previousSpentCents: 0 },
     ]);
-    expect(found.biggest).toEqual(items);
+    expect(found.everyday.spentCents).toBe(listed.spentCents);
   });
 
   it("totals the commitments as the list of transactions filters them", async () => {

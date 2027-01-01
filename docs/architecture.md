@@ -402,6 +402,8 @@ count in what is committed too.
   that the web app hides what would compare.
 - The web app works out `until`, so that the server does not depend on the clock. It goes from `month` to 11 months
   after it, and is `month` when missing, because the app left open during a deploy does not send it.
+- `biggest` is always empty. The app left open during a deploy still reads it, from when the page listed the biggest
+  expenses.
 - It sends the IDs of the categories and of the accounts, not their names or colors, which the web app already has. The
   web app also adds the accounts that are on and have nothing.
 - What is committed comes from [`GET /api/commitments`](#commitments), and the web app puts the two side by side, so

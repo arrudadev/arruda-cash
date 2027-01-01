@@ -48,7 +48,7 @@ describe("get", () => {
       importStart: null,
       months: expect.arrayContaining([{ month: "2026-03", spentCents: 3000, count: 3 }]),
       accounts: expect.any(Array),
-      biggest: expect.any(Array),
+      biggest: [],
     });
   });
 
@@ -102,29 +102,6 @@ describe("get", () => {
     expect(overview.spentCents).toBe(1750);
     expect(accounts).toBe(overview.spentCents);
     expect(overview.months).toContainEqual({ month: "2026-03", spentCents: 1750, count: 3 });
-  });
-
-  it("gives the biggest expenses as the list of transactions gives them", async () => {
-    const userId = await createUser();
-    const id = await createTransaction(userId);
-
-    const { biggest } = await service.get(userId, { month: "2026-03" });
-
-    expect(biggest).toEqual([
-      {
-        id,
-        date: "2026-03-10",
-        description: "Loja Fictícia",
-        ownDescription: null,
-        ownMonth: null,
-        amountCents: -1000,
-        accountId: expect.any(String),
-        installment: null,
-        needsReview: false,
-        categoryId: null,
-        ignoredReason: null,
-      },
-    ]);
   });
 
   it("gives the total of the month before, in the next one", async () => {

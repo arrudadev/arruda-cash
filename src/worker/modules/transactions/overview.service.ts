@@ -3,7 +3,6 @@ import type { ImportStartRepository } from "./import-start.repository";
 import { addMonths } from "./months";
 import type { OverviewRepository } from "./overview.repository";
 import type { SpendingType } from "./transaction-types";
-import { type ListedTransaction, toListedTransaction } from "./transactions.service";
 
 export interface Totals {
   /** Expenses less refunds, so it is negative when more came back than was spent. */
@@ -26,8 +25,8 @@ export interface Overview extends Totals {
   months: { month: string; spentCents: number; count: number }[];
   /** Of the month. */
   accounts: { accountId: string; spentCents: number }[];
-  /** The biggest expenses of the month, the biggest first. */
-  biggest: ListedTransaction[];
+  /** Always empty. The app left open during a deploy still reads it. */
+  biggest: [];
 }
 
 export const monthsShown = 12;
@@ -55,7 +54,7 @@ export class OverviewService {
     // What is before the first month is not whole, so nothing is compared with it.
     const previous = addMonths(month, -1);
     const previousMonth = importStart && previous < importStart ? undefined : previous;
-    const { categories, months, accounts, biggest, review, hasAny } = await this.repository.read(
+    const { categories, months, accounts, review, hasAny } = await this.repository.read(
       userId,
       { month, previousMonth, historyStart, until },
       { commitmentIds, type },
@@ -105,7 +104,7 @@ export class OverviewService {
             },
         ),
       accounts,
-      biggest: biggest.map(toListedTransaction),
+      biggest: [],
     };
   }
 }
