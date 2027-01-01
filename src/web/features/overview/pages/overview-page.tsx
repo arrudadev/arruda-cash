@@ -151,9 +151,10 @@ export function OverviewPage() {
             <>
               <LastSync />
               {!neverImported && (
-                // Without room for all in one line, the two stay together in their own.
-                <div className="flex justify-end gap-3 max-xl:order-last max-xl:basis-full">
-                  {typeFilter("w-56")}
+                // Without room for all in one line, the two move together to their own, and the
+                // filter goes below the month when they do not fit side by side.
+                <div className="flex flex-wrap-reverse justify-end gap-2 max-xl:order-last max-xl:basis-full">
+                  {typeFilter("w-52")}
                   {monthPicker()}
                 </div>
               )}
