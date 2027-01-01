@@ -1,13 +1,7 @@
 import type { PluggyAccountType, PluggyTransaction } from "@worker/modules/pluggy/pluggy.client";
+import { localDay } from "./months";
 import { toMatchText, toSearchText } from "./search-text";
 import type { TransactionData } from "./transactions.repository";
-
-const localDay = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 export function toTransactionData(
   accountType: PluggyAccountType,

@@ -24,6 +24,7 @@ import {
 } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { IgnoredReason } from "./ignored-reasons";
+import { firstImportedDay } from "./import-start.repository";
 import { inheritNames, namedWith, purchaseNaming } from "./purchases.repository";
 import { applyRules } from "./rules.repository";
 import type { TransactionType } from "./transaction-types";
@@ -182,7 +183,11 @@ export class TransactionsRepository {
             value ->> 'installmentNumber', value ->> 'installmentTotal', ${runId}, ${runId}, ${now},
             NULL, NULL, ${now}, ${now}
           FROM json_each(${rows})
-          WHERE true
+          WHERE value ->> 'date' >= ${firstImportedDay(userId)} OR EXISTS (
+            SELECT 1 FROM bank_transaction AS saved
+            WHERE saved.user_id = ${userId}
+              AND saved.pluggy_transaction_id = value ->> 'pluggyTransactionId'
+          )
         `)
         .onConflictDoUpdate({
           target: [bankTransaction.userId, bankTransaction.pluggyTransactionId],
@@ -696,6 +701,8 @@ export class TransactionsRepository {
             ne(bankTransaction.lastSeenRunId, runId),
             isNull(bankTransaction.missingSince),
             isNull(bankTransaction.keptAt),
+            // One from before it with a new ID is not saved again, and would look like it vanished.
+            sql`${bankTransaction.date} >= ${firstImportedDay(userId)}`,
             sql`${bankTransaction.occurredAt} >= (
               SELECT min(received.occurred_at) FROM bank_transaction AS received
               WHERE received.user_id = ${userId} AND received.account_id = ${accountId}

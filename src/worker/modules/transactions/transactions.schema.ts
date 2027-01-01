@@ -75,6 +75,15 @@ export const bankTransaction = sqliteTable(
   ],
 );
 
+/** The month from which a user wants to have transactions. Without a row, it is everything that the banks send. */
+export const importStart = sqliteTable("import_start", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** As `2026-12`. */
+  month: text("month").notNull(),
+});
+
 /** Gives what is imported the category, or the reason not to count, of the transactions it matches. */
 export const transactionRule = sqliteTable(
   "transaction_rule",
