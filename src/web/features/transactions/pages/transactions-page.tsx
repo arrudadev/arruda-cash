@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
+import { useImportStart } from "@/features/accounts/hooks/use-import-start";
 import { type AccountsOverview, canStartSync } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import type { Category } from "@/features/categories/lib/categories";
@@ -10,7 +11,7 @@ import { SyncButton } from "@/features/sync/components/sync-button";
 import { useSync } from "@/features/sync/hooks/use-sync";
 import { ListToolbar } from "@/global/components/list-toolbar";
 import { LoadError } from "@/global/components/load-error";
-import { MonthPicker } from "@/global/components/month-picker";
+import { MonthNavigator } from "@/global/components/month-navigator";
 import { Notice } from "@/global/components/notice";
 import { Page } from "@/global/components/page";
 import { Pagination } from "@/global/components/pagination";
@@ -46,6 +47,7 @@ export function TransactionsPage() {
   const isMobile = useIsMobile();
   const accounts = useAccounts();
   const categories = useCategories();
+  const importStart = useImportStart();
   const sync = useSync();
   const search = useSearch();
   const searchField = useRef<HTMLInputElement>(null);
@@ -93,7 +95,12 @@ export function TransactionsPage() {
 
   const monthPicker = (className?: string) =>
     !neverImported && (
-      <MonthPicker month={month} onChange={search.setMonth} {...(className && { className })} />
+      <MonthNavigator
+        month={month}
+        onChange={search.setMonth}
+        firstMonth={importStart.data?.month}
+        {...(className && { className })}
+      />
     );
   const filters = { search, banks: overview?.banks ?? [], categories: categories.data ?? [] };
 

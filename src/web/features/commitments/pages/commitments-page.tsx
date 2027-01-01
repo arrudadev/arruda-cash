@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { CalendarCheck } from "lucide-react";
 import { useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
+import { useImportStart } from "@/features/accounts/hooks/use-import-start";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import {
   type Opened,
@@ -10,7 +11,7 @@ import {
 import { EmptyPage } from "@/global/components/empty-page";
 import { ListFrame } from "@/global/components/list-frame";
 import { LoadError } from "@/global/components/load-error";
-import { MonthPicker } from "@/global/components/month-picker";
+import { MonthNavigator } from "@/global/components/month-navigator";
 import { Page } from "@/global/components/page";
 import { Badge } from "@/global/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/global/components/ui/tabs";
@@ -43,6 +44,7 @@ export function CommitmentsPage() {
   // What the panel of an installment needs.
   const accounts = useAccounts();
   const categories = useCategories();
+  const importStart = useImportStart();
   const [editing, setEditing] = useState<{ opened: Opened; open: boolean }>();
   const [panel, setPanel] = useState<{ opened: OpenedCommitment; open: boolean }>();
   const { data } = commitments;
@@ -176,7 +178,12 @@ export function CommitmentsPage() {
   }
 
   const monthPicker = (className?: string) => (
-    <MonthPicker month={month} onChange={setMonth} {...(className && { className })} />
+    <MonthNavigator
+      month={month}
+      onChange={setMonth}
+      firstMonth={importStart.data?.month}
+      {...(className && { className })}
+    />
   );
 
   return (

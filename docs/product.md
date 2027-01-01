@@ -60,6 +60,14 @@ scroll away with the page, because the height of a phone is precious.
 
 ## Decisions
 
+### The open month
+
+- Visão geral, Lançamentos and Compromissos have an arrow on each side of the month picker, to the previous and the
+  next month, so that going through them takes one click each. The month of a panel or a form has none.
+- The previous arrow stops at the [first month](#the-first-month), also in Compromissos. The picker does not, so that a
+  transaction moved on purpose to an earlier month can still be reached. Without a first month, or while it is not known,
+  the arrow does not stop.
+
 ### Lists
 
 - Every screen that searches or filters a list has it in the same place: the tabs, and right below them the search field,
