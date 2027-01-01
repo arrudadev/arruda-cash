@@ -41,13 +41,28 @@ export class CommitmentsService {
       return {
         month,
         billsCents: items
-          .filter(
-            ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
-          )
+          .filter((item) => countsIn(item, month))
           .reduce((total, { amountCents }) => total + amountCents, 0),
         installmentsCents: installments.find((total) => total.month === month)?.amountCents ?? 0,
       };
     });
+  }
+
+  /** Each month of the list, in two queries whatever their number. */
+  async listByMonths(userId: string, months: [string, ...string[]]) {
+    const first = months[0];
+    const last = months.at(-1) ?? first;
+    const [items, installments] = await Promise.all([
+      this.repository.listByMonth(userId, first, last),
+      this.installments.listByPeriod(userId, first, last),
+    ]);
+    items.sort(byDueDayAndName);
+
+    return months.map((month) => ({
+      month,
+      items: items.filter((item) => countsIn(item, month)),
+      installments: installments.filter((installment) => installment.month === month),
+    }));
   }
 
   async create(userId: string, data: CommitmentData) {
@@ -67,6 +82,13 @@ export class CommitmentsService {
       throw new NotFoundError("Commitment not found");
     }
   }
+}
+
+function countsIn(
+  { startMonth, endMonth }: Pick<Commitment, "startMonth" | "endMonth">,
+  month: string,
+) {
+  return startMonth <= month && (!endMonth || endMonth >= month);
 }
 
 function byDueDayAndName(first: Commitment, second: Commitment) {

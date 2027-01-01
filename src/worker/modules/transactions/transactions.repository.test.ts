@@ -2212,8 +2212,28 @@ describe("listInstallments", () => {
         missingSince: null,
         categoryId: null,
         ignoredReason: null,
+        month: "2026-03",
       },
     ]);
+  });
+
+  it("returns the ones of every month of a range, of that user only", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(
+      owner,
+      account.id,
+      "run-1",
+      ["2026-03-10", "2026-04-10", "2026-05-10"].map((date) =>
+        installment({ date, occurredAt: new Date(`${date}T03:00:00Z`) }),
+      ),
+    );
+
+    const found = await repository.listInstallments(owner, "2026-03", "2026-04");
+
+    expect(found.map(({ month }) => month).sort()).toEqual(["2026-03", "2026-04"]);
+    await expect(
+      repository.listInstallments(await createUser(), "2026-03", "2026-05"),
+    ).resolves.toEqual([]);
   });
 
   it("returns each one in the month in which it counts", async () => {

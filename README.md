@@ -8,6 +8,7 @@ them in categories and shows how much was spent in each month. The interface is 
 - **Categorias e regras**: rules give a category to what is imported, by the words of its description.
 - **Compromissos**: fixed bills, subscriptions and card installments, to see how much of a month is already taken.
 - **Bancos e cartões**: the connected banks and which of their accounts are imported.
+- **Claude**: connected to the app, it answers questions about the expenses, without changing anything.
 
 "Visão geral" is still an empty page.
 
@@ -48,6 +49,20 @@ skips this step when dependencies are up to date, so if that folder is deleted, 
 
 The app runs at http://localhost:5173. There is no sign-up page: users are created only with
 `pnpm user:create`. To add banks and cards, also set up [Pluggy](#banks-and-cards).
+
+## Connecting Claude
+
+It works with the deployed app, whose address has to be the `BETTER_AUTH_URL` secret, as Claude only reaches public
+addresses. [What Claude can read](docs/product.md#asking-claude) goes into the conversation with it.
+
+1. In Claude, open the settings, then "Connectors", and add a custom connector with the address of the app followed by
+   `/mcp`, such as `https://example.com/mcp`.
+2. Connect it. The app opens to sign in, when not signed in yet, and then to authorize.
+3. In a conversation, turn the connector on and ask, for example, what was spent on average in the last 3 months.
+
+To disconnect, remove the connector in the same settings. The app has no screen for it: to cut every connection from its
+side, run `DELETE FROM oauth_refresh_token; DELETE FROM oauth_consent;` in the console of the D1 database, in the
+Cloudflare dashboard. An access token already given still works for up to an hour.
 
 ## Git hooks
 

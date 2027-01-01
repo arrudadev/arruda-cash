@@ -7,7 +7,14 @@ export class InstallmentsService {
   /** As the items of the list of transactions, so that the web app opens them in the same panel. */
   async listByMonth(userId: string, month: string): Promise<ListedTransaction[]> {
     const rows = await this.repository.listInstallments(userId, month);
-    return rows.map(toListedTransaction).sort(byDateAndName);
+    return rows.map(({ month: _, ...row }) => toListedTransaction(row)).sort(byDateAndName);
+  }
+
+  async listByPeriod(userId: string, first: string, last: string) {
+    const rows = await this.repository.listInstallments(userId, first, last);
+    return rows
+      .map(({ month, ...row }) => ({ ...toListedTransaction(row), month }))
+      .sort(byDateAndName);
   }
 
   totalByMonth(userId: string, first: string, last: string) {

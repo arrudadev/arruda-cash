@@ -7,4 +7,5 @@ export const auth = createAuth({
   config: { secret: "schema-generation-only-not-a-real-secret", baseURL: "http://localhost" },
   database: createDatabase({} as D1Database),
   logger: createLogger(),
+  fetchClientDocument: fetch,
 });

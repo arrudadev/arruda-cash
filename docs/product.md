@@ -14,7 +14,8 @@ was spent, and shows the total of each month and what it went to.
 The person organizes the expenses in categories, by hand or with rules that do it on import, and leaves out what was not
 really an expense, such as a transfer between their own accounts. They can also note fixed bills and subscriptions, which
 appear with the card installments, to see how much of a month is already taken. Of what was spent, they see how much is
-fixed and how much varies.
+fixed and how much varies. They can also connect Claude and ask it about their expenses, for the analyses that no screen
+has.
 
 - It is about expenses, so income gets no attention.
 - It is for personal use today, with few users. Data is still isolated by user as if there were many.
@@ -53,6 +54,7 @@ fixed and how much varies.
 | `/commitments`  | Compromissos        | What is already taken in a month                            |
 | `/categories`   | Categorias e regras | Two tabs, one for each                                      |
 | `/accounts`     | Bancos e cartões    | Banks, the accounts of each one and which are on            |
+| `/consent`      | Autorizar           | Claude asks for access, which is accepted or refused        |
 
 Items are edited in a side panel, or a drawer on mobile, never inside the list.
 
@@ -325,6 +327,25 @@ always add up to everything.
 - "Nenhum compromisso ainda" only shows when the person typed none and the month has no installment.
 - What is added from the "Parcelas" tab is a commitment, so the page goes to the tab of its kind.
 
+### Asking Claude
+
+The person adds the address of the app plus `/mcp` as a connector in Claude, signs in with their account of the app and
+authorizes it. Claude can then read their data to answer questions, such as the average spending on a category.
+
+- What is asked, and what Claude reads to answer it, goes into the conversation with Claude, outside the app. The page
+  that authorizes says so.
+- It is read-only. Nothing asked there changes a category, a rule or a transaction.
+- Only Claude can connect. Any other application is refused.
+- [Fixed and variable spending](#fixed-and-variable-spending) are the same as on the screens.
+- Averages are by month, over closed months only: the current one is left out unless it is asked for. A month of the
+  period with nothing counts as zero.
+- Nothing is before the [first month](#the-first-month), nor before the first one with something. Asking for 12 months
+  when there are 7 gives the average of the 7, and says so.
+- Amounts of commitments are estimates, and are never added to what was spent.
+- Spending and lists have only what counts in the totals: what is ignored or vanished is not there.
+- It stays connected until the person removes the connector in Claude. Signing out of the app does not disconnect it,
+  and a connection that is not used for 30 days asks to sign in again.
+
 ## Known gaps
 
 Accepted for now. They are not decisions, and may be fixed when they start to matter.
@@ -334,6 +355,9 @@ Accepted for now. They are not decisions, and may be fixed when they start to ma
 - A tab does not notice a synchronization started in another tab or device until the app is opened again.
 - A category created in another tab or device may show as "Outra categoria" in the overview until the categories are
   loaded again, and its link may then list the whole month. No amount is wrong.
+- The app has no screen to see or cut what is connected. Removing the connector in Claude makes Claude forget its
+  tokens, and the app keeps them until they expire. To cut them in the app, they are deleted from the database, and an
+  access token already given still works for up to an hour.
 
 ## Not in the app
 

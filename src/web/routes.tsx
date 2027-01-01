@@ -1,6 +1,7 @@
 import { Outlet, type RouteObject } from "react-router";
 import { AccountsPage } from "./features/accounts/pages/accounts-page";
 import { RequireAuth } from "./features/auth/components/require-auth";
+import { ConsentPage } from "./features/auth/pages/consent-page";
 import { LoginPage } from "./features/auth/pages/login-page";
 import { CategoriesPage } from "./features/categories/pages/categories-page";
 import { CommitmentsPage } from "./features/commitments/pages/commitments-page";
@@ -26,6 +27,7 @@ export const routes: RouteObject[] = [
       {
         element: <RequireAuth />,
         children: [
+          { path: "/consent", element: <ConsentPage /> },
           {
             element: <AppLayout />,
             children: [

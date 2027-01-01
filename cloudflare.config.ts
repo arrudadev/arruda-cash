@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => ({
     observability: { enabled: true },
     assets: {
       notFoundHandling: "single-page-application",
-      runWorkerFirst: ["/api/*"],
+      runWorkerFirst: ["/api/*", "/mcp", "/.well-known/*"],
     },
     env: {
       BETTER_AUTH_SECRET: bindings.secret(),
