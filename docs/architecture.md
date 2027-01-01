@@ -482,6 +482,9 @@ features/<feature>/
   `AppLayout`, asks once when the app opens and then every 3 seconds, only while it runs and the tab is visible. When
   it ends, it loads the accounts, the transactions, the categories, the rules, the commitments and the overview again
   and tells the result with a toast, on any page.
+- The address says which month a screen shows, and one without `month` is the current one. `useKeptMonth`, in
+  `AppLayout`, reads it from there and remembers the last one in memory, which the links of the sidebar and of the bottom
+  bar put in the address of the screens that have a month.
 - `useSearch`, in `transactions`, keeps the month, the page, the tab, the reason of the review, the category, the account,
   the type and the sort in the address, and the text of the search only in the state of the page. The search is a `POST`, so the text goes in the body. So
   does the size of the page, which may only be 25, 50 or 100, and is 25 when it is not sent.

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "@/routes";
@@ -120,6 +120,113 @@ describe("first month", () => {
 
     shows("dezembro de 2024");
     expect(disabled(previous())).toBe(false);
+  });
+});
+
+const sidebar = () => within(screen.getByRole("navigation", { name: "Menu lateral" }));
+const bottomBar = () => within(screen.getByRole("navigation", { name: "Menu inferior" }));
+const title = () => screen.getByRole("heading", { level: 1 });
+const hrefs = (navigation: ReturnType<typeof sidebar>) =>
+  navigation.getAllByRole("link").map((link) => link.getAttribute("href"));
+
+describe("month kept through the menu", () => {
+  it("follows the person in the sidebar, also through the screens without a month", async () => {
+    const user = await open("/transactions?month=2025-11");
+
+    expect(hrefs(sidebar())).toEqual([
+      "/?month=2025-11",
+      "/transactions?month=2025-11",
+      "/commitments?month=2025-11",
+      "/categories",
+      "/accounts",
+    ]);
+
+    await user.click(sidebar().getByRole("link", { name: "Categorias e regras" }));
+    await user.click(sidebar().getByRole("link", { name: "Bancos e cartões" }));
+    await user.click(sidebar().getByRole("link", { name: "Compromissos" }));
+
+    expect(address()).toBe("/commitments?month=2025-11");
+    shows("novembro de 2025");
+  });
+
+  it("follows the person in the bottom bar, also through Mais", async () => {
+    stubMobileViewport();
+    const user = await open("/?month=2025-11");
+
+    await user.click(bottomBar().getByRole("link", { name: "Mais" }));
+    await user.click(
+      within(screen.getByRole("main")).getByRole("link", { name: "Categorias e regras" }),
+    );
+    await user.click(bottomBar().getByRole("link", { name: "Lançamentos" }));
+
+    expect(address()).toBe("/transactions?month=2025-11");
+    shows("novembro de 2025");
+    expect(bottomBar().getByRole("link", { name: "Início" })).toHaveAttribute(
+      "href",
+      "/?month=2025-11",
+    );
+  });
+
+  it("is the one chosen last, also with an arrow", async () => {
+    const user = await open("/commitments");
+
+    await user.click(previous());
+    await user.click(sidebar().getByRole("link", { name: "Lançamentos" }));
+
+    expect(address()).toBe("/transactions?month=2025-12");
+  });
+
+  it("is the current one once it is chosen again", async () => {
+    const user = await open("/transactions?month=2025-12");
+
+    await user.click(next());
+    await user.click(sidebar().getByRole("link", { name: "Categorias e regras" }));
+    await user.click(sidebar().getByRole("link", { name: "Lançamentos" }));
+
+    expect(address()).toBe("/transactions");
+    shows("janeiro de 2026");
+  });
+
+  it("follows the back button", async () => {
+    const user = await open("/transactions?month=2025-11");
+    await user.click(previous());
+
+    await act(() => router.navigate(-1));
+
+    expect(address()).toBe("/transactions?month=2025-11");
+    await user.click(sidebar().getByRole("link", { name: "Categorias e regras" }));
+    await act(() => router.navigate(-1));
+    expect(address()).toBe("/transactions?month=2025-11");
+    expect(hrefs(sidebar())).toContain("/?month=2025-11");
+  });
+
+  it("is kept without the rest of the address", async () => {
+    const user = await open(
+      "/transactions?month=2025-11&view=ignored&account=account-2&category=none&type=everyday&page=2",
+    );
+
+    await user.click(sidebar().getByRole("link", { name: "Visão geral" }));
+    await user.click(sidebar().getByRole("link", { name: "Lançamentos" }));
+
+    expect(address()).toBe("/transactions?month=2025-11");
+  });
+
+  it.each(["2026-01", "2026-13"])("is not in the menu when the address says %s", async (month) => {
+    await open(`/transactions?month=${month}`);
+
+    expect(hrefs(sidebar()).slice(0, 3)).toEqual(["/", "/transactions", "/commitments"]);
+  });
+
+  it("is the current one when the app is opened again at an address without a month", async () => {
+    const user = await open("/transactions?month=2025-11");
+    cleanup();
+
+    await open("/transactions");
+
+    shows("janeiro de 2026");
+    await user.click(sidebar().getByRole("link", { name: "Categorias e regras" }));
+    expect(title()).toHaveTextContent("Categorias e regras");
+    expect(hrefs(sidebar()).slice(0, 3)).toEqual(["/", "/transactions", "/commitments"]);
   });
 });
 

@@ -67,6 +67,9 @@ scroll away with the page, because the height of a phone is precious.
 - The previous arrow stops at the [first month](#the-first-month), also in Compromissos. The picker does not, so that a
   transaction moved on purpose to an earlier month can still be reached. Without a first month, or while it is not known,
   the arrow does not stop.
+- The month follows the person from one screen to another through the menu, also after passing by a screen without one,
+  such as Categorias e regras. Only the month is kept, not the filters, the search, the tab or the page.
+- It is kept in memory only, so that opening the app again starts in the current month.
 
 ### Lists
 

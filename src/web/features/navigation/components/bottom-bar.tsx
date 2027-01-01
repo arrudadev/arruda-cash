@@ -1,14 +1,14 @@
 import { cn } from "cn";
 import { Menu } from "lucide-react";
 import { Link, NavLink, useMatch } from "react-router";
-import { commitments, overview, transactions } from "../lib/destinations";
+import { commitments, overview, pathInMonth, transactions } from "../lib/destinations";
 
 const items = [{ ...overview, label: "Início" }, transactions, commitments];
 
 const item =
   "flex h-12 flex-col items-center justify-center gap-1 rounded-lg px-0.5 font-medium text-muted-foreground text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-5";
 
-export function BottomBar() {
+export function BottomBar({ month }: { month: string | undefined }) {
   const onMore = useMatch("/more") !== null;
   const onCategories = useMatch("/categories") !== null;
   const onAccounts = useMatch("/accounts") !== null;
@@ -24,7 +24,7 @@ export function BottomBar() {
       {items.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
-          to={to}
+          to={pathInMonth(to, month)}
           end={to === "/"}
           className={({ isActive }) => cn(item, isActive && "text-foreground")}
         >
