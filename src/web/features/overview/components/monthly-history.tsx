@@ -55,20 +55,29 @@ export function MonthlyHistory({
   importStart,
   committed,
 }: MonthlyHistoryProps) {
-  const period = commitmentsPeriod(month, importStart);
-  const commitments = useCommittedMonths(period.from, period.until, {
+  const commitments = useCommittedMonths(commitmentsPeriod(month, importStart), {
     paused: view !== "commitments",
   });
   const ofCommitments = view === "commitments";
-  const committedMonths = commitments.data?.months;
-  const shown = committedMonths && committedBars(committedMonths, period.first, committed);
+  const loaded = commitments.data;
+  const shown =
+    loaded &&
+    committedBars(
+      loaded.months,
+      loaded.first,
+      commitments.isPlaceholderData ? undefined : committed,
+    );
   const open = shown?.find((total) => total.month === month);
 
   function description() {
     if (!ofCommitments) {
       return describeSpentMonth({ month, ...totals });
     }
-    return open && committedMonths && describeCommittedMonth(committedMonths, open);
+    if (!loaded) {
+      return undefined;
+    }
+    // Keeps the line, so that the header does not jump while the open month loads.
+    return open ? describeCommittedMonth(loaded.months, open) : "Carregando…";
   }
 
   function chart() {

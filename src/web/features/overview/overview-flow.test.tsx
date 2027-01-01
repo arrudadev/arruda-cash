@@ -825,7 +825,6 @@ describe("commitments month by month", () => {
       "aria-pressed",
       "true",
     );
-    // Not filtered, whatever the rest shows.
     expect(main().getByRole("heading", { name: "Mês a mês" })).toBeInTheDocument();
     expect(committedBars()[0]).toBe("Dezembro de 2025: R$ 300,00");
     expect(history().getByRole("link", { current: true })).toHaveAccessibleName(/^Março/);
@@ -869,6 +868,22 @@ describe("commitments month by month", () => {
       "Janeiro de 2026: R$ 350,00",
     ]);
     expect(lineOfHistory()).toBe("Em dezembro: R$ 300,00.");
+  });
+
+  it.each([
+    ["after", "2026-11", "Próximo mês", "from=2026-10&until=2027-10"],
+    ["before", "2025-12", "Mês anterior", "from=2025-09&until=2026-09"],
+  ])("keeps the bars as they were while the months %s them load", async (_, month, arrow, asks) => {
+    const user = await open(`/?month=${month}`);
+    await chart(user, "Compromissos");
+    const drawn = bars();
+    api.respond("GET /api/commitments/months", () => new Promise<Response>(() => {}));
+
+    await user.click(main().getByRole("button", { name: arrow }));
+    await waitFor(() => expect(asked()).toContain(`/api/commitments/months?${asks}`));
+
+    expect(bars()).toEqual(drawn);
+    expect(lineOfHistory()).toBe("Carregando…");
   });
 
   it("offers to try again when the months do not load", async () => {
