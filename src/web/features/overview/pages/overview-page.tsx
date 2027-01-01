@@ -150,8 +150,13 @@ export function OverviewPage() {
           {!isMobile && (
             <>
               <LastSync />
-              {typeFilter("w-64")}
-              {monthPicker()}
+              {!neverImported && (
+                // Without room for all in one line, the two stay together in their own.
+                <div className="flex justify-end gap-3 max-xl:order-last max-xl:basis-full">
+                  {typeFilter("w-56")}
+                  {monthPicker()}
+                </div>
+              )}
             </>
           )}
           {canStartSync(accounts.data) && (

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { Card } from "@/global/components/ui/card";
 
@@ -13,12 +14,18 @@ export function SectionCard({ title, description, action, busy, children }: Sect
   return (
     <section aria-label={title} aria-busy={busy}>
       <Card className="@container gap-0 py-0">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3">
+        <div
+          className={cn(
+            "flex flex-wrap justify-between gap-x-3 gap-y-2 px-4 py-3",
+            description ? "items-start" : "items-center",
+          )}
+        >
           <div className="min-w-0">
             <h2 className="font-heading text-base font-medium">{title}</h2>
             {description && <p className="text-muted-foreground">{description}</p>}
           </div>
-          {action && <div className="ml-auto">{action}</div>}
+          {/* A button is taller than the title, which would make the header taller than the others. */}
+          {action && <div className={cn("ml-auto", !description && "-my-1.5")}>{action}</div>}
         </div>
         {children}
       </Card>
