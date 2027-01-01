@@ -32,6 +32,7 @@ describe("get", () => {
       previousSpentCents: null,
       count: 3,
       everyday: { spentCents: 3000, previousSpentCents: null, count: 3 },
+      commitments: { spentCents: 0, previousSpentCents: null, count: 0 },
       categories: expect.arrayContaining([
         { categoryId: category, spentCents: 2000, previousSpentCents: 0 },
         { categoryId: null, spentCents: 1000, previousSpentCents: 0 },
@@ -187,6 +188,34 @@ describe("get", () => {
     });
   });
 
+  it("splits what was spent into commitments and everyday spending, which add up to it", async () => {
+    const userId = await createUser();
+    const rent = await categories.create(userId, {
+      name: "Moradia",
+      color: "blue",
+      commitment: true,
+    });
+    const market = await categories.create(userId, { name: "Mercado", color: "pink" });
+    await createTransaction(userId, rent.id);
+    await createTransaction(userId, market.id);
+    await createTransaction(userId);
+
+    const found = await service.get(userId, { month: "2026-03", type: "commitments" });
+    const after = await service.get(userId, { month: "2026-04", type: "commitments" });
+
+    expect(found).toMatchObject({
+      spentCents: 3000,
+      commitments: { spentCents: 1000, previousSpentCents: null, count: 1 },
+      everyday: { spentCents: 2000, count: 2 },
+      categories: [{ categoryId: rent.id, spentCents: 1000, previousSpentCents: 0 }],
+    });
+    expect(found.months.at(-1)).toEqual({ month: "2026-03", spentCents: 1000, count: 3 });
+    expect(after).toMatchObject({
+      commitments: { spentCents: 0, previousSpentCents: 1000, count: 0 },
+      categories: [{ categoryId: rent.id, spentCents: 0, previousSpentCents: 1000 }],
+    });
+  });
+
   it("answers a user without transactions", async () => {
     await expect(service.get(await createUser(), { month: "2026-03" })).resolves.toEqual({
       hasAny: false,
@@ -194,6 +223,7 @@ describe("get", () => {
       previousSpentCents: null,
       count: 0,
       everyday: { spentCents: 0, previousSpentCents: null, count: 0 },
+      commitments: { spentCents: 0, previousSpentCents: null, count: 0 },
       categories: [],
       uncategorized: 0,
       review: 0,

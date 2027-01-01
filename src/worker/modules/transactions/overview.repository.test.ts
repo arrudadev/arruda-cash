@@ -52,7 +52,7 @@ const read = (
   month = "2026-03",
   previousMonth = "2026-02",
   { firstMonth = "2025-04", until = month } = {},
-  shown: Shown = { commitmentIds: [], everydayOnly: false },
+  shown: Shown = { commitmentIds: [] },
 ) => repository.read(userId, { month, previousMonth, firstMonth, until }, shown);
 
 async function categoriesOf(userId: string, month?: string, previousMonth?: string) {
@@ -307,7 +307,6 @@ describe("read", () => {
 
     const { categories } = await read(owner.userId, "2026-03", "2026-02", undefined, {
       commitmentIds: [rent],
-      everydayOnly: false,
     });
 
     expect(categories).toEqual(
@@ -333,7 +332,7 @@ describe("read", () => {
 
     const found = await read(owner.userId, "2026-03", "2026-02", undefined, {
       commitmentIds: [rent],
-      everydayOnly: true,
+      type: "everyday",
     });
 
     expect(found.months).toEqual([
@@ -345,13 +344,29 @@ describe("read", () => {
     expect(found.biggest.map(({ amountCents }) => amountCents)).toEqual([-100]);
   });
 
+  it("keeps to the commitments in the months, accounts and biggest when asked", async () => {
+    const { owner, rent } = await typedScenario();
+
+    const found = await read(owner.userId, "2026-03", "2026-02", undefined, {
+      commitmentIds: [rent],
+      type: "commitments",
+    });
+
+    expect(found.months).toEqual([
+      { month: "2026-02", spentCents: 600, count: 2 },
+      { month: "2026-03", spentCents: 600, count: 4 },
+    ]);
+    expect(found.accounts).toEqual([{ accountId: owner.accountId, spentCents: 600 }]);
+    expect(found.biggest.map(({ amountCents }) => amountCents)).toEqual([-400, -200]);
+  });
+
   it("does not total the everyday spending of another user", async () => {
     const { rent } = await typedScenario();
     const userId = await createUser();
 
     const found = await read(userId, "2026-03", "2026-02", undefined, {
       commitmentIds: [rent],
-      everydayOnly: true,
+      type: "everyday",
     });
 
     expect(found).toMatchObject({ categories: [], months: [], accounts: [], biggest: [] });

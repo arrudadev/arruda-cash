@@ -14,7 +14,7 @@ const overviewQuery = z
     month,
     // The app left open during a deploy does not send it.
     until: month.optional(),
-    type: z.literal("everyday").optional(),
+    type: z.enum(["everyday", "commitments"]).optional(),
   })
   .refine(
     ({ month, until }) => {

@@ -53,7 +53,7 @@ describe("GET /api/overview", () => {
     "?month=2026-03&until=2026-13",
     "?month=2026-03&until=2026-02",
     "?month=2026-03&until=2027-03",
-    "?month=2026-03&type=commitments",
+    "?month=2026-03&type=installments",
   ])("refuses %j", async (query) => {
     const response = await request(`/overview${query}`, ana);
 
@@ -83,6 +83,7 @@ describe("GET /api/overview", () => {
       previousSpentCents: null,
       count: 2,
       everyday: { spentCents: 2000, previousSpentCents: null, count: 2 },
+      commitments: { spentCents: 0, previousSpentCents: null, count: 0 },
       categories: expect.arrayContaining([
         { categoryId, spentCents: 1000, previousSpentCents: 0 },
         { categoryId: null, spentCents: 1000, previousSpentCents: 0 },
@@ -136,6 +137,23 @@ describe("GET /api/overview", () => {
       { categoryId: null, spentCents: 1000, previousSpentCents: 0 },
     ]);
     expect(found.biggest).toEqual(items);
+  });
+
+  it("totals the commitments as the list of transactions filters them", async () => {
+    await env.DB.prepare("UPDATE category SET commitment = 1 WHERE id = ?").bind(categoryId).run();
+    const list = await request("/transactions/search", ana, {
+      view: "all",
+      month: "2026-03",
+      page: 1,
+      type: "commitments",
+    });
+    const { found: listed } = (await list.json()) as TransactionList;
+    const response = await request("/overview?month=2026-03&type=commitments", ana);
+    const found = (await response.json()) as Overview;
+    await env.DB.prepare("UPDATE category SET commitment = 0 WHERE id = ?").bind(categoryId).run();
+
+    expect(found.commitments.spentCents).toBe(listed.spentCents);
+    expect(found.categories).toEqual([{ categoryId, spentCents: 1000, previousSpentCents: 0 }]);
   });
 
   it("does not count what is of another user", async () => {

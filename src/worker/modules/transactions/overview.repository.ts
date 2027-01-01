@@ -1,5 +1,6 @@
 import type { Database } from "@worker/platform/database/database";
 import { and, asc, count, eq, isNotNull, lt, sql } from "drizzle-orm";
+import type { SpendingType } from "./transaction-types";
 import {
   correctionOfTransaction,
   countedIn,
@@ -21,7 +22,7 @@ export interface Period {
 
 export interface Shown {
   commitmentIds: string[];
-  everydayOnly: boolean;
+  type?: SpendingType | undefined;
 }
 
 export const biggestShown = 5;
@@ -33,13 +34,13 @@ export class OverviewRepository {
   async read(
     userId: string,
     { month, previousMonth, firstMonth, until }: Period,
-    { commitmentIds, everydayOnly }: Shown,
+    { commitmentIds, type }: Shown,
   ) {
     const ofUser = eq(bankTransaction.userId, userId);
     const inMonth = countedIn(month);
     const inPrevious = countedIn(previousMonth);
     const everyday = ofType({ type: "everyday", commitmentIds });
-    const shown = everydayOnly ? everyday : undefined;
+    const shown = type && ofType({ type, commitmentIds });
 
     const [categories, [review], any, months, accounts, biggest] = await this.database.batch([
       this.database
