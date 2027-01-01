@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { CalendarClock, ChevronRight, TriangleAlert } from "lucide-react";
-import { type AccountsOverview, findAccount, nameOf } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
 import { SortableHead } from "@/global/components/sortable-head";
 import { Badge } from "@/global/components/ui/badge";
@@ -28,12 +27,16 @@ import { CategoryIcon, CategoryLabel } from "./category-label";
 
 interface TransactionListProps {
   transactions: Transaction[];
-  sort: Sort<SortKey> | undefined;
-  sortsByCategory: boolean;
-  onSort: (key: SortKey) => void;
-  overview: AccountsOverview;
+  sort?: Sort<SortKey> | undefined;
+  sortsByCategory?: boolean;
+  /** Without it the headers of the columns do nothing. */
+  onSort?: (key: SortKey) => void;
+  accountNameOf: (accountId: string) => string | undefined;
   categories: Category[];
-  onOpen: (transaction: Transaction) => void;
+  /** Without it the list is only read. */
+  onOpen?: (transaction: Transaction) => void;
+  /** Whether the rows are drawn without columns. Default: on mobile. */
+  compact?: boolean | undefined;
 }
 
 export function TransactionList({
@@ -41,19 +44,17 @@ export function TransactionList({
   sort,
   sortsByCategory,
   onSort,
-  overview,
+  accountNameOf,
   categories,
   onOpen,
+  compact,
 }: TransactionListProps) {
   const isMobile = useIsMobile();
-  const accountName = ({ accountId }: Transaction) => {
-    const account = findAccount(overview, accountId);
-    return account && nameOf(account);
-  };
+  const accountName = ({ accountId }: Transaction) => accountNameOf(accountId);
   const categoryOf = ({ categoryId }: Transaction) =>
     categories.find(({ id }) => id === categoryId);
 
-  if (isMobile) {
+  if (compact ?? isMobile) {
     return (
       <ul className="overflow-hidden rounded-xl border bg-card">
         {transactions.map((transaction) => (
@@ -73,6 +74,9 @@ export function TransactionList({
     const { label, defaultDirection }: SortOption = sortColumns[key];
     const chosen = sort?.key === key ? sort.direction : undefined;
 
+    if (!onSort) {
+      return <TableHead className={cn("px-4 text-muted-foreground", className)}>{label}</TableHead>;
+    }
     return (
       <SortableHead
         direction={sort ? chosen : defaultDirection}
@@ -102,9 +106,11 @@ export function TransactionList({
             )}
             {sortableHead("account", "hidden w-32 lg:table-cell xl:w-48")}
             {sortableHead("amount", "w-32 text-right xl:w-40")}
-            <TableHead className="w-10 px-0">
-              <span className="sr-only">Abrir</span>
-            </TableHead>
+            {onOpen && (
+              <TableHead className="w-10 px-0">
+                <span className="sr-only">Abrir</span>
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -133,9 +139,11 @@ export function TransactionList({
               <TableCell className="px-4 text-right">
                 <Amount transaction={transaction} />
               </TableCell>
-              <TableCell className="px-0">
-                <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-              </TableCell>
+              {onOpen && (
+                <TableCell className="px-0">
+                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
@@ -148,7 +156,7 @@ interface TransactionRowProps {
   transaction: Transaction;
   category: Category | undefined;
   accountName: string | undefined;
-  onOpen: (transaction: Transaction) => void;
+  onOpen?: ((transaction: Transaction) => void) | undefined;
 }
 
 /** An item of a list, for where there is no room for the columns of the table. */
@@ -177,7 +185,7 @@ export function TransactionRow({
 
 interface DescriptionProps {
   transaction: Transaction;
-  onOpen: (transaction: Transaction) => void;
+  onOpen?: ((transaction: Transaction) => void) | undefined;
   /** On mobile, the line under the description tells it. */
   showRefund?: boolean;
 }
@@ -189,14 +197,18 @@ function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <div className="flex min-w-0 items-center gap-x-2 gap-y-1 md:max-xl:flex-wrap">
-        {/* Its `after` covers the whole row. */}
-        <button
-          type="button"
-          onClick={() => onOpen(transaction)}
-          className="truncate text-left font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-        >
-          {descriptionOf(transaction)}
-        </button>
+        {onOpen ? (
+          // Its `after` covers the whole row.
+          <button
+            type="button"
+            onClick={() => onOpen(transaction)}
+            className="truncate text-left font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          >
+            {descriptionOf(transaction)}
+          </button>
+        ) : (
+          <span className="truncate font-medium">{descriptionOf(transaction)}</span>
+        )}
         {installment && (
           <Badge variant="secondary">
             {installment.number} de {installment.total}

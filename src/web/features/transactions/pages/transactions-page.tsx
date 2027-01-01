@@ -3,7 +3,12 @@ import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
 import { useImportStart } from "@/features/accounts/hooks/use-import-start";
-import { type AccountsOverview, canStartSync } from "@/features/accounts/lib/accounts";
+import {
+  type AccountsOverview,
+  canStartSync,
+  findAccount,
+  nameOf,
+} from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import type { Category } from "@/features/categories/lib/categories";
 import { LastSync } from "@/features/sync/components/last-sync";
@@ -257,7 +262,10 @@ function Results({ results, overview, categories, search, updating, onClearSearc
               sort={sort}
               sortsByCategory={view !== "ignored"}
               onSort={search.toggleSort}
-              overview={overview}
+              accountNameOf={(accountId) => {
+                const account = findAccount(overview, accountId);
+                return account && nameOf(account);
+              }}
               categories={categories}
               onOpen={(transaction) =>
                 // What is in review is kept or removed before it can be corrected.
