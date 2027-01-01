@@ -94,14 +94,14 @@ describe("what the list shows of each transaction", () => {
     await open(changes);
 
     const row = main().getByText("Mercado Exemplo").closest("tr") as HTMLElement;
-    expect(within(row).getAllByRole("cell")[1]).toHaveTextContent(column);
+    expect(within(row).getAllByRole("cell")[2]).toHaveTextContent(column);
   });
 
   it.each(stored)("shows %s under the description on mobile", async (_, changes, __, detail) => {
     stubMobileViewport();
     await open(changes);
 
-    expect(rowText("Mercado Exemplo")).toContain(`Mercado Exemplo${detail}`);
+    expect(rowText("Mercado Exemplo")).toContain(`Mercado Exemplo15/01, ${detail}`);
   });
 });
 

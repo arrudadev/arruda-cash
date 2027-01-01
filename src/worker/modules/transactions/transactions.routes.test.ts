@@ -119,7 +119,8 @@ describe("POST /api/transactions/search", () => {
         },
       ],
       total: 1,
-      counts: { all: 1, review: 0, ignored: 0 },
+      counts: { all: 1, review: 1, ignored: 0, missing: 0 },
+      found: { spentCents: 1000, uncounted: 0 },
       hasAny: true,
       monthSummary: {
         month: "2026-03",
@@ -130,7 +131,7 @@ describe("POST /api/transactions/search", () => {
         ignored: 0,
         review: 0,
       },
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
+      dayTotals: [],
     });
   });
 
@@ -148,13 +149,8 @@ describe("POST /api/transactions/search", () => {
     expect([first, second, third].map(({ total }) => total)).toEqual([27, 27, 27]);
   });
 
-  it.each([25, 50, 100])("returns pages of %i, with each day of a page whole", async (pageSize) => {
-    const ofDay = (date: string, count: number) => Array.from({ length: count }, () => ({ date }));
-    await save(
-      ...ofDay("2026-03-12", pageSize - 1),
-      ...ofDay("2026-03-11", 3),
-      ...ofDay("2026-03-10", pageSize),
-    );
+  it.each([25, 50, 100])("returns pages of %i", async (pageSize) => {
+    await save(...Array.from({ length: 2 * pageSize + 2 }, () => ({})));
 
     const first = await search(ana, { pageSize });
     const second = await search(ana, { pageSize, page: 2 });
@@ -168,15 +164,6 @@ describe("POST /api/transactions/search", () => {
     expect([first, second, third].map(({ total }) => total)).toEqual(
       Array(3).fill(2 * pageSize + 2),
     );
-    expect(first.dayTotals).toEqual([
-      { date: "2026-03-12", spentCents: (pageSize - 1) * 1000 },
-      { date: "2026-03-11", spentCents: 3000 },
-    ]);
-    expect(second.dayTotals).toEqual([
-      { date: "2026-03-11", spentCents: 3000 },
-      { date: "2026-03-10", spentCents: pageSize * 1000 },
-    ]);
-    expect(third.dayTotals).toEqual([{ date: "2026-03-10", spentCents: pageSize * 1000 }]);
   });
 
   it("returns what is in review from every month", async () => {
@@ -202,7 +189,7 @@ describe("POST /api/transactions/search", () => {
     await expect(search(ana, { view: "ignored" })).resolves.toMatchObject({
       items: [{ id: ignored, ignoredReason: "other" }],
       total: 1,
-      counts: { all: 2, review: 0, ignored: 1 },
+      counts: { all: 2, review: 1, ignored: 1 },
     });
     await expect(search(ana, {})).resolves.toMatchObject({ total: 2 });
     await expect(search(ana, { category })).resolves.toMatchObject({
@@ -227,13 +214,32 @@ describe("POST /api/transactions/search", () => {
     await expect(search(ana, { text: "  " })).resolves.toMatchObject({ total: 2 });
   });
 
+  it("narrows the review to what has no category, or to what the bank stopped sending", async () => {
+    const gone = await saveInReview();
+    await save({});
+    const loose = (await storedTransactions(ana.id)).find(({ id }) => id !== gone)?.id;
+
+    await expect(search(ana, { view: "review" })).resolves.toMatchObject({
+      total: 2,
+      counts: { review: 2, missing: 1 },
+    });
+    await expect(search(ana, { view: "review", reviewReason: "missing" })).resolves.toMatchObject({
+      total: 1,
+      items: [{ id: gone, needsReview: true }],
+    });
+    await expect(
+      search(ana, { view: "review", reviewReason: "uncategorized" }),
+    ).resolves.toMatchObject({ total: 1, items: [{ id: loose, needsReview: false }] });
+  });
+
   it("filters by account, and tells an empty month from an app without transactions", async () => {
     await save({});
 
     await expect(search(ana, { accountId: crypto.randomUUID() })).resolves.toEqual({
       items: [],
       total: 0,
-      counts: { all: 0, review: 0, ignored: 0 },
+      counts: { all: 0, review: 0, ignored: 0, missing: 0 },
+      found: { spentCents: 0, uncounted: 0 },
       hasAny: true,
       monthSummary: { ...noSummary, spentCents: 1000, expenses: 1 },
       dayTotals: [],
@@ -246,7 +252,8 @@ describe("POST /api/transactions/search", () => {
     const nothing = {
       items: [],
       total: 0,
-      counts: { all: 0, review: 0, ignored: 0 },
+      counts: { all: 0, review: 0, ignored: 0, missing: 0 },
+      found: { spentCents: 0, uncounted: 0 },
       hasAny: false,
       monthSummary: noSummary,
       dayTotals: [],
@@ -259,6 +266,7 @@ describe("POST /api/transactions/search", () => {
 
   it.each([
     ["view", { view: "hidden" }],
+    ["reviewReason", { reviewReason: "all" }],
     ["month", { month: "2026-13" }],
     ["month", { month: "2026-3" }],
     ["page", { page: 0 }],
@@ -324,7 +332,7 @@ describe("POST /api/transactions/search with a sort", () => {
     return stored.find((transaction) => transaction.description === description)?.id ?? "";
   }
 
-  it("sorts by description and by amount, without totals of the days", async () => {
+  it("sorts by description, by amount and by date", async () => {
     await save(
       { description: "Banana", amountCents: -100 },
       { description: "Abacaxi", amountCents: 700, date: "2026-03-09" },
@@ -337,12 +345,8 @@ describe("POST /api/transactions/search with a sort", () => {
       "Caju",
     ]);
     await expect(sortedBy(ana, "amount", "desc")).resolves.toEqual(["Caju", "Banana", "Abacaxi"]);
-    await expect(search(ana, { sort: { key: "amount", direction: "asc" } })).resolves.toMatchObject(
-      { total: 3, dayTotals: [] },
-    );
-    await expect(search(ana)).resolves.toMatchObject({
-      dayTotals: [{ date: "2026-03-10" }, { date: "2026-03-09" }, { date: "2026-03-08" }],
-    });
+    await expect(sortedBy(ana, "date", "asc")).resolves.toEqual(["Caju", "Abacaxi", "Banana"]);
+    await expect(sortedBy(ana, "date", "desc")).resolves.toEqual(["Banana", "Abacaxi", "Caju"]);
   });
 
   it("sorts by the names of the categories and of the accounts of the user", async () => {
@@ -394,7 +398,7 @@ describe("POST /api/transactions/search with a sort", () => {
     {},
     { key: "amount" },
     { direction: "asc" },
-    { key: "date", direction: "asc" },
+    { key: "month", direction: "asc" },
     { key: "amount", direction: "up" },
     { key: "amount", direction: "asc", ids: [] },
   ])("refuses the sort %j", async (sort) => {
@@ -489,8 +493,7 @@ describe("PUT /api/transactions/:id/description", () => {
     await expect(search(ana, { text: "joao" })).resolves.toMatchObject({
       items: [{ id, description: "Loja Fictícia", ownDescription: "Padaria do João" }],
       total: 1,
-      counts: { all: 1, review: 0, ignored: 0 },
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
+      counts: { all: 1, review: 1, ignored: 0 },
     });
     await expect(search(ana, { text: "ficticia" })).resolves.toMatchObject({ total: 2 });
     await expect(search(bia, { text: "joao" })).resolves.toMatchObject({ items: [], total: 0 });
@@ -658,7 +661,7 @@ describe("POST /api/transactions/:id/keep", () => {
     expect(response.status).toBe(204);
     await expect(search(ana)).resolves.toMatchObject({
       items: [{ id, needsReview: false }],
-      counts: { all: 1, review: 0, ignored: 0 },
+      counts: { all: 1, review: 1, ignored: 0 },
     });
   });
 });

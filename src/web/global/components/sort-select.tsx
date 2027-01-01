@@ -32,11 +32,14 @@ export function SortSelect<Key extends string>({
   const defaultOrder = { value: "default", label: defaultLabel, sort: undefined };
   const options = (Object.entries(columns) as [Key, SortOption][]).flatMap(([key, column]) => {
     const first = firstDirection(column);
-    return [first, otherDirection(first)].map((direction) => ({
-      value: `${key}:${direction}`,
-      label: optionLabel(column, direction),
-      sort: { key, direction },
-    }));
+    // The default order is already the first option.
+    return [first, otherDirection(first)]
+      .filter((direction) => direction !== column.defaultDirection)
+      .map((direction) => ({
+        value: `${key}:${direction}`,
+        label: optionLabel(column, direction),
+        sort: { key, direction },
+      }));
   });
   const all = [defaultOrder, ...options];
   const selected =

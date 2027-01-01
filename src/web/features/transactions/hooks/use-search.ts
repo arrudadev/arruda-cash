@@ -5,9 +5,11 @@ import { enabledAccountsByBank } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import { type PageSize, usePageSize } from "@/global/hooks/use-page-size";
 import { currentMonth, isMonth } from "@/global/lib/dates";
-import { nextSort, type Sort } from "@/global/lib/sort";
+import { nextSort, type Sort, type SortOption } from "@/global/lib/sort";
 import {
+  isReviewReason,
   isTransactionType,
+  type ReviewReason,
   type SortKey,
   sortColumns,
   type TransactionSearch,
@@ -16,7 +18,10 @@ import {
 } from "../lib/transactions";
 
 type Params = Partial<
-  Record<"view" | "month" | "page" | "account" | "category" | "type" | "sort" | "order", string>
+  Record<
+    "view" | "reason" | "month" | "page" | "account" | "category" | "type" | "sort" | "order",
+    string
+  >
 >;
 
 /** The text of the search is not in the address, because it may be personal, so it is lost when the page is left. */
@@ -36,17 +41,20 @@ export function useSearch() {
   const month = params.get("month");
   const page = Number(params.get("page"));
   const view = params.get("view");
+  const reason = params.get("reason");
   const accountId = params.get("account");
   const category = params.get("category");
   const type = params.get("type");
   const sortKey = params.get("sort");
   const direction = params.get("order");
   const shownView = view === "review" || view === "ignored" ? view : "all";
-  // Nothing ignored has a category, so there is nothing to sort by.
+  const column: SortOption | undefined =
+    sortKey && Object.hasOwn(sortColumns, sortKey) ? sortColumns[sortKey as SortKey] : undefined;
+  // Nothing ignored has a category, so there is nothing to sort by. And the default order is no sort.
   const sort: Sort<SortKey> | undefined =
-    sortKey &&
-    Object.hasOwn(sortColumns, sortKey) &&
+    column &&
     (direction === "asc" || direction === "desc") &&
+    direction !== column.defaultDirection &&
     !(shownView === "ignored" && sortKey === "category")
       ? { key: sortKey as SortKey, direction }
       : undefined;
@@ -61,6 +69,7 @@ export function useSearch() {
     );
   const search: TransactionSearch = {
     view: shownView,
+    ...(shownView === "review" && isReviewReason(reason) && { reviewReason: reason }),
     month: isMonth(month) ? month : currentMonth(),
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     pageSize,
@@ -110,6 +119,8 @@ export function useSearch() {
     },
     clearText,
     setView: (value: View) => change({ view: value === "all" ? "" : value }),
+    setReviewReason: (value: ReviewReason | undefined) => change({ reason: value ?? "" }),
+    showMissing: () => change({ view: "review", reason: "missing" }),
     setMonth: (value: string) => change({ month: value === currentMonth() ? "" : value }),
     setAccountId: (id: string | undefined) => change({ account: id ?? "" }),
     setCategory: (value: string | undefined) => change({ category: value ?? "" }),
@@ -126,7 +137,7 @@ export function useSearch() {
         firstPage();
       }),
     clearFilters: () => {
-      change({ account: "", category: "", type: "" });
+      change({ reason: "", account: "", category: "", type: "" });
     },
   };
 }

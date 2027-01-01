@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/global/lib/api-client";
 import {
+  narrowedBy,
   type TransactionResults,
   type TransactionSearch,
   transactionsQueryKey,
@@ -16,8 +17,8 @@ export function useTransactions(search: TransactionSearch) {
         body: search,
         signal,
       });
-      // A list stays on the screen while the next one loads, so how to lay it out goes with it.
-      return { ...results, sorted: !!search.sort };
+      // A list stays on the screen while the next one loads, so what narrowed it goes with it.
+      return { ...results, narrowedBy: narrowedBy(search) };
     },
     placeholderData: keepPreviousData,
   });

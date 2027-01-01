@@ -12,7 +12,7 @@ import type {
 } from "./transactions.repository";
 
 export interface TransactionSearch
-  extends Pick<TransactionQuery, "view" | "month" | "accountId" | "category"> {
+  extends Pick<TransactionQuery, "view" | "reviewReason" | "month" | "accountId" | "category"> {
   page: number;
   pageSize: number;
   text?: string | undefined;
@@ -61,7 +61,10 @@ export function toListedTransaction({
 export interface TransactionList {
   items: ListedTransaction[];
   total: number;
-  counts: { all: number; review: number; ignored: number };
+  /** `missing` is what of the review the bank stopped sending, whatever the reason that is asked for. */
+  counts: { all: number; review: number; ignored: number; missing: number };
+  /** Of everything that `total` counts, in every page: the sum of what is in the totals, and how many are not. */
+  found: { spentCents: number; uncounted: number };
   hasAny: boolean;
   monthSummary: {
     month: string;
@@ -73,7 +76,6 @@ export interface TransactionList {
     ignored: number;
     review: number;
   };
-  dayTotals: { date: string; spentCents: number }[];
 }
 
 export class TransactionsService {
@@ -85,35 +87,44 @@ export class TransactionsService {
 
   async search(
     userId: string,
-    { view, month, page, pageSize, accountId, category, type, text, sort }: TransactionSearch,
+    {
+      view,
+      reviewReason,
+      month,
+      page,
+      pageSize,
+      accountId,
+      category,
+      type,
+      text,
+      sort,
+    }: TransactionSearch,
   ): Promise<TransactionList> {
     const order = sort && (await this.orderOf(userId, sort));
     const typeFilter = type && {
       type,
       commitmentIds: await this.categories.listCommitmentIds(userId),
     };
-    const { items, counts, hasAny, monthSummary, dayTotals } = await this.repository.search(
-      userId,
-      {
-        view,
-        month,
-        accountId,
-        category,
-        typeFilter,
-        searchText: text && toSearchText(text),
-        order,
-        limit: pageSize,
-        offset: (page - 1) * pageSize,
-      },
-    );
+    const { items, counts, found, hasAny, monthSummary } = await this.repository.search(userId, {
+      view,
+      reviewReason,
+      month,
+      accountId,
+      category,
+      typeFilter,
+      searchText: text && toSearchText(text),
+      order,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    });
 
     return {
       items: items.map(toListedTransaction),
       total: counts[view],
       counts,
+      found,
       hasAny,
       monthSummary: { month, ...monthSummary },
-      dayTotals,
     };
   }
 

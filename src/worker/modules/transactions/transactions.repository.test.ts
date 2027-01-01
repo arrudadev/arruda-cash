@@ -11,6 +11,8 @@ import { type RuleResult, RulesRepository } from "./rules.repository";
 import { toMatchText, toSearchText } from "./search-text";
 import { type TransactionType, transactionTypes } from "./transaction-types";
 import {
+  type Correction,
+  type ReviewReason,
   type TransactionData,
   type TransactionOrder,
   type TransactionQuery,
@@ -354,7 +356,7 @@ describe("search", () => {
     const result = await repository.search(owner, query());
 
     expect(descriptionsOf(result)).toEqual(["Later that day", "Last day", "First day"]);
-    expect(result).toMatchObject({ counts: { all: 3, review: 0, ignored: 0 }, hasAny: true });
+    expect(result).toMatchObject({ counts: { all: 3, review: 3, ignored: 0 }, hasAny: true });
   });
 
   it("returns only the fields of the list", async () => {
@@ -408,7 +410,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ view: "review", month: "2020-01" }));
 
     expect(result.items).toMatchObject([{ id, missingSince: new Date(1000) }]);
-    expect(result.counts).toEqual({ all: 0, review: 1, ignored: 0 });
+    expect(result.counts).toEqual({ all: 0, review: 1, ignored: 0, missing: 1 });
   });
 
   it("filters the items and the counts by account", async () => {
@@ -419,9 +421,9 @@ describe("search", () => {
     const result = await repository.search(owner, query({ accountId: second.id }));
 
     expect(descriptionsOf(result)).toEqual(["Second"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 0 });
+    expect(result.counts).toEqual({ all: 1, review: 1, ignored: 0, missing: 0 });
     const everything = await repository.search(owner, query());
-    expect(everything.counts).toEqual({ all: 2, review: 1, ignored: 0 });
+    expect(everything.counts).toEqual({ all: 2, review: 2, ignored: 0, missing: 1 });
     expect(everything.items.map((item) => item.id)).toContain(id);
   });
 
@@ -484,7 +486,7 @@ describe("search", () => {
       Categorized: [category, null],
       Untouched: [null, null],
     });
-    expect(counts).toEqual({ all: 2, review: 0, ignored: 1 });
+    expect(counts).toEqual({ all: 2, review: 1, ignored: 1, missing: 0 });
   });
 
   it("lists only the ignored ones of the month", async () => {
@@ -493,7 +495,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ view: "ignored" }));
 
     expect(descriptionsOf(result)).toEqual(["Ignored"]);
-    expect(result.counts).toEqual({ all: 2, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({ all: 2, review: 1, ignored: 1, missing: 0 });
   });
 
   it("filters the items and the counts by category", async () => {
@@ -502,7 +504,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ category }));
 
     expect(descriptionsOf(result)).toEqual(["Categorized"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1, missing: 0 });
   });
 
   it("finds without category what has no reason not to count either", async () => {
@@ -511,7 +513,7 @@ describe("search", () => {
     const result = await repository.search(owner, query({ category: "none" }));
 
     expect(descriptionsOf(result)).toEqual(["Untouched"]);
-    expect(result.counts).toEqual({ all: 1, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({ all: 1, review: 1, ignored: 1, missing: 0 });
   });
 
   // Nothing ignored has a category, so a filter by one would always leave the tab empty.
@@ -534,10 +536,10 @@ describe("search", () => {
     const category = await createCategory(owner);
     const nothing = {
       items: [],
-      counts: { all: 0, review: 0, ignored: 0 },
+      counts: { all: 0, review: 0, ignored: 0, missing: 0 },
+      found: { spentCents: 0, uncounted: 0 },
       hasAny: false,
       monthSummary: noSummary,
-      dayTotals: [],
     };
 
     await expect(repository.search(other, query())).resolves.toEqual(nothing);
@@ -597,10 +599,6 @@ describe("search totals", () => {
 
     await expect(repository.search(owner, query())).resolves.toMatchObject({
       monthSummary: march,
-      dayTotals: [
-        { date: "2026-03-10", spentCents: 26000 },
-        { date: "2026-03-09", spentCents: 12000 },
-      ],
     });
   });
 
@@ -613,7 +611,6 @@ describe("search totals", () => {
 
     await expect(repository.search(owner, query())).resolves.toMatchObject({
       monthSummary: { spentCents: -1500, expenses: 1, refundCents: 2500, refunds: 1 },
-      dayTotals: [{ date: "2026-03-10", spentCents: -1500 }],
     });
   });
 
@@ -622,7 +619,6 @@ describe("search totals", () => {
 
     await expect(repository.search(owner, query({ month: "2026-04" }))).resolves.toMatchObject({
       monthSummary: noSummary,
-      dayTotals: [],
     });
   });
 
@@ -641,54 +637,43 @@ describe("search totals", () => {
     expect(monthSummary).toEqual(march);
   });
 
-  it("follows the filters in the total of the day", async () => {
+  it.each<[string, Partial<TransactionQuery>, number, number]>([
+    ["nothing", {}, 38000, 1],
+    ["the text", { searchText: "posto" }, 12000, 0],
+    ["the text of a refund", { searchText: "estorno" }, -4000, 0],
+    ["the text of what is in review", { searchText: "sumido" }, 0, 1],
+    ["what has no category", { category: "none" }, 8000, 1],
+    ["the tab of the ignored", { view: "ignored" }, 0, 2],
+    ["the tab of the review", { view: "review" }, 8000, 2],
+    ["the page", { limit: 1, offset: 1 }, 38000, 1],
+  ])(
+    "adds what is listed with %s, leaving out what does not count",
+    async (_, changes, spentCents, uncounted) => {
+      const { owner } = await monthScenario();
+
+      const { found } = await repository.search(owner, query(changes));
+
+      expect(found).toEqual({ spentCents, uncounted });
+    },
+  );
+
+  it("adds what is listed with a category, an account or a type", async () => {
     const { owner, category } = await monthScenario();
     const second = await createAccount(owner);
-    await repository.savePage(owner, second.id, "run-1", [received({ amountCents: -300 })]);
-    const totalsOf = async (changes: Partial<TransactionQuery>) =>
-      (await repository.search(owner, query(changes))).dayTotals;
-    const day = (spentCents: number) => ({ date: "2026-03-10", spentCents });
-
-    await expect(totalsOf({ category })).resolves.toEqual([day(30000)]);
-    await expect(totalsOf({ accountId: second.id })).resolves.toEqual([day(300)]);
-    await expect(totalsOf({ searchText: "estorno" })).resolves.toEqual([day(-4000)]);
-    await expect(totalsOf({ category: "none" })).resolves.toEqual([
-      day(-3700),
-      { date: "2026-03-09", spentCents: 12000 },
+    await repository.savePage(owner, second.id, "run-1", [
+      received({ amountCents: -300, installmentNumber: 1, installmentTotal: 2 }),
     ]);
-  });
+    const foundWith = async (changes: Partial<TransactionQuery>) =>
+      (await repository.search(owner, query(changes))).found.spentCents;
 
-  it.each(["ignored", "review"] as const)("has no total of day in the tab %s", async (view) => {
-    const { owner } = await monthScenario();
-
-    const { items, dayTotals } = await repository.search(owner, query({ view }));
-
-    expect(items.length).toBeGreaterThan(0);
-    expect(dayTotals).toEqual([]);
-  });
-
-  it("adds the whole day when the page has only a part of it", async () => {
-    const { owner, account } = await scenario();
-    await repository.savePage(owner, account.id, "run-1", [
-      received({ date: "2026-03-11", amountCents: -100 }),
-      received({ amountCents: -200 }),
-      received({ amountCents: -400 }),
-      received({ date: "2026-03-09", amountCents: -800 }),
-    ]);
-
-    const [first, second] = [
-      await repository.search(owner, query({ limit: 2 })),
-      await repository.search(owner, query({ limit: 2, offset: 2 })),
-    ];
-
-    expect(first.dayTotals).toEqual([
-      { date: "2026-03-11", spentCents: 100 },
-      { date: "2026-03-10", spentCents: 600 },
-    ]);
-    expect(second.dayTotals).toEqual([
-      { date: "2026-03-10", spentCents: 600 },
-      { date: "2026-03-09", spentCents: 800 },
-    ]);
+    await expect(foundWith({ category })).resolves.toBe(30000);
+    await expect(foundWith({ accountId: second.id })).resolves.toBe(300);
+    await expect(
+      foundWith({ typeFilter: { type: "installments", commitmentIds: [] } }),
+    ).resolves.toBe(300);
+    await expect(
+      foundWith({ typeFilter: { type: "commitments", commitmentIds: [category] } }),
+    ).resolves.toBe(30300);
   });
 
   it("does not add the transactions of another user", async () => {
@@ -696,17 +681,128 @@ describe("search totals", () => {
     await repository.savePage(other, otherAccount.id, "run-1", [received({ amountCents: -250 })]);
 
     await expect(repository.search(other, query())).resolves.toMatchObject({
+      found: { spentCents: 250, uncounted: 0 },
       monthSummary: { ...noSummary, spentCents: 250, expenses: 1 },
-      dayTotals: [{ date: "2026-03-10", spentCents: 250 }],
     });
-    await expect(repository.search(owner, query())).resolves.toMatchObject({
-      monthSummary: march,
-      dayTotals: [
-        { date: "2026-03-10", spentCents: 26000 },
-        { date: "2026-03-09", spentCents: 12000 },
-      ],
+    await expect(repository.search(owner, query())).resolves.toMatchObject({ monthSummary: march });
+  });
+});
+
+describe("search review", () => {
+  async function pendingScenario() {
+    const people = await scenario();
+    const { owner, account } = people;
+    const spent = (description: string, date: string, amountCents: number) =>
+      received({ description, date, amountCents });
+    await repository.savePage(owner, account.id, "run-1", [
+      spent("Gone", "2026-03-12", -100),
+      spent("Gone categorized", "2026-03-11", -200),
+      spent("Loose", "2026-03-10", -400),
+      spent("Ignored", "2026-03-09", -800),
+      spent("Categorized", "2026-03-08", -1600),
+      spent("Gone in February", "2026-02-11", -3200),
+      spent("Loose in February", "2026-02-10", -6400),
+    ]);
+    const stored = await storedTransactions(owner);
+    const idOf = (description: string) =>
+      stored.find((row) => row.description === description)?.id ?? "";
+    const category = await createCategory(owner);
+    for (const description of ["Gone categorized", "Categorized"]) {
+      await repository.correct(owner, idOf(description), { categoryId: category });
+    }
+    await repository.correct(owner, idOf("Ignored"), { ignoredReason: "other" });
+    for (const description of ["Gone", "Gone categorized", "Gone in February"]) {
+      await change(idOf(description), "missing_since", 1000);
+    }
+    return { ...people, category, idOf };
+  }
+
+  const review = (changes: Partial<TransactionQuery> = {}) => query({ view: "review", ...changes });
+
+  it("has what is without category in the month and what the bank stopped sending in any, once", async () => {
+    const { owner } = await pendingScenario();
+
+    const result = await repository.search(owner, review());
+
+    expect(descriptionsOf(result)).toEqual([
+      "Gone",
+      "Gone categorized",
+      "Loose",
+      "Gone in February",
+    ]);
+    expect(result.counts).toMatchObject({ review: 4, missing: 3 });
+  });
+
+  it.each<[ReviewReason, string[], number]>([
+    ["missing", ["Gone", "Gone categorized", "Gone in February"], 0],
+    ["uncategorized", ["Loose"], 400],
+  ])("narrows to the %s", async (reviewReason, expected, spentCents) => {
+    const { owner } = await pendingScenario();
+
+    const result = await repository.search(owner, review({ reviewReason }));
+
+    expect(descriptionsOf(result)).toEqual(expected);
+    expect(result.counts).toMatchObject({ review: expected.length, missing: 3 });
+    expect(result.found).toEqual({
+      spentCents,
+      uncounted: reviewReason === "missing" ? 3 : 0,
     });
   });
+
+  it("takes what has no category from the month in which it counts", async () => {
+    const { owner, idOf } = await pendingScenario();
+    const uncategorized = async (month: string) =>
+      descriptionsOf(
+        await repository.search(owner, review({ month, reviewReason: "uncategorized" })),
+      );
+
+    await expect(uncategorized("2026-02")).resolves.toEqual(["Loose in February"]);
+    await repository.moveToMonth(owner, idOf("Loose in February"), "2026-03");
+
+    await expect(uncategorized("2026-02")).resolves.toEqual([]);
+    await expect(uncategorized("2026-03")).resolves.toEqual(["Loose", "Loose in February"]);
+  });
+
+  it.each<[string, Correction]>([
+    ["a reason not to count", { ignoredReason: "other" }],
+    ["a category", { categoryId: "" }],
+  ])("loses one that gets %s", async (_, correction) => {
+    const { owner, category, idOf } = await pendingScenario();
+
+    await repository.correct(
+      owner,
+      idOf("Loose"),
+      "categoryId" in correction ? { categoryId: category } : correction,
+    );
+
+    const result = await repository.search(owner, review());
+    expect(descriptionsOf(result)).toEqual(["Gone", "Gone categorized", "Gone in February"]);
+    expect(result.counts.review).toBe(3);
+  });
+
+  it("follows the filters in both of them", async () => {
+    const { owner, category } = await pendingScenario();
+
+    const withText = await repository.search(owner, review({ searchText: "february" }));
+    const withCategory = await repository.search(owner, review({ category }));
+
+    expect(descriptionsOf(withText)).toEqual(["Gone in February"]);
+    expect(descriptionsOf(withCategory)).toEqual(["Gone categorized"]);
+    expect(withCategory.counts).toMatchObject({ review: 1, missing: 1 });
+  });
+
+  it.each([undefined, "missing", "uncategorized"] as const)(
+    "has nothing of another user, narrowed to %s",
+    async (reviewReason) => {
+      const { other } = await pendingScenario();
+
+      const result = await repository.search(other, review({ reviewReason }));
+
+      expect(result.items).toEqual([]);
+      expect(result.counts).toEqual({ all: 0, review: 0, ignored: 0, missing: 0 });
+      expect(result.found).toEqual({ spentCents: 0, uncounted: 0 });
+    },
+  );
 });
 
 describe("search sorted", () => {
@@ -895,7 +991,7 @@ describe("search sorted", () => {
     },
   );
 
-  it.each(["description", "amount", "account", "category"] as const)(
+  it.each(["date", "description", "amount", "account", "category"] as const)(
     "sorts the whole list by %s before cutting it into pages",
     async (key) => {
       const { owner, account } = await scenario();
@@ -931,19 +1027,25 @@ describe("search sorted", () => {
     },
   );
 
-  it("has no totals of the days, but still the one of the month", async () => {
-    const { owner, account } = await scenario();
-    await saveOnSuccessiveDays(owner, account.id, [{}, {}]);
+  it.each<[Direction, string[]]>([
+    ["asc", ["Oldest", "Early", "Late", "Newest"]],
+    ["desc", ["Newest", "Late", "Early", "Oldest"]],
+  ])(
+    "sorts by date, and within a day by the instant of the bank, %s",
+    async (direction, expected) => {
+      const { owner, account } = await scenario();
+      const at = (description: string, date: string, time: string) =>
+        received({ description, date, occurredAt: new Date(`${date}T${time}:00Z`) });
+      await repository.savePage(owner, account.id, "run-1", [
+        at("Late", "2026-03-10", "15:00"),
+        at("Newest", "2026-03-11", "03:00"),
+        at("Oldest", "2026-03-09", "03:00"),
+        at("Early", "2026-03-10", "09:00"),
+      ]);
 
-    const result = await repository.search(
-      owner,
-      query({ order: { key: "amount", direction: "asc" } }),
-    );
-
-    expect(result.dayTotals).toEqual([]);
-    expect(result.monthSummary).toMatchObject({ spentCents: 2000, expenses: 2 });
-    expect(result.counts.all).toBe(2);
-  });
+      await expect(sorted(owner, { key: "date", direction })).resolves.toEqual(expected);
+    },
+  );
 
   it("does not list or sort by what belongs to another user", async () => {
     const { owner, other, account, otherAccount } = await scenario();
@@ -953,6 +1055,7 @@ describe("search sorted", () => {
     await repository.correct(owner, await idOf(owner, "B"), { categoryId: mine });
     await repository.correct(other, await idOf(other, "A"), { categoryId: theirs });
     const orders: TransactionOrder[] = [
+      { key: "date", direction: "asc" },
       { key: "description", direction: "asc" },
       { key: "amount", direction: "desc" },
       { key: "account", direction: "asc", ids: [otherAccount.id, account.id] },
@@ -1082,7 +1185,7 @@ describe("correct", () => {
     await expect(storedCorrections(owner)).resolves.toEqual([takenBack(id)]);
     await expect(repository.search(owner, query({ category: "none" }))).resolves.toMatchObject({
       items: [{ id, categoryId: null, ignoredReason: null }],
-      counts: { all: 1, review: 0, ignored: 0 },
+      counts: { all: 1, review: 1, ignored: 0 },
     });
   });
 
@@ -1341,29 +1444,13 @@ describe("moveToMonth", () => {
     });
     await expect(repository.search(owner, query({ month: "2026-04" }))).resolves.toMatchObject({
       items: [{ id, date: "2026-03-10", ownMonth: "2026-04" }],
-      counts: { all: 1, review: 0, ignored: 0 },
+      counts: { all: 1, review: 1, ignored: 0 },
       monthSummary: { spentCents: 1000, expenses: 1 },
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
     });
     await expect(repository.search(owner, query())).resolves.toMatchObject({
       items: [],
       counts: { all: 0, review: 0, ignored: 0 },
       monthSummary: noSummary,
-      dayTotals: [],
-    });
-  });
-
-  it("splits the total of a day between the months of what happened on it", async () => {
-    const { owner, account, id } = await savedScenario();
-    await repository.savePage(owner, account.id, "run-1", [received({ amountCents: -250 })]);
-
-    await repository.moveToMonth(owner, id, "2026-02");
-
-    await expect(repository.search(owner, query())).resolves.toMatchObject({
-      dayTotals: [{ date: "2026-03-10", spentCents: 250 }],
-    });
-    await expect(repository.search(owner, query({ month: "2026-02" }))).resolves.toMatchObject({
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
     });
   });
 
@@ -1440,8 +1527,7 @@ describe("search by description", () => {
 
     await expect(repository.search(owner, query({ searchText: text }))).resolves.toMatchObject({
       items: [{ id }],
-      counts: { all: 1, review: 0, ignored: 0 },
-      dayTotals: [{ date: "2026-03-10", spentCents: 1000 }],
+      counts: { all: 1, review: 1, ignored: 0 },
     });
   });
 
@@ -1470,7 +1556,7 @@ describe("search by description", () => {
     await repository.savePage(other, otherAccount.id, "run-1", [received()]);
 
     await expect(repository.search(other, query({ searchText: "padaria" }))).resolves.toMatchObject(
-      { items: [], counts: { all: 0 }, dayTotals: [] },
+      { items: [], counts: { all: 0 } },
     );
   });
 });
@@ -1507,21 +1593,26 @@ describe("search by type", () => {
     return { ...people, commitmentIds: [rent], market, idOf };
   }
 
-  it.each<[TransactionType, string[]]>([
-    ["everyday", ["Bakery", "Fridge back"]],
-    ["commitments", ["Rent", "Fridge", "Rent back", "Numbered back"]],
-    ["installments", ["Fridge", "Numbered back"]],
-    ["no_installments", ["Bakery", "Rent", "Fridge back", "Rent back"]],
-  ])("lists and counts only the %s", async (type, expected) => {
+  it.each<[TransactionType, string[], number]>([
+    ["everyday", ["Bakery", "Fridge back"], 2],
+    ["commitments", ["Rent", "Fridge", "Rent back", "Numbered back"], 1],
+    ["installments", ["Fridge", "Numbered back"], 1],
+    ["no_installments", ["Bakery", "Rent", "Fridge back", "Rent back"], 2],
+  ])("lists and counts only the %s", async (type, expected, uncategorized) => {
     const { owner, commitmentIds } = await typedScenario();
 
     const result = await repository.search(owner, query({ typeFilter: { type, commitmentIds } }));
 
     expect(descriptionsOf(result)).toEqual(expected);
-    expect(result.counts).toEqual({ all: expected.length, review: 0, ignored: 1 });
+    expect(result.counts).toEqual({
+      all: expected.length,
+      review: uncategorized,
+      ignored: 1,
+      missing: 0,
+    });
   });
 
-  it("totals the days with the type, and the month without it", async () => {
+  it("keeps the total of the month whatever the type", async () => {
     const { owner, commitmentIds } = await typedScenario();
 
     const result = await repository.search(
@@ -1529,10 +1620,6 @@ describe("search by type", () => {
       query({ typeFilter: { type: "everyday", commitmentIds } }),
     );
 
-    expect(result.dayTotals).toEqual([
-      { date: "2026-03-09", spentCents: 100 },
-      { date: "2026-03-06", spentCents: -30 },
-    ]);
     expect(result.monthSummary.spentCents).toBe(550);
   });
 
@@ -1571,7 +1658,7 @@ describe("search by type", () => {
       query({ view: "ignored", typeFilter: { type: "everyday", commitmentIds } }),
     );
 
-    expect(descriptionsOf(review)).toEqual(["Rent"]);
+    expect(descriptionsOf(review)).toEqual(["Rent", "Numbered back"]);
     expect(descriptionsOf(ignored)).toEqual(["Ignored"]);
   });
 

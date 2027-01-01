@@ -439,12 +439,6 @@ describe("overview page", () => {
     ],
     ["what is committed", () => committed(), "/commitments?month=2026-01", "Compromissos"],
     [
-      "Categorizar",
-      () => main().getByRole("link", { name: "Categorizar" }),
-      "/transactions?month=2026-01&category=none",
-      "Lançamentos",
-    ],
-    [
       "Revisar",
       () => main().getByRole("link", { name: "Revisar" }),
       "/transactions?month=2026-01&view=review",
@@ -459,23 +453,33 @@ describe("overview page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
   });
 
-  it("tells what is pending", async () => {
-    await open();
+  it("tells what is pending, and lists all of it in one place", async () => {
+    const user = await open();
 
-    expect(main().getByText("2 lançamentos sem categoria e 1 para revisar")).toBeInTheDocument();
+    expect(main().getByText("3 lançamentos para revisar")).toBeInTheDocument();
+    expect(
+      main().getByText("2 sem categoria e 1 que não aparece mais no banco."),
+    ).toBeInTheDocument();
+
+    await user.click(main().getByRole("link", { name: "Revisar" }));
+
+    expect(await main().findByRole("tab", { name: "A revisar 3" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
-  it("only offers to categorize when there is nothing to review", async () => {
+  it("has the same notice when only something has no category", async () => {
     api.transactions = [transaction()];
 
     await open();
 
-    expect(main().getByText("1 lançamento sem categoria")).toBeInTheDocument();
-    expect(main().getByRole("link", { name: "Categorizar" })).toBeInTheDocument();
-    expect(main().queryByRole("link", { name: "Revisar" })).not.toBeInTheDocument();
+    expect(main().getByText("1 lançamento para revisar")).toBeInTheDocument();
+    expect(main().getByText("Sem categoria.")).toBeInTheDocument();
+    expect(main().getByRole("link", { name: "Revisar" })).toBeInTheDocument();
   });
 
-  it("only offers to review when everything has a category", async () => {
+  it("tells that something vanished when everything has a category", async () => {
     api.transactions = [
       transaction({ id: "1", categoryId: "category-1" }),
       transaction({ id: "2", needsReview: true }),
@@ -484,7 +488,7 @@ describe("overview page", () => {
     await open();
 
     expect(main().getByText("1 lançamento para revisar")).toBeInTheDocument();
-    expect(main().queryByRole("link", { name: "Categorizar" })).not.toBeInTheDocument();
+    expect(main().getByText("Não aparece mais no banco.")).toBeInTheDocument();
   });
 
   it("says nothing when nothing is pending", async () => {
@@ -492,7 +496,7 @@ describe("overview page", () => {
 
     await open();
 
-    expect(main().queryByText(/sem categoria|para revisar/)).not.toBeInTheDocument();
+    expect(main().queryByText(/para revisar/)).not.toBeInTheDocument();
   });
 
   it("keeps the totals in a month with nothing, in place of the panels", async () => {
@@ -513,7 +517,7 @@ describe("overview page", () => {
 
   it("shows the new numbers after a transaction is corrected", async () => {
     const user = await open();
-    await user.click(main().getByRole("link", { name: "Categorizar" }));
+    await user.click(main().getByRole("link", { name: "Revisar" }));
     await user.click(await screen.findByRole("button", { name: "Padaria Exemplo" }));
     const panel = within(await screen.findByRole("dialog"));
     await user.click(panel.getByRole("combobox", { name: "Categoria" }));
@@ -525,9 +529,7 @@ describe("overview page", () => {
     await user.click(sidebar.getByRole("link", { name: "Visão geral" }));
     await loaded();
 
-    await waitFor(() =>
-      expect(main().getByText("1 lançamento sem categoria e 1 para revisar")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(main().getByText("2 lançamentos para revisar")).toBeInTheDocument());
     expect(rows()[1]).toBe("LazerR$ 150,0030%Em dezembro: R$ 0,00");
   });
 });

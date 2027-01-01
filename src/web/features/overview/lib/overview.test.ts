@@ -126,15 +126,18 @@ describe("describeShare", () => {
 
 describe("describePending", () => {
   it.each([
-    [1, 0, "1 lançamento sem categoria"],
-    [3, 0, "3 lançamentos sem categoria"],
-    [0, 1, "1 lançamento para revisar"],
-    [0, 2, "2 lançamentos para revisar"],
-    [1, 1, "1 lançamento sem categoria e 1 para revisar"],
-    [3, 2, "3 lançamentos sem categoria e 2 para revisar"],
-  ])("describes %i without category and %i to review", (uncategorized, review, text) => {
-    expect(describePending(uncategorized, review)).toBe(text);
-  });
+    [1, 0, "1 lançamento para revisar", "Sem categoria."],
+    [3, 0, "3 lançamentos para revisar", "Sem categoria."],
+    [0, 1, "1 lançamento para revisar", "Não aparece mais no banco."],
+    [0, 2, "2 lançamentos para revisar", "Não aparecem mais no banco."],
+    [1, 1, "2 lançamentos para revisar", "1 sem categoria e 1 que não aparece mais no banco."],
+    [3, 2, "5 lançamentos para revisar", "3 sem categoria e 2 que não aparecem mais no banco."],
+  ])(
+    "describes %i without category and %i that vanished",
+    (uncategorized, review, title, description) => {
+      expect(describePending(uncategorized, review)).toEqual({ title, description });
+    },
+  );
 });
 
 describe("monthTitle", () => {

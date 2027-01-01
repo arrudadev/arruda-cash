@@ -5,7 +5,7 @@ import { Button, buttonVariants } from "@/global/components/ui/button";
 import { formatMonth } from "@/global/lib/dates";
 import { plural } from "@/global/lib/plural";
 import type { Search } from "../hooks/use-search";
-import type { TransactionType } from "../lib/transactions";
+import type { ReviewReason, TransactionType } from "../lib/transactions";
 
 export function NeverImported({ syncing }: { syncing: boolean }) {
   return (
@@ -34,7 +34,7 @@ interface NothingFoundProps {
 }
 
 export function NothingFound({ search, ignored, onClearSearch }: NothingFoundProps) {
-  const { view, month, accountId, text } = search.search;
+  const { view, reviewReason, month, accountId, text } = search.search;
   const category = view === "ignored" ? undefined : search.search.category;
   const type = view === "ignored" ? undefined : search.search.type;
   const where = {
@@ -56,13 +56,35 @@ export function NothingFound({ search, ignored, onClearSearch }: NothingFoundPro
       </EmptyPage>
     );
   }
+  if (reviewReason && ![accountId, category, type].some(Boolean)) {
+    const { title, description } = {
+      missing: {
+        title: "Nada sumiu do banco",
+        description:
+          "Quando o banco deixar de mostrar um lançamento, de qualquer mês, ele aparece aqui.",
+      },
+      uncategorized: {
+        title: `Nada sem categoria em ${formatMonth(month)}`,
+        description: "O que conta nesse mês já tem categoria.",
+      },
+    }[reviewReason];
+    return (
+      <EmptyPage icon={CircleCheck} title={title} description={description}>
+        <Button variant="outline" onClick={search.clearFilters}>
+          Limpar filtros
+        </Button>
+      </EmptyPage>
+    );
+  }
   if (accountId || category || type) {
     return (
       <EmptyPage
         icon={SearchX}
-        title={filteredTitle(accountId, category, type)}
+        title={filteredTitle(accountId, category, type, reviewReason)}
         description={
-          view === "review" && !category && !type ? "Ela não tem nada para revisar." : `${where}.`
+          view === "review" && !reviewReason && !category && !type
+            ? "Ela não tem nada para revisar."
+            : `${where}.`
         }
       >
         <Button variant="outline" onClick={search.clearFilters}>
@@ -85,7 +107,7 @@ export function NothingFound({ search, ignored, onClearSearch }: NothingFoundPro
       <EmptyPage
         icon={CircleCheck}
         title="Nada para revisar"
-        description="Quando o banco deixar de mostrar um lançamento, ele aparece aqui."
+        description={`Aparecem aqui os lançamentos sem categoria de ${formatMonth(month)} e os que o banco deixar de mostrar, de qualquer mês.`}
       />
     );
   }
@@ -119,8 +141,9 @@ function filteredTitle(
   accountId: string | undefined,
   category: string | undefined,
   type: TransactionType | undefined,
+  reviewReason: ReviewReason | undefined,
 ) {
-  if ([accountId, category, type].filter(Boolean).length > 1) {
+  if ([accountId, category, type, reviewReason].filter(Boolean).length > 1) {
     return "Nenhum lançamento com esses filtros";
   }
   if (type) {

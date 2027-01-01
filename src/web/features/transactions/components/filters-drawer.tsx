@@ -12,6 +12,7 @@ import type { Search } from "../hooks/use-search";
 import { sortColumns } from "../lib/transactions";
 import { AccountSelect } from "./account-select";
 import { CategorySelect } from "./category-select";
+import { ReviewReasonSelect } from "./review-reason-select";
 import { TypeSelect } from "./type-select";
 
 interface FiltersDrawerProps {
@@ -24,14 +25,15 @@ interface FiltersDrawerProps {
 
 export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawerProps) {
   const [open, setOpen] = useState(false);
+  const reasonId = useId();
   const typeId = useId();
   const categoryId = useId();
   const accountId = useId();
   const sortId = useId();
-  const { view, category, type, accountId: filteredAccount, sort } = search.search;
+  const { view, reviewReason, category, type, accountId: filteredAccount, sort } = search.search;
   const byCategory = view !== "ignored";
   const { category: categorySort, ...otherSorts } = sortColumns;
-  const active = [byCategory && type, byCategory && category, filteredAccount].filter(
+  const active = [reviewReason, byCategory && type, byCategory && category, filteredAccount].filter(
     Boolean,
   ).length;
 
@@ -66,6 +68,17 @@ export function FiltersDrawer({ search, banks, categories, total }: FiltersDrawe
           </>
         }
       >
+        {view === "review" && (
+          <Field>
+            <FieldLabel htmlFor={reasonId}>Motivo</FieldLabel>
+            <ReviewReasonSelect
+              id={reasonId}
+              reason={reviewReason}
+              onChange={search.setReviewReason}
+              className="w-full"
+            />
+          </Field>
+        )}
         {byCategory && (
           <>
             <Field>

@@ -14,6 +14,7 @@ const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 const searchSchema = z.object({
   view: z.enum(["all", "review", "ignored"]),
+  reviewReason: z.enum(["missing", "uncategorized"]).optional(),
   month,
   page: z.int().min(1).max(100_000),
   // The app left open during a deploy does not send it.
@@ -24,7 +25,7 @@ const searchSchema = z.object({
   text: z.string().trim().max(100).optional(),
   sort: z
     .strictObject({
-      key: z.enum(["description", "category", "account", "amount"]),
+      key: z.enum(["date", "description", "category", "account", "amount"]),
       direction: z.enum(["asc", "desc"]),
     })
     .optional(),
@@ -44,9 +45,11 @@ const ownMonthSchema = z.strictObject({ month: month.nullable() });
 export class TransactionsController {
   constructor(private readonly service: TransactionsService) {}
 
-  search = factory.createHandlers(validate("json", searchSchema), async (c) =>
-    c.json(await this.service.search(c.var.user.id, c.req.valid("json"))),
-  );
+  search = factory.createHandlers(validate("json", searchSchema), async (c) => {
+    const results = await this.service.search(c.var.user.id, c.req.valid("json"));
+    // The app left open during a deploy still reads it, and breaks without a list.
+    return c.json({ ...results, dayTotals: [] });
+  });
 
   correct = factory.createHandlers(
     validate("param", idParam),

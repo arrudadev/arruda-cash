@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "@/routes";
+import { category } from "../../../../test/web/categories-fixtures";
 import { fakeApi } from "../../../../test/web/fake-api";
 import { renderRouter } from "../../../../test/web/render-app";
 import { syncStatus } from "../../../../test/web/sync-fixtures";
@@ -60,7 +62,7 @@ const spaced = (text: string | null) => text?.replace(/\s/g, " ");
 const shown = () => spaced(monthTotal().textContent);
 
 const january =
-  "Gastos em janeiroR$ 510,002 gastos, menos R$ 41,17 de 1 estorno. Ficam fora 1 ignorado e 1 a revisar.";
+  "Gastos em janeiroR$ 510,002 gastos, menos R$ 41,17 de 1 estorno. Ficam fora 1 ignorado e 1 que não aparece mais no banco.";
 
 describe("total of the month", () => {
   it.each([
@@ -85,7 +87,7 @@ describe("total of the month", () => {
     expect(shown()).toBe(january);
   });
 
-  it("is not shown in the tab of what is to review, which is not by month", async () => {
+  it("is not shown in the tab of what is to review, which is not only of the month", async () => {
     await open("?view=review");
 
     expect(main().getByText("Loja Sumida")).toBeInTheDocument();
@@ -140,7 +142,7 @@ describe("total of the month", () => {
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
     await waitFor(() => expect(shown()).toContain("R$ 300,00"));
-    expect(shown()).toContain("Ficam fora 2 ignorados e 1 a revisar.");
+    expect(shown()).toContain("Ficam fora 2 ignorados e 1 que não aparece mais no banco.");
   });
 
   it.each([
@@ -171,50 +173,98 @@ describe("total of the month", () => {
   });
 });
 
-describe("total of each day", () => {
-  beforeEach(() => {
-    api.transactions = [
-      ...transactions,
-      transaction({ id: "back", date: "2026-01-14", amountCents: 1000 }),
-      transaction({ id: "gone", date: "2026-01-13", needsReview: true }),
-    ];
-  });
+describe("total of what is found", () => {
+  const found = () => spaced(main().queryByText(/ achou /)?.textContent ?? null) ?? "";
+  const type = (user: UserEvent, text: string) => user.type(main().getByRole("searchbox"), text);
+  async function choose(user: UserEvent, field: string, option: string) {
+    await user.click(screen.getByRole("combobox", { name: field }));
+    await user.click(await screen.findByRole("option", { name: option }));
+  }
 
-  const days = ["15 de janeiro, quinta", "14 de janeiro, quarta", "13 de janeiro, terça"];
-  const inTable = (day: string) => spaced(main().getByText(day).closest("tr")?.textContent ?? null);
-  const inSection = (day: string) =>
-    spaced(main().getByRole("heading", { name: day }).parentElement?.textContent ?? null);
+  it.each(["", "?view=ignored", "?view=review"])(
+    "is not said without a search or a filter (%s)",
+    async (address) => {
+      await open(address);
 
-  // On mobile there is no column to tell what the amount is, so it is said to screen readers.
-  it.each([
-    ["desktop", () => {}, inTable, ""],
-    ["mobile", stubMobileViewport, inSection, "Total do dia: "],
-  ])("is in its header, on %s", async (_, viewport, header, label) => {
-    viewport();
-    await open();
+      expect(main().queryByText(/ achou /)).not.toBeInTheDocument();
+    },
+  );
 
-    expect(days.map(header)).toEqual([
-      `15 de janeiro, quinta${label}R$ 510,00`,
-      `14 de janeiro, quarta${label}+R$ 10,00`,
-      "13 de janeiro, terça",
-    ]);
-  });
-
-  it("follows the filters", async () => {
+  it("is of the search, and leaves the total of the month as it is", async () => {
     const user = await open();
 
-    await user.type(main().getByRole("searchbox"), "posto");
-    await waitFor(() => expect(main().queryByText("Mercado Exemplo")).not.toBeInTheDocument());
+    await type(user, "posto");
 
-    expect(inTable("15 de janeiro, quinta")).toBe("15 de janeiro, quintaR$ 210,00");
+    await waitFor(() => expect(found()).toBe("A busca achou 1 lançamento, somando R$ 210,00."));
+    expect(shown()).toBe(january);
+  });
+
+  it("is of every page, not only of the one shown", async () => {
+    api.transactions = Array.from({ length: 30 }, (_, index) =>
+      transaction({ id: `${index}`, amountCents: -100 }),
+    );
+    const user = await open();
+
+    await type(user, "mercado");
+
+    await waitFor(() => expect(found()).toBe("A busca achou 30 lançamentos, somando R$ 30,00."));
+  });
+
+  it("is of the filters, and shows with a plus when more came back than was spent", async () => {
+    api.transactions = [
+      transaction({ categoryId: "category-1", amountCents: 500 }),
+      transaction({ id: "other" }),
+    ];
+    api.categories = [category()];
+    const user = await open();
+
+    await choose(user, "Categoria", "Mercado");
+
+    await waitFor(() => expect(found()).toBe("O filtro achou 1 lançamento, somando +R$ 5,00."));
   });
 
   it.each([
-    ["ignored", "15 de janeiro, quinta"],
-    ["review", "15 de janeiro, quinta"],
-  ])("is not shown in the tab %s, where nothing counts", async (view, day) => {
-    await open(`?view=${view}`);
+    [1, "1 não aparece mais no banco e fica fora da soma."],
+    [2, "2 não aparecem mais no banco e ficam fora da soma."],
+  ])("says what is listed and left out of the sum (%i)", async (gone, left) => {
+    api.transactions = [
+      transaction({ amountCents: -1000 }),
+      ...Array.from({ length: gone }, (_, index) =>
+        transaction({ id: `gone-${index}`, needsReview: true }),
+      ),
+    ];
+    const user = await open();
 
-    expect(inTable(day)).toBe(day);
+    await type(user, "mercado");
+
+    await waitFor(() =>
+      expect(found()).toBe(`A busca achou ${gone + 1} lançamentos, somando R$ 10,00. ${left}`),
+    );
+  });
+
+  it.each([
+    [1, "A busca achou 1 lançamento, que não conta nos totais."],
+    [2, "A busca achou 2 lançamentos, que não contam nos totais."],
+  ])("has no sum in the tab of the ignored (%i)", async (count, text) => {
+    api.transactions = Array.from({ length: count }, (_, index) =>
+      transaction({ id: `${index}`, ignoredReason: "other" }),
+    );
+    const user = await open("?view=ignored");
+
+    await type(user, "mercado");
+
+    await waitFor(() => expect(found()).toBe(text));
+  });
+
+  it("is not said for a filter that the ignored ones do not have", async () => {
+    await open("?view=ignored&category=none&type=installments");
+
+    expect(main().queryByText(/ achou /)).not.toBeInTheDocument();
+  });
+
+  it("is said for the account of the ignored ones", async () => {
+    await open("?view=ignored&account=account-2");
+
+    expect(found()).toBe("O filtro achou 1 lançamento, que não conta nos totais.");
   });
 });

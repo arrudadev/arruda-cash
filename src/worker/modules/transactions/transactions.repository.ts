@@ -106,8 +106,12 @@ export function ofType({ type, commitmentIds }: TypeFilter): SQL {
 
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
+/** Why something is to review. What the bank stopped sending does not count, so it is never `uncategorized`. */
+export type ReviewReason = "missing" | "uncategorized";
+
 export interface TransactionQuery {
   view: "all" | "review" | "ignored";
+  reviewReason?: ReviewReason | undefined;
   /** As `2026-12`. */
   month: string;
   accountId?: string | undefined;
@@ -122,7 +126,7 @@ export interface TransactionQuery {
 
 // The names of the categories and of the accounts are of other modules, which give their IDs in the order of the names.
 export type TransactionOrder = { direction: "asc" | "desc" } & (
-  | { key: "description" | "amount" }
+  | { key: "date" | "description" | "amount" }
   | { key: "category" | "account"; ids: string[] }
 );
 
@@ -217,6 +221,7 @@ export class TransactionsRepository {
     userId: string,
     {
       view,
+      reviewReason,
       month,
       accountId,
       category,
@@ -237,35 +242,20 @@ export class TransactionsRepository {
       category ? inCategory(category) : undefined,
       typeFilter && ofType(typeFilter),
     );
+    const missing = isNotNull(bankTransaction.missingSince);
+    const uncategorized = and(inMonth, inTotals, isNull(transactionCorrection.categoryId));
+    const toReview = reviewReason
+      ? { missing, uncategorized }[reviewReason]
+      : or(missing, uncategorized);
     const views = {
       all: and(inMonth, isNull(transactionCorrection.ignoredReason), filtered),
-      review: and(isNotNull(bankTransaction.missingSince), filtered),
+      review: and(toReview, filtered),
       // Nothing ignored has a category, so filtering by one would always leave it empty.
       ignored: and(inMonth, isNotNull(transactionCorrection.ignoredReason)),
     };
     const listed = and(matches, views[view]);
     // The newest goes first among the equal ones, so that the pages do not repeat or skip any.
     const ordering = order ? [...sortedBy(order), ...newestFirst] : newestFirst;
-    const datesOfPage = this.database
-      .select({ date: bankTransaction.date })
-      .from(bankTransaction)
-      .leftJoin(transactionCorrection, correctionOfTransaction)
-      .where(listed)
-      .orderBy(...ordering)
-      .limit(limit)
-      .offset(offset);
-    // Of the whole day, which the page may show only a part of. A sorted list is not divided by day.
-    const dayTotalsQueries = order
-      ? []
-      : [
-          this.database
-            .select({ date: bankTransaction.date, spentCents: spent })
-            .from(bankTransaction)
-            .leftJoin(transactionCorrection, correctionOfTransaction)
-            .where(and(listed, inTotals, inArray(bankTransaction.date, datesOfPage)))
-            .groupBy(bankTransaction.date)
-            .orderBy(desc(bankTransaction.date)),
-        ];
     const expense = and(inTotals, lt(bankTransaction.amountCents, 0));
     const refund = and(inTotals, gt(bankTransaction.amountCents, 0));
     const ignored = isNotNull(transactionCorrection.ignoredReason);
@@ -274,7 +264,9 @@ export class TransactionsRepository {
       isNull(transactionCorrection.ignoredReason),
     );
 
-    const [items, [counts], any, [summary], dayTotals = []] = await this.database.batch([
+    const listedInTotals = and(views[view], inTotals);
+
+    const [items, [matched], any, [summary]] = await this.database.batch([
       this.database
         .select(listedColumns)
         .from(bankTransaction)
@@ -285,9 +277,20 @@ export class TransactionsRepository {
         .offset(offset),
       this.database
         .select({
-          all: sql<number>`count(*) FILTER (WHERE ${views.all})`,
-          review: sql<number>`count(*) FILTER (WHERE ${views.review})`,
-          ignored: sql<number>`count(*) FILTER (WHERE ${views.ignored})`,
+          // Named, because D1 answers a batch by column name, and two of these may be the same SQL.
+          all: sql<number>`count(*) FILTER (WHERE ${views.all})`.as("all_count"),
+          review: sql<number>`count(*) FILTER (WHERE ${views.review})`.as("review_count"),
+          ignored: sql<number>`count(*) FILTER (WHERE ${views.ignored})`.as("ignored_count"),
+          missing: sql<number>`count(*) FILTER (WHERE ${and(missing, filtered)})`.as(
+            "missing_count",
+          ),
+          spentCents: sql<number>`coalesce(${spent} FILTER (WHERE ${listedInTotals}), 0)`.as(
+            "listed_spent",
+          ),
+          uncounted:
+            sql<number>`count(*) FILTER (WHERE ${and(views[view], not(sql`(${inTotals})`))})`.as(
+              "listed_uncounted",
+            ),
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
@@ -309,12 +312,21 @@ export class TransactionsRepository {
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(and(eq(bankTransaction.userId, userId), inMonth)),
-      ...dayTotalsQueries,
     ]);
+
+    const { spentCents, uncounted, ...counts } = matched ?? {
+      all: 0,
+      review: 0,
+      ignored: 0,
+      missing: 0,
+      spentCents: 0,
+      uncounted: 0,
+    };
 
     return {
       items,
-      counts: counts ?? { all: 0, review: 0, ignored: 0 },
+      counts,
+      found: { spentCents, uncounted },
       hasAny: any.length > 0,
       monthSummary: summary ?? {
         spentCents: 0,
@@ -324,7 +336,6 @@ export class TransactionsRepository {
         ignored: 0,
         review: 0,
       },
-      dayTotals,
     };
   }
 
@@ -701,6 +712,12 @@ export class TransactionsRepository {
 function sortedBy(order: TransactionOrder): SQL[] {
   const towards = order.direction === "asc" ? asc : desc;
   switch (order.key) {
+    case "date":
+      return [
+        towards(bankTransaction.date),
+        towards(bankTransaction.occurredAt),
+        towards(bankTransaction.id),
+      ];
     case "description": {
       const shown = sql`coalesce(${bankTransaction.ownSearchText}, ${bankTransaction.searchText})`;
       return [towards(withoutBlanks(shown))];

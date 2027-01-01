@@ -29,6 +29,17 @@ export function isTransactionType(value: string | null): value is TransactionTyp
   return !!value && Object.hasOwn(transactionTypes, value);
 }
 
+export const reviewReasons = {
+  missing: "Sumiu do banco",
+  uncategorized: "Sem categoria",
+};
+
+export type ReviewReason = keyof typeof reviewReasons;
+
+export function isReviewReason(value: string | null): value is ReviewReason {
+  return !!value && Object.hasOwn(reviewReasons, value);
+}
+
 /** A `null` category takes back both the category and the reason. */
 export type Correction = { categoryId: string | null } | { ignoredReason: IgnoredReason };
 
@@ -49,6 +60,12 @@ export interface Transaction {
 }
 
 export const sortColumns = {
+  date: {
+    label: "Data",
+    numeric: true,
+    labels: { desc: "Mais recentes", asc: "Mais antigos" },
+    defaultDirection: "desc",
+  },
   description: { label: "Descrição" },
   category: { label: "Categoria" },
   account: { label: "Conta" },
@@ -59,6 +76,7 @@ export type SortKey = keyof typeof sortColumns;
 
 export interface TransactionSearch {
   view: View;
+  reviewReason?: ReviewReason;
   month: string;
   page: number;
   pageSize: PageSize;
@@ -82,18 +100,38 @@ export interface MonthSummary {
   review: number;
 }
 
-export interface DayTotal {
-  date: string;
+/** Of everything listed, in every page: the sum of what is in the totals, and how many are not. */
+export interface Found {
   spentCents: number;
+  uncounted: number;
 }
 
 export interface TransactionResults {
   items: Transaction[];
   total: number;
-  counts: { all: number; review: number; ignored: number };
+  /** `missing` is what of the review the bank stopped sending, whatever the reason that is asked for. */
+  counts: { all: number; review: number; ignored: number; missing: number };
+  found: Found;
   hasAny: boolean;
   monthSummary: MonthSummary;
-  dayTotals: DayTotal[];
+}
+
+export type NarrowedBy = "search" | "filter";
+
+/** What narrowed the list down, if anything did. Only the account narrows the ignored ones. */
+export function narrowedBy({
+  view,
+  reviewReason,
+  text,
+  accountId,
+  category,
+  type,
+}: TransactionSearch): NarrowedBy | undefined {
+  if (text) {
+    return "search";
+  }
+  const byCorrection = view !== "ignored" && (category || type);
+  return accountId || byCorrection || reviewReason ? "filter" : undefined;
 }
 
 export const transactionsQueryKey = ["transactions"] as const;
@@ -150,23 +188,10 @@ export function describeMonth({ expenses, refunds, refundCents, ignored, review 
 
   const left = [
     ignored && plural(ignored, "ignorado", "ignorados"),
-    review && `${review} a revisar`,
+    review && `${review} que não ${review === 1 ? "aparece" : "aparecem"} mais no banco`,
   ].filter(Boolean);
   if (!left.length) {
     return counted;
   }
   return `${counted} ${ignored + review === 1 ? "Fica" : "Ficam"} fora ${left.join(" e ")}.`;
-}
-
-export function groupByDay(transactions: Transaction[]) {
-  const days: { date: string; transactions: Transaction[] }[] = [];
-  for (const transaction of transactions) {
-    const last = days.at(-1);
-    if (last?.date === transaction.date) {
-      last.transactions.push(transaction);
-    } else {
-      days.push({ date: transaction.date, transactions: [transaction] });
-    }
-  }
-  return days;
 }

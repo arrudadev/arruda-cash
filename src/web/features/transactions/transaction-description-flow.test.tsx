@@ -294,7 +294,7 @@ describe("when saving fails", () => {
     expect(main().getByRole("button", { name: bank })).toBeInTheDocument();
   });
 
-  it("says that a transaction which can no longer be renamed may be in review", async () => {
+  it("says that a transaction which can no longer be renamed may have left the bank", async () => {
     const user = await openPanel();
     api.fail(rename, 404, "NOT_FOUND");
 
@@ -302,7 +302,7 @@ describe("when saving fails", () => {
     await user.click(save());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Este lançamento não existe mais ou está para revisar.",
+      "Este lançamento não existe mais, ou o banco deixou de mostrá-lo.",
     );
   });
 

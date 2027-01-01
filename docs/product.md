@@ -31,7 +31,8 @@ the month went to everyday spending.
 | refund               | Estorno           | Money back on a card. It lowers what was spent                                      |
 | correction           | Correção          | The category of a transaction, or the reason it does not count                      |
 | ignored              | Ignorado          | A transaction left out of the totals by its correction ("Não contar")               |
-| review               | A revisar         | A saved transaction that the bank stopped sending                                   |
+| review               | A revisar         | What the bank stopped sending, and what has no category in a month                  |
+| missing              | Sumiu do banco    | A saved transaction that the bank stopped sending, which "waits for review" here    |
 | `transaction_rule`   | Regra             | Words that give a category, or a reason not to count, to what is imported           |
 | own description      | Descrição própria | The name the user gave to a transaction                                             |
 | own month            | Conta em          | The month the user chose for a transaction to count in                              |
@@ -92,9 +93,17 @@ scroll away with the page, because the height of a phone is precious.
 
 ### Review
 
-- "A revisar" is only for what the bank stopped sending, and covers every month. A transaction with no category is not
-  there: the filter finds it.
-- Nothing is deleted by itself. The person removes it or keeps it, and until then it does not count and cannot be corrected.
+- "A revisar" has what the bank stopped sending, of every month, and what counts in the open month and has no category.
+  So it has the month picker, and says that what vanished is of every month.
+- What vanished does not count, so it is never also among what has no category, and nothing is listed or counted twice. A
+  filter of the tab, "Motivo", separates the two.
+- Whenever this document says that something waits for review, or is in review, it vanished from the bank. What only has
+  no category counts and can be corrected as anywhere else.
+- Nothing is deleted by itself. The person removes what vanished or keeps it, and until then it does not count and cannot
+  be corrected. One that is kept and has no category stays in the tab, if it is of the open month.
+- One without a category opens the panel of the transaction, and leaves the tab once it has one.
+- The notice above the list of the month is only of what vanished, which changes a total without the person having done
+  anything. What has no category is marked in the list itself.
 
 ### Categories and corrections
 
@@ -145,8 +154,8 @@ what they can still change during the month.
 - It is only done by hand. Nothing moves by itself, neither by a rule nor from a day of the month on.
 - Choosing the month of its date again takes the choice back.
 - It is listed only in the month in which it counts, so that the list adds up to the total, and everything of a month
-  follows it: the list, the counts, the total of the month and of each day, the overview and the commitments. A day of
-  another month may then show in the list, with the total of only what counts there.
+  follows it: the list, the counts, the total of the month, the overview and the commitments. A date of another month may
+  then show in the list.
 - The date that the bank sent does not change, and is the one shown and sorted by. The list marks it, as in "Conta em
   janeiro", with the year when the two months are half a year apart or more.
 - Installments may be moved too, one at a time, so a month may have two of the same purchase. The last month told for a
@@ -173,8 +182,11 @@ what they can still change during the month.
 ### Totals
 
 - What was spent is expenses less refunds, only from bank transactions. It may be negative, shown with a `+`.
-- The total of the month does not follow search, filters, tab or page. The total of a day follows them, except the page.
+- The total of the month does not follow search, filters, tab or page.
 - What is ignored or in review does not count.
+- With a search or a filter, the list of transactions says how many were found and their sum, of the whole result and
+  not only of the page, as the commitments do. The sum follows the rules above, so it says how many listed ones are left
+  out of it, or the screen would look wrong. In "Ignorados", where nothing counts, there is no sum, only how many.
 
 ### Overview
 
@@ -215,9 +227,10 @@ what they can still change during the month.
 - "Maiores gastos" has the 5 biggest expenses of the month, and no refund. A purchase that was refunded stays, because
   matching the two would be a guess, and each installment has its own amount. A row opens the panel of the transaction,
   and "Ver todos" the list of the month from the biggest amount.
-- "Sem categoria", among the categories and in the notice, counts what is in the totals of the month. The list of
-  Lançamentos that they lead to may also show one that waits for review, and that difference is accepted.
-- What is to review is of every month, like its tab.
+- "Sem categoria", among the categories, counts what is in the totals of the month. The list of Lançamentos that it
+  leads to may also show one that waits for review, and that difference is accepted.
+- The notice says how many are to review, those without category in the month and those that vanished, of any, and opens
+  "A revisar" in the open month, so its number is the one of the tab.
 - Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
   nothing keeps the three totals, and says so instead of the panels. It has no notice of what is pending, even when
   something waits for review.
@@ -229,16 +242,18 @@ what they can still change during the month.
 
 - What is ignored is listed only in the "Ignorados" tab, because by default the person does not want to see it. The
   first tab has the other transactions of the month and is called "Gastos", as "Todos" would not be true of it. The tab
-  of what is to review still has everything that waits, ignored or not, or one of them could not be answered.
+  of what is to review still has everything that vanished, ignored or not, or one of them could not be answered.
 - The list has a filter by type: "Tudo", "Dia a dia", "Compromissos", "Só parcelas" and "Sem parcelas". "Dia a dia" and
   "Compromissos" split the list by the [everyday spending](#everyday-spending), and the other two by the installments
   alone. It joins the other filters, and the total of the month does not follow it. What waits for review is listed by it
   too, although it does not count, as with "Sem categoria".
-- Search only looks inside the open month.
-- With a sort, the list is not divided by day and has no day totals.
+- Search only looks inside the open month, and in "A revisar" also in what vanished from any.
+- The list is one, with the date of each transaction in a column, or in the second line on mobile. It is not divided
+  by day, which looked cluttered, so there is no total of each day. It goes from the newest to the oldest, and the date
+  sorts it like the other columns.
 - A category filter or sort has no effect in "Ignorados", where nothing has a category, and neither has the filter by
   type. They stay in the address and come back in the other tabs.
-- Between 768 and 1023 px the account column is hidden, and there is no control to sort by it.
+- Between 768 and 1023 px the date and the account are under the description, and there is no control to sort by them.
 
 ### Commitments
 

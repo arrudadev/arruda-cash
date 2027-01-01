@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "@/routes";
 import { account, bank, overview } from "../../../../test/web/accounts-fixtures";
 import { waysToDismiss } from "../../../../test/web/accounts-screen";
+import { category } from "../../../../test/web/categories-fixtures";
 import { fakeApi } from "../../../../test/web/fake-api";
 import { renderRouter } from "../../../../test/web/render-app";
 import { syncStatus } from "../../../../test/web/sync-fixtures";
@@ -101,7 +102,7 @@ describe("transactions list", () => {
     expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
-  it("groups by day and shows the account, the amount and what each one is", async () => {
+  it("shows the date, the account, the amount and what each one is", async () => {
     api.overview = overview({
       banks: [
         bank({
@@ -119,24 +120,22 @@ describe("transactions list", () => {
     ];
     await open();
 
-    const [, first, second] = screen.getAllByRole("rowgroup").map((group) => within(group));
-    expect(first?.getByRole("rowheader")).toHaveTextContent("15 de janeiro, quinta");
-    expect(second?.getByRole("rowheader")).toHaveTextContent("14 de janeiro, quarta");
-    expect(first?.getAllByRole("row")).toHaveLength(3);
     const cells = (description: string) =>
       within(row(description) as HTMLElement)
         .getAllByRole("cell")
         .map((cell) => cell.textContent?.replace(/\s/g, " "));
-    // The account is also under the description, for the widths that have no column for it.
+    // The date and the account are also under the description, for the widths that have no column for them.
     expect(cells("Mercado Exemplo")).toEqual([
-      "Mercado Exemplo3 de 10Cartão 0000",
+      "15/01",
+      "Mercado Exemplo3 de 1015/01, Cartão 0000",
       "Sem categoria",
       "Cartão 0000",
       "−R$ 341,17",
       "",
     ]);
-    expect(cells("Loja Exemplo")[0]).toBe("Loja ExemploEstornoCartão 0000");
-    expect(cells("Padaria")[2]).toBe("Dia a dia");
+    expect(cells("Loja Exemplo")[1]).toBe("Loja ExemploEstorno15/01, Cartão 0000");
+    expect(cells("Padaria")[0]).toBe("14/01");
+    expect(cells("Padaria")[3]).toBe("Dia a dia");
   });
 
   it("shows items instead of a table on mobile", async () => {
@@ -144,8 +143,10 @@ describe("transactions list", () => {
     await open();
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(main().getByRole("heading", { level: 2 })).toHaveTextContent("15 de janeiro, quinta");
-    expect(row("Mercado Exemplo")).toHaveTextContent("Mercado ExemploSem categoria−R$ 341,17");
+    expect(main().queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(row("Mercado Exemplo")).toHaveTextContent(
+      "Mercado Exemplo15/01, Sem categoria−R$ 341,17",
+    );
     expect(monthButton()).toHaveTextContent("janeiro de 2026");
   });
 
@@ -749,24 +750,29 @@ describe("transactions to review", () => {
     return within(await screen.findByRole("dialog", { name: description }));
   }
 
-  it("points them out and shows the ones of every month", async () => {
+  const notice = (count: number) =>
+    count === 1
+      ? "1 lançamento não aparece mais no banco"
+      : `${count} lançamentos não aparecem mais no banco`;
+
+  it("points out what vanished and shows the ones of every month", async () => {
     const user = await open("?month=2026-01");
     expect(main().getByRole("tab", { name: "Gastos 2" })).toHaveAttribute("aria-selected", "true");
-    expect(main().getByText("2 lançamentos para revisar")).toBeInTheDocument();
+    expect(main().getByText(notice(2))).toBeInTheDocument();
     expect(row("Assinatura")).toHaveTextContent("Não aparece mais no banco");
     expect(row("Mercado Exemplo")).not.toHaveTextContent("Não aparece mais no banco");
 
     await user.click(main().getByRole("button", { name: "Revisar" }));
 
     expect(await screen.findByText("Hotel")).toBeInTheDocument();
-    expect(main().getByText("2 de agosto de 2025, sábado")).toBeInTheDocument();
+    expect(row("Hotel")).toHaveTextContent("02/08/2025");
     expect(main().getByRole("tab", { name: "A revisar 2" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    expect(main().queryByRole("button", { name: /^Mês/ })).not.toBeInTheDocument();
-    expect(main().queryByText("2 lançamentos para revisar")).not.toBeInTheDocument();
-    expect(address()).toBe("?month=2026-01&view=review");
+    expect(main().queryByText("Mercado Exemplo")).not.toBeInTheDocument();
+    expect(main().queryByText(notice(2))).not.toBeInTheDocument();
+    expect(address()).toBe("?month=2026-01&view=review&reason=missing");
 
     await user.click(main().getByRole("tab", { name: /^Gastos/ }));
     expect(await screen.findByText("Mercado Exemplo")).toBeInTheDocument();
@@ -786,7 +792,7 @@ describe("transactions to review", () => {
       path: "/api/transactions/gone/keep",
       body: undefined,
     });
-    expect(main().getByText("1 lançamento para revisar")).toBeInTheDocument();
+    expect(main().getByText(notice(1))).toBeInTheDocument();
     expect(row("Assinatura")).not.toHaveTextContent("Não aparece mais no banco");
   });
 
@@ -797,7 +803,7 @@ describe("transactions to review", () => {
     await dismiss(user);
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(main().getByText("2 lançamentos para revisar")).toBeInTheDocument();
+    expect(main().getByText(notice(2))).toBeInTheDocument();
   });
 
   it("removes one only after confirming", async () => {
@@ -825,7 +831,11 @@ describe("transactions to review", () => {
 
   it.each([
     [500, "INTERNAL_ERROR", "Não foi possível concluir a operação. Tente novamente."],
-    [404, "NOT_FOUND", "Este lançamento não está mais para revisar."],
+    [
+      404,
+      "NOT_FOUND",
+      "O banco voltou a mostrar este lançamento, ou ele já foi mantido ou removido.",
+    ],
   ])("says why it could not keep or remove: %i", async (status, code, text) => {
     api.fail("POST /api/transactions/gone/keep", status, code);
     api.fail("DELETE /api/transactions/gone", status, code);
@@ -844,8 +854,15 @@ describe("transactions to review", () => {
   it("goes to the page before when the last page empties", async () => {
     api.transactions = [
       ...transactions(25, { needsReview: true }),
-      transaction({ id: "gone", description: "Assinatura", needsReview: true }),
+      // With a category, so that keeping it takes it out of the review.
+      transaction({
+        id: "gone",
+        description: "Assinatura",
+        needsReview: true,
+        categoryId: "category-1",
+      }),
     ];
+    api.categories = [category()];
     const user = await open("?view=review&page=2");
     const panel = await openPanel(user);
 
@@ -862,9 +879,186 @@ describe("transactions to review", () => {
   });
 
   it("says when there is nothing left", async () => {
-    api.transactions = [transaction()];
+    api.transactions = [transaction({ categoryId: "category-1" })];
+    api.categories = [category()];
     await open("?view=review");
 
     expect(main().getByText("Nada para revisar")).toBeInTheDocument();
+    expect(
+      main().getByText(
+        "Aparecem aqui os lançamentos sem categoria de janeiro de 2026 e os que o banco deixar de mostrar, de qualquer mês.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("what has no category in the review", () => {
+  beforeEach(() => {
+    api.categories = [category()];
+    api.transactions = [
+      transaction({ id: "loose", description: "Padaria" }),
+      transaction({ id: "done", description: "Mercado", categoryId: "category-1" }),
+      transaction({ id: "out", description: "Fatura", ignoredReason: "card_bill" }),
+      transaction({ id: "gone", description: "Assinatura", needsReview: true }),
+      transaction({ id: "december", description: "Cinema", date: "2025-12-10" }),
+      transaction({ id: "old", description: "Hotel", date: "2025-08-02", needsReview: true }),
+    ];
+  });
+
+  const listed = () =>
+    main()
+      .queryAllByRole("button", { name: /^(Padaria|Mercado|Fatura|Assinatura|Cinema|Hotel)$/ })
+      .map((button) => button.textContent);
+  const shows = (...descriptions: string[]) =>
+    waitFor(() => expect(listed()).toEqual(descriptions));
+  const reviewTab = (count: number) => main().getByRole("tab", { name: `A revisar ${count}` });
+
+  it("is listed with what vanished, only of the open month, each one once", async () => {
+    await open("?view=review");
+
+    expect(listed()).toEqual(["Padaria", "Assinatura", "Hotel"]);
+    expect(reviewTab(3)).toBeInTheDocument();
+    expect(
+      main().getByText(
+        "Sem categoria em janeiro, e o que o banco deixou de mostrar, de qualquer mês.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("follows the month, and what vanished does not", async () => {
+    const user = await open("?view=review");
+
+    const months = await openMonths(user);
+    await user.click(months.getByRole("button", { name: "Ano anterior" }));
+    await user.click(months.getByRole("button", { name: "dezembro de 2025" }));
+
+    await shows("Assinatura", "Cinema", "Hotel");
+    expect(address()).toBe("?view=review&month=2025-12");
+    expect(searches().at(-1)).toMatchObject({ view: "review", month: "2025-12" });
+  });
+
+  it.each([
+    [
+      "Sumiu do banco",
+      "missing",
+      ["Assinatura", "Hotel"],
+      "O que o banco deixou de mostrar, de qualquer mês.",
+      "O filtro achou 2 lançamentos, que não contam nos totais.",
+    ],
+    [
+      "Sem categoria",
+      "uncategorized",
+      ["Padaria"],
+      "O que conta em janeiro e está sem categoria.",
+      "O filtro achou 1 lançamento, somando R$ 341,17.",
+    ],
+  ])("can be narrowed to %s", async (option, reason, expected, explanation, found) => {
+    const user = await open("?view=review");
+
+    await choose(user, "Motivo", option);
+
+    await shows(...expected);
+    expect(address()).toBe(`?view=review&reason=${reason}`);
+    expect(searches().at(-1)).toMatchObject({ reviewReason: reason });
+    expect(reviewTab(expected.length)).toBeInTheDocument();
+    expect(main().getByText(explanation)).toBeInTheDocument();
+    expect(
+      main()
+        .getByText(/ achou /)
+        .textContent?.replace(/\s/g, " "),
+    ).toBe(found);
+
+    await choose(user, "Motivo", "Tudo a revisar");
+    await shows("Padaria", "Assinatura", "Hotel");
+    expect(address()).toBe("?view=review");
+  });
+
+  it("narrows only the review, and comes back to it", async () => {
+    const user = await open("?view=review&reason=missing");
+
+    await user.click(main().getByRole("tab", { name: /^Gastos/ }));
+    await shows("Padaria", "Mercado", "Assinatura");
+
+    expect(searches().at(-1)).not.toHaveProperty("reviewReason");
+    expect(screen.queryByRole("combobox", { name: "Motivo" })).not.toBeInTheDocument();
+    await user.click(main().getByRole("tab", { name: /^A revisar/ }));
+    await shows("Assinatura", "Hotel");
+  });
+
+  it("forgets a reason in the address that there is not", async () => {
+    await open("?view=review&reason=other");
+
+    expect(searches().at(-1)).not.toHaveProperty("reviewReason");
+  });
+
+  it("opens in the panel of the transaction, and leaves once it has a category", async () => {
+    const user = await open("?view=review");
+
+    await user.click(main().getByRole("button", { name: "Padaria" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Padaria" }));
+    expect(panel.queryByRole("button", { name: "Manter" })).not.toBeInTheDocument();
+    await user.click(panel.getByRole("combobox", { name: "Categoria" }));
+    await user.click(await screen.findByRole("option", { name: "Mercado" }));
+    await user.click(panel.getByRole("button", { name: "Salvar" }));
+
+    await shows("Assinatura", "Hotel");
+    expect(reviewTab(2)).toBeInTheDocument();
+  });
+
+  it("stays when a vanished one without it is kept", async () => {
+    const user = await open("?view=review");
+
+    await user.click(main().getByRole("button", { name: "Assinatura" }));
+    await user.click(await screen.findByRole("button", { name: "Manter" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(row("Assinatura")).not.toHaveTextContent("Não aparece mais no banco"),
+    );
+    expect(reviewTab(3)).toBeInTheDocument();
+  });
+
+  it("has no notice above the list, which is only of what vanished", async () => {
+    api.transactions = [transaction()];
+    await open();
+
+    expect(main().getByRole("tab", { name: "A revisar 1" })).toBeInTheDocument();
+    expect(main().queryByText(/não aparece/)).not.toBeInTheDocument();
+    expect(main().queryByRole("button", { name: "Revisar" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["missing", "Nada sumiu do banco"],
+    ["uncategorized", "Nada sem categoria em janeiro de 2026"],
+  ])("says when there is nothing of what is %s", async (reason, title) => {
+    api.transactions = [transaction({ categoryId: "category-1" })];
+    const user = await open(`?view=review&reason=${reason}`);
+
+    expect(main().getByText(title)).toBeInTheDocument();
+    await user.click(main().getByRole("button", { name: "Limpar filtros" }));
+
+    expect(await main().findByText("Nada para revisar")).toBeInTheDocument();
+    expect(address()).toBe("?view=review");
+  });
+
+  it("says when there is nothing with the reason and another filter", async () => {
+    await open("?view=review&reason=missing&category=category-1");
+
+    expect(main().getByText("Nenhum lançamento com esses filtros")).toBeInTheDocument();
+    expect(main().getByText("Nada na revisão.")).toBeInTheDocument();
+  });
+
+  it("is narrowed in the filters on a phone, as one of them", async () => {
+    stubMobileViewport();
+    const user = await open("?view=review");
+    expect(monthButton()).toBeInTheDocument();
+
+    await user.click(main().getByRole("button", { name: "Filtrar" }));
+    const drawer = within(await screen.findByRole("dialog", { name: "Filtrar lançamentos" }));
+    await choose(user, "Motivo", "Sumiu do banco");
+    await user.click(await drawer.findByRole("button", { name: "Ver 2 lançamentos" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(main().getByRole("button", { name: "Filtrar, 1 ativo" })).toBeInTheDocument();
   });
 });

@@ -60,7 +60,11 @@ const descriptions = () =>
   main()
     .getAllByRole("button", { name: /^(Mercado|Padaria|Farmácia)/ })
     .map((button) => button.textContent);
-const dayHeadings = () => main().queryAllByText(/^\d+ de janeiro, /);
+const dates = () =>
+  main()
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("cell")[0]?.textContent);
 
 async function choose(user: UserEvent, field: string, option: string) {
   await user.click(screen.getByRole("combobox", { name: field }));
@@ -73,10 +77,9 @@ async function openFilters(user: UserEvent) {
 }
 
 describe("sorting the transactions on a desktop", () => {
-  it("sorts on the first click, inverts on the second and goes back to the days on the third", async () => {
+  it("sorts on the first click, inverts on the second and goes back to the newest on the third", async () => {
     const user = await open();
-    expect(dayHeadings()).toHaveLength(3);
-    expect(main().queryByRole("columnheader", { name: "Data" })).not.toBeInTheDocument();
+    expect(header("Data")).toHaveAttribute("aria-sort", "descending");
 
     await user.click(sortButton("Valor"));
     await loaded();
@@ -98,8 +101,37 @@ describe("sorting the transactions on a desktop", () => {
 
     expect(address()).toBe("");
     expect(header("Valor")).not.toHaveAttribute("aria-sort");
-    expect(dayHeadings()).toHaveLength(3);
-    expect(main().queryByRole("columnheader", { name: "Data" })).not.toBeInTheDocument();
+    expect(header("Data")).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("goes from the newest to the oldest by date and back, without an order in between", async () => {
+    const user = await open();
+
+    await user.click(sortButton("Data"));
+    await loaded();
+
+    expect(lastSearch()).toMatchObject({ sort: { key: "date", direction: "asc" } });
+    expect(address()).toBe("?sort=date&order=asc");
+    expect(header("Data")).toHaveAttribute("aria-sort", "ascending");
+
+    await user.click(sortButton("Data"));
+    await loaded();
+
+    expect(address()).toBe("");
+    expect(header("Data")).toHaveAttribute("aria-sort", "descending");
+    expect(dates()).toEqual(["15/01", "14/01", "13/01"]);
+  });
+
+  it("goes back to the newest by date from the sort by another column", async () => {
+    const user = await open("?sort=amount&order=desc");
+    expect(header("Data")).not.toHaveAttribute("aria-sort");
+
+    await user.click(sortButton("Data"));
+    await loaded();
+
+    expect(address()).toBe("");
+    expect(header("Data")).toHaveAttribute("aria-sort", "descending");
+    expect(header("Valor")).not.toHaveAttribute("aria-sort");
   });
 
   it.each([
@@ -116,19 +148,17 @@ describe("sorting the transactions on a desktop", () => {
     expect(header(name)).toHaveAttribute("aria-sort", "ascending");
   });
 
-  it("shows one list with the date of each one, without day totals", async () => {
-    await open("?sort=amount&order=desc");
+  it.each(["", "?sort=amount&order=desc"])(
+    "has one list, with the date of each one in a column (%s)",
+    async (sorted) => {
+      await open(sorted);
 
-    expect(dayHeadings()).toHaveLength(0);
-    // The header and the body.
-    expect(main().getAllByRole("rowgroup")).toHaveLength(2);
-    expect(main().getAllByRole("row")).toHaveLength(4);
-    expect(header("Data")).toBeInTheDocument();
-    expect(within(header("Data")).queryByRole("button")).not.toBeInTheDocument();
-    const [, first] = main().getAllByRole("row");
-    expect(first).toHaveTextContent("13/01");
-    expect(first).toHaveTextContent("Farmácia");
-  });
+      // The header and the body.
+      expect(main().getAllByRole("rowgroup")).toHaveLength(2);
+      expect(main().queryByRole("rowheader")).not.toBeInTheDocument();
+      expect(dates().toSorted()).toEqual(["13/01", "14/01", "15/01"]);
+    },
+  );
 
   it("shows the year of a date that is not of this one", async () => {
     api.transactions = [transaction({ date: "2025-12-30", needsReview: true })];
@@ -138,15 +168,14 @@ describe("sorting the transactions on a desktop", () => {
     expect(main().getAllByText("30/12/2025").length).toBeGreaterThan(0);
   });
 
-  it("keeps the days of the list on the screen until the sorted one arrives", async () => {
+  it("keeps the list on the screen until the sorted one arrives", async () => {
     const user = await open();
     api.respond("POST /api/transactions/search", () => new Promise<Response>(() => {}));
 
     await user.click(sortButton("Valor"));
 
     expect(header("Valor")).toHaveAttribute("aria-sort", "descending");
-    expect(dayHeadings()).toHaveLength(3);
-    expect(main().queryByRole("columnheader", { name: "Data" })).not.toBeInTheDocument();
+    expect(descriptions()).toEqual(["Mercado", "Padaria", "Farmácia"]);
   });
 
   it("goes back to the first page when the sort changes", async () => {
@@ -197,7 +226,8 @@ describe("sorting the transactions on a desktop", () => {
   });
 
   it.each([
-    "?sort=date&order=asc",
+    "?sort=date&order=desc",
+    "?sort=month&order=asc",
     "?sort=amount&order=up",
     "?sort=amount",
     "?order=asc",
@@ -206,7 +236,7 @@ describe("sorting the transactions on a desktop", () => {
     await open(typed);
 
     expect(lastSearch()).not.toHaveProperty("sort");
-    expect(dayHeadings()).toHaveLength(3);
+    expect(header("Data")).toHaveAttribute("aria-sort", "descending");
   });
 
   it("does not sort the ignored ones by category", async () => {
@@ -217,7 +247,6 @@ describe("sorting the transactions on a desktop", () => {
     expect(lastSearch()).not.toHaveProperty("sort");
     expect(within(header("Categoria")).queryByRole("button")).not.toBeInTheDocument();
     expect(sortButton("Descrição")).toBeInTheDocument();
-    expect(dayHeadings()).toHaveLength(1);
   });
 });
 
@@ -242,6 +271,7 @@ describe("sorting the transactions on a phone", () => {
     const options = await screen.findAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
       "Mais recentes",
+      "Mais antigos",
       "Descrição: A a Z",
       "Descrição: Z a A",
       "Categoria: A a Z",
@@ -253,19 +283,32 @@ describe("sorting the transactions on a phone", () => {
     ]);
   });
 
-  it("shows one list with the date of each one, without counting as a filter", async () => {
+  it("has one list, with the date of each one under its name", async () => {
+    await open();
+
+    expect(main().getAllByRole("list")).toHaveLength(1);
+    expect(main().getAllByRole("listitem")[0]).toHaveTextContent("Mercado15/01, Sem categoria");
+  });
+
+  it("sorts without counting as a filter", async () => {
     const user = await open();
-    expect(main().getAllByRole("list")).toHaveLength(3);
 
     await sortIn(user, "Maior valor");
 
     expect(lastSearch()).toMatchObject({ sort: { key: "amount", direction: "desc" } });
-    expect(dayHeadings()).toHaveLength(0);
-    expect(main().getAllByRole("list")).toHaveLength(1);
-    expect(main().getAllByRole("listitem")[0]).toHaveTextContent(/Farmácia.*13\/01/);
+    expect(main().getAllByRole("listitem")[0]).toHaveTextContent("Farmácia13/01");
     expect(main().getByRole("button", { name: "Filtrar" })).toBeInTheDocument();
     const drawer = await openFilters(user);
     expect(drawer.getByRole("button", { name: "Limpar filtros" })).toBeDisabled();
+  });
+
+  it("sorts from the oldest", async () => {
+    const user = await open();
+
+    await sortIn(user, "Mais antigos");
+
+    expect(lastSearch()).toMatchObject({ sort: { key: "date", direction: "asc" } });
+    expect(address()).toBe("?sort=date&order=asc");
   });
 
   it("keeps the sort when the filters are cleared", async () => {
@@ -278,13 +321,13 @@ describe("sorting the transactions on a phone", () => {
     expect(address()).toBe("?sort=amount&order=asc");
   });
 
-  it("goes back to the days", async () => {
+  it("goes back to the newest", async () => {
     const user = await open("?sort=amount&order=desc");
 
     await sortIn(user, "Mais recentes");
 
     expect(address()).toBe("");
-    expect(dayHeadings()).toHaveLength(3);
+    expect(lastSearch()).not.toHaveProperty("sort");
   });
 
   it("has no order by category for the ignored ones", async () => {
