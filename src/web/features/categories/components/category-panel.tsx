@@ -98,7 +98,7 @@ export function CategoryPanel({ category, open, onClose, onCreated }: CategoryPa
         <SwitchField
           name="commitment"
           label="É compromisso"
-          description="O que está nela não entra no dia a dia, em nenhum mês."
+          description="O que está nela conta nos gastos fixos, e não nos variáveis, em todos os meses."
           defaultChecked={category?.commitment ?? false}
         />
         {category && (

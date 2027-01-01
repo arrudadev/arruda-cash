@@ -58,6 +58,7 @@ beforeAll(async () => {
 describe("commitments routes", () => {
   it.each([
     ["GET", "?month=2027-01"],
+    ["GET", "/months?from=2027-01&until=2027-12"],
     ["POST", ""],
     ["PATCH", `/${crypto.randomUUID()}`],
     ["DELETE", `/${crypto.randomUUID()}`],
@@ -65,6 +66,54 @@ describe("commitments routes", () => {
     const response = await call({ id: "", cookie: "" }, method, path);
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe("GET /api/commitments/months", () => {
+  async function totalsOf(person: Person, query: string) {
+    return call(person, "GET", `/months?${query}`);
+  }
+
+  it.each([
+    "",
+    "from=2027-01",
+    "until=2027-01",
+    "from=2027-1&until=2027-02",
+    "from=2027-02&until=2027-01",
+    "from=2027-01&until=2028-02",
+  ])("refuses %j", async (query) => {
+    const response = await totalsOf(ana, query);
+
+    expect(response.status).toBe(400);
+  });
+
+  it("totals the months of who asks, and nothing else", async () => {
+    const cida = await signIn("cida@example.com");
+    await add(cida, { amountCents: 4490, startMonth: "2027-02" });
+    await createInstallment(cida.id);
+
+    const response = await totalsOf(cida, "from=2027-01&until=2027-02");
+    const ofAnother = await totalsOf(bia, "from=2027-01&until=2027-02");
+
+    await expect(response.json()).resolves.toEqual({
+      months: [
+        { month: "2027-01", billsCents: 0, installmentsCents: 8990 },
+        { month: "2027-02", billsCents: 4490, installmentsCents: 0 },
+      ],
+    });
+    await expect(ofAnother.json()).resolves.toEqual({
+      months: [
+        { month: "2027-01", billsCents: 0, installmentsCents: 0 },
+        { month: "2027-02", billsCents: 0, installmentsCents: 0 },
+      ],
+    });
+  });
+
+  it("takes as many as thirteen months", async () => {
+    const response = await totalsOf(ana, "from=2027-01&until=2028-01");
+    const { months } = (await response.json()) as { months: unknown[] };
+
+    expect(months).toHaveLength(13);
   });
 });
 

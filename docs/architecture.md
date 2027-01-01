@@ -324,11 +324,12 @@ overlap. A `reviewReason`, `missing` or `uncategorized`, narrows it to one of th
   above the list of the month, which is only of what vanished.
 - The overview needs nothing of this: it already totals what has no category, and counts what vanished, and adds the two.
 
-### Everyday spending
+### Fixed and variable spending
 
 A category has a `commitment` flag, and nothing about it is stored in the transactions, so changing it changes every month
 at once. `ofType`, in `TransactionsRepository`, is the one definition of what is a commitment: an installment, or what is
-in one of the marked categories. The list and the [overview](#overview) both take it from there.
+in one of the marked categories. The list and the [overview](#overview) both take it from there. The code calls the fixed
+spending `commitments` and the variable one `everyday`.
 
 - `categories` owns the flag, so `transactions` asks `CategoriesService.listCommitmentIds`, and the repository receives the
   IDs in one JSON parameter.
@@ -378,6 +379,9 @@ count in what is committed too.
 - The total of the month counts every commitment and installment, whatever the tab. The month and the tab are in the
   address of the page, and the amounts of the commitments only go in request bodies.
 - A change in the transactions also invalidates the commitments in the web app, through `refresh.ts`, of `transactions`.
+- `GET /api/commitments/months?from=&until=` totals each month of a period of at most 13, apart for the installments and
+  for the rest, for the chart of the [overview](#overview). It reads each side in one query, with the same conditions as a
+  month of the list, which a test compares. The months that have nothing are filled in the service.
 
 ### Overview
 
@@ -385,29 +389,37 @@ count in what is committed too.
 `transactions`, which owns the tables, and reads them in one batch, so that its numbers agree with each other.
 
 - The repository totals each category, in the month and in the one before, of everything and of the
-  [everyday spending](#everyday-spending). The service sums those into the totals, which therefore cannot disagree with
-  the categories, and are the ones of the [list of transactions](#totals).
-- With `type=everyday`, the categories, the months, the accounts and the biggest expenses are only of the everyday
-  spending, while the totals of everything stay. The count of each month is always of everything, so that the history
-  starts in the same month either way.
+  [variable spending](#fixed-and-variable-spending). The service sums those into the totals, which therefore cannot
+  disagree with the categories, and are the ones of the [list of transactions](#totals). The fixed spending is the
+  difference between the two, so that they always add up.
+- With `type=everyday` or `type=commitments`, the categories, the months and the accounts are only of that side, while
+  the three totals stay. The count of each month is always of everything, so that the history starts in the same month
+  either way.
 - It also totals each account of the month and each of the twelve months that end in `until`, all grouped in SQL with
-  the same condition as the totals. The service adds the months with nothing, so there are always twelve.
+  the same condition as the totals. The service adds the months with nothing.
+- The [first month](#first-month) is read by the service. With one, the month before it is not asked for, and the history
+  neither asks for the months before it nor sends them, but for the open one. The answer tells it in `importStart`, so
+  that the web app hides what would compare.
 - The web app works out `until`, so that the server does not depend on the clock. It goes from `month` to 11 months
   after it, and is `month` when missing, because the app left open during a deploy does not send it.
-- The biggest expenses come as the items of the [list of transactions](#totals), built by the same function, so the web
-  app shows them with the same row and opens them in the same panel.
-- It sends the IDs of the categories, not their names or colors, which the web app already has.
+- `biggest` is always empty. The app left open during a deploy still reads it, from when the page listed the biggest
+  expenses.
+- It sends the IDs of the categories and of the accounts, not their names or colors, which the web app already has. The
+  web app also adds the accounts that are on and have nothing.
 - What is committed comes from [`GET /api/commitments`](#commitments), and the web app puts the two side by side, so
   `transactions` still does not know `commitments`. The page dims while either one loads another month.
 - The panel of a category or of an account lists with `POST /api/transactions/search`, in pages of 100 that add up, and
   takes its total from the row, so it has no endpoint of its own. The list also has what waits for review, which the web
   app leaves out. Its query is under the key of the transactions, so a correction loads it again.
+- The chart of commitments asks [`GET /api/commitments/months`](#commitments), only when it is chosen. The web app works
+  out the period from the open month, the current one and `importStart`, with one month before the first bar to compare
+  it with. An open month from before the first one takes its amount from the commitments already loaded.
 - The bars are HTML elements with the colors of the theme, as a chart library would weigh on the start page. Each amount
   is also written, so the bars are hidden from screen readers.
-- The three totals, the rows of the categories, and the pair of the accounts and the biggest expenses, change with a
-  container query and not with `md`, because the sidebar takes a width that the screen does not tell.
-- The month and the type are in the address, and the end of the history is not, as it follows from the month. A change
-  in the transactions invalidates the overview, through `refresh.ts`.
+- The two totals and the rows change with a container query and not with `md`, because the sidebar takes a width that
+  the screen does not tell.
+- The month and the type are in the address, and the end of the history is not, as it follows from the month. Which
+  accounts are listed, and which chart is shown, are state of the page. A change in the transactions invalidates the overview, through `refresh.ts`.
 
 ### Synchronizing
 

@@ -1,4 +1,5 @@
 import type { InstallmentsService } from "@worker/modules/transactions/installments.service";
+import { addMonths, monthsBetween } from "@worker/modules/transactions/months";
 import type { ListedTransaction } from "@worker/modules/transactions/transactions.service";
 import { NotFoundError } from "@worker/platform/http/app-error";
 import type { Commitment, CommitmentData, CommitmentsRepository } from "./commitments.repository";
@@ -7,6 +8,12 @@ export interface MonthCommitments {
   hasAny: boolean;
   items: Commitment[];
   installments: ListedTransaction[];
+}
+
+export interface CommittedMonth {
+  month: string;
+  billsCents: number;
+  installmentsCents: number;
 }
 
 export class CommitmentsService {
@@ -22,6 +29,25 @@ export class CommitmentsService {
       this.installments.listByMonth(userId, month),
     ]);
     return { hasAny, items: items.sort(byDueDayAndName), installments };
+  }
+
+  async totals(userId: string, first: string, last: string): Promise<CommittedMonth[]> {
+    const [items, installments] = await Promise.all([
+      this.repository.listByPeriod(userId, first, last),
+      this.installments.totalByMonth(userId, first, last),
+    ]);
+    return Array.from({ length: monthsBetween(first, last) + 1 }, (_, index) => {
+      const month = addMonths(first, index);
+      return {
+        month,
+        billsCents: items
+          .filter(
+            ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
+          )
+          .reduce((total, { amountCents }) => total + amountCents, 0),
+        installmentsCents: installments.find((total) => total.month === month)?.amountCents ?? 0,
+      };
+    });
   }
 
   async create(userId: string, data: CommitmentData) {

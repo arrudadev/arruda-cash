@@ -17,8 +17,8 @@ export const ignoredReasons = {
 export type IgnoredReason = keyof typeof ignoredReasons;
 
 export const transactionTypes = {
-  everyday: "Dia a dia",
-  commitments: "Compromissos",
+  everyday: "Variáveis",
+  commitments: "Fixos",
   installments: "Só parcelas",
   no_installments: "Sem parcelas",
 };

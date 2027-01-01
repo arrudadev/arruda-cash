@@ -6,3 +6,5 @@ export const transactionTypes = [
 ] as const;
 
 export type TransactionType = (typeof transactionTypes)[number];
+
+export type SpendingType = Extract<TransactionType, "everyday" | "commitments">;

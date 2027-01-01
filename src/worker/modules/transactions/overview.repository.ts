@@ -1,11 +1,10 @@
 import type { Database } from "@worker/platform/database/database";
-import { and, asc, count, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, count, eq, isNotNull, or, sql } from "drizzle-orm";
+import type { SpendingType } from "./transaction-types";
 import {
   correctionOfTransaction,
   countedIn,
   inTotals,
-  listedColumns,
-  newestFirst,
   ofType,
   spent,
 } from "./transactions.repository";
@@ -14,17 +13,15 @@ import { bankTransaction, transactionCorrection } from "./transactions.schema";
 /** Months as `2026-12`. */
 export interface Period {
   month: string;
-  previousMonth: string;
-  firstMonth: string;
+  previousMonth: string | undefined;
+  historyStart: string;
   until: string;
 }
 
 export interface Shown {
   commitmentIds: string[];
-  everydayOnly: boolean;
+  type?: SpendingType | undefined;
 }
-
-export const biggestShown = 5;
 
 export class OverviewRepository {
   constructor(private readonly database: Database) {}
@@ -32,16 +29,16 @@ export class OverviewRepository {
   // One batch, so that the numbers agree with each other.
   async read(
     userId: string,
-    { month, previousMonth, firstMonth, until }: Period,
-    { commitmentIds, everydayOnly }: Shown,
+    { month, previousMonth, historyStart, until }: Period,
+    { commitmentIds, type }: Shown,
   ) {
     const ofUser = eq(bankTransaction.userId, userId);
     const inMonth = countedIn(month);
-    const inPrevious = countedIn(previousMonth);
+    const inPrevious = previousMonth ? countedIn(previousMonth) : sql`0`;
     const everyday = ofType({ type: "everyday", commitmentIds });
-    const shown = everydayOnly ? everyday : undefined;
+    const shown = type && ofType({ type, commitmentIds });
 
-    const [categories, [review], any, months, accounts, biggest] = await this.database.batch([
+    const [categories, [review], any, months, accounts] = await this.database.batch([
       this.database
         .select({
           categoryId: transactionCorrection.categoryId,
@@ -70,7 +67,7 @@ export class OverviewRepository {
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, countedIn(previousMonth, month), inTotals))
+        .where(and(ofUser, countedIn(previousMonth ?? month, month), inTotals))
         .groupBy(transactionCorrection.categoryId),
       // Of every month, as the tab of what is to review.
       this.database
@@ -90,7 +87,7 @@ export class OverviewRepository {
         })
         .from(bankTransaction)
         .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, countedIn(firstMonth, until), inTotals))
+        .where(and(ofUser, or(countedIn(historyStart, until), inMonth), inTotals))
         .groupBy(bankTransaction.month),
       this.database
         .select({
@@ -101,21 +98,12 @@ export class OverviewRepository {
         .leftJoin(transactionCorrection, correctionOfTransaction)
         .where(and(ofUser, inMonth, inTotals, shown))
         .groupBy(bankTransaction.accountId),
-      this.database
-        .select(listedColumns)
-        .from(bankTransaction)
-        .leftJoin(transactionCorrection, correctionOfTransaction)
-        .where(and(ofUser, inMonth, inTotals, shown, lt(bankTransaction.amountCents, 0)))
-        // Expenses are negative, so the biggest one is the lowest amount.
-        .orderBy(asc(bankTransaction.amountCents), ...newestFirst)
-        .limit(biggestShown),
     ]);
 
     return {
       categories,
       months,
       accounts,
-      biggest,
       review: review?.total ?? 0,
       hasAny: any.length > 0,
     };

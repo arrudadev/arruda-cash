@@ -252,8 +252,14 @@ it("is not offered for what waits for review", async () => {
   expect(screen.queryByRole("button", { name: /^Conta em: / })).not.toBeInTheDocument();
 });
 
-it("is marked among the biggest expenses of the overview", async () => {
-  await open({ date: "2025-12-29", ownMonth: "2026-01" }, "/");
+it("is marked in the panel opened from the overview", async () => {
+  api.transactions = [transaction({ description: name, date: "2025-12-29", ownMonth: "2026-01" })];
+  const user = renderApp("/");
+  await user.click(await screen.findByRole("button", { name: /^Sem categoria/ }));
 
-  expect(rowOf(name)).toHaveTextContent("Conta em janeiro");
+  const panel = within(await screen.findByRole("dialog", { name: "Sem categoria" }));
+
+  expect((await panel.findByRole("button", { name })).closest("li")).toHaveTextContent(
+    "Conta em janeiro",
+  );
 });

@@ -1,81 +1,175 @@
-import { cn } from "cn";
-import { Link } from "react-router";
+import { useCommittedMonths } from "@/features/commitments/hooks/use-committed-months";
+import type { CommittedMonth } from "@/features/commitments/lib/commitments";
 import { formatSpent } from "@/features/transactions/lib/transactions";
-import { Card } from "@/global/components/ui/card";
-import { useIsMobile } from "@/global/hooks/use-is-mobile";
-import { formatMonth, shortMonthName } from "@/global/lib/dates";
+import { ChoiceField } from "@/global/components/choice-field";
+import { LoadError } from "@/global/components/load-error";
+import { Skeleton } from "@/global/components/ui/skeleton";
+import { formatMonth } from "@/global/lib/dates";
+import { money } from "@/global/lib/money";
 import {
   capitalize,
-  formatBarValue,
+  commitmentsPeriod,
+  committedBars,
+  committedCents,
+  describeCommittedMonth,
+  describeSpentMonth,
+  filteredTitle,
+  type HistoryView,
   historyBars,
+  historyViews,
   type MonthSpent,
   type OverviewType,
   overviewPath,
+  type Totals,
 } from "../lib/overview";
+import { type MonthBar, MonthBars } from "./month-bars";
+import { SectionCard } from "./section-card";
+
+const options = Object.entries(historyViews).map(([value, label]) => ({
+  value: value as HistoryView,
+  label,
+}));
 
 interface MonthlyHistoryProps {
+  view: HistoryView;
+  onViewChange: (view: HistoryView) => void;
   /** The open one. */
   month: string;
   months: MonthSpent[];
+  totals: Totals;
+  /** The one of what is shown, and the one of the links, which may still be loading. */
   type: OverviewType | undefined;
+  chosenType: OverviewType | undefined;
+  importStart: string | null;
+  committed: CommittedMonth | undefined;
 }
 
-export function MonthlyHistory({ month, months, type }: MonthlyHistoryProps) {
-  const isMobile = useIsMobile();
+export function MonthlyHistory({
+  view,
+  onViewChange,
+  month,
+  months,
+  totals,
+  type,
+  chosenType,
+  importStart,
+  committed,
+}: MonthlyHistoryProps) {
+  const commitments = useCommittedMonths(commitmentsPeriod(month, importStart), {
+    paused: view !== "commitments",
+  });
+  const ofCommitments = view === "commitments";
+  const loaded = commitments.data;
+  const shown =
+    loaded &&
+    committedBars(
+      loaded.months,
+      loaded.first,
+      commitments.isPlaceholderData ? undefined : committed,
+    );
+  const open = shown?.find((total) => total.month === month);
+
+  function description() {
+    if (!ofCommitments) {
+      return describeSpentMonth({ month, ...totals });
+    }
+    if (!loaded) {
+      return undefined;
+    }
+    // Keeps the line, so that the header does not jump while the open month loads.
+    return open ? describeCommittedMonth(loaded.months, open) : "Carregando…";
+  }
+
+  function chart() {
+    const pathOf = (value: string) => overviewPath(value, chosenType);
+    if (!ofCommitments) {
+      return <MonthBars month={month} bars={spentBars(months, month)} pathOf={pathOf} />;
+    }
+    if (shown) {
+      return (
+        <>
+          <MonthBars month={month} bars={commitmentBars(shown, month)} pathOf={pathOf} />
+          <Legend />
+        </>
+      );
+    }
+    return commitments.isError ? (
+      <LoadError onRetry={() => void commitments.refetch()} retrying={commitments.isFetching} />
+    ) : (
+      <div role="status" aria-label="Carregando">
+        <Skeleton className="h-52" />
+      </div>
+    );
+  }
 
   return (
-    <section aria-label="Mês a mês">
-      <Card className="@container px-4">
-        <h2 className="font-heading text-base font-medium">Mês a mês</h2>
-        <ul className="flex gap-1 @xl:gap-2">
-          {historyBars(months).map((bar) => {
-            const open = bar.month === month;
-            return (
-              <li key={bar.month} className="min-w-0 flex-1">
-                <Link
-                  to={overviewPath(bar.month, type)}
-                  aria-label={`${capitalize(formatMonth(bar.month))}: ${formatSpent(bar.spentCents)}`}
-                  aria-current={open ? "true" : undefined}
-                  className="flex flex-col items-center gap-2 rounded-md py-1 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  {/* The room above the tallest bar is for its value. */}
-                  <span className="relative flex h-44 w-full flex-col items-center justify-end pt-6">
-                    {/* A narrow column is thinner than its value, which would run into a taller neighbor. */}
-                    {isMobile && open && (
-                      <span className="absolute top-0 left-1/2 -translate-x-1/2 text-xs tabular-nums">
-                        {formatBarValue(bar.spentCents)}
-                      </span>
-                    )}
-                    <span
-                      className={cn(
-                        "relative w-full max-w-9 rounded-t-sm",
-                        bar.height > 0 && "min-h-0.5",
-                        open ? "bg-foreground" : "bg-muted-foreground",
-                      )}
-                      style={{ height: `${bar.height}%` }}
-                    >
-                      {!isMobile && (
-                        <span
-                          className={cn(
-                            // Smaller when narrow, where twelve values of five digits would run into each other.
-                            "absolute bottom-full left-1/2 -translate-x-1/2 pb-1 text-[0.625rem] whitespace-nowrap tabular-nums @xl:text-xs",
-                            !open && "text-muted-foreground",
-                          )}
-                        >
-                          {formatBarValue(bar.spentCents)}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  <span className={cn("text-xs", open ? "font-medium" : "text-muted-foreground")}>
-                    {capitalize(shortMonthName(bar.month))}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
-    </section>
+    <SectionCard
+      title={ofCommitments ? "Mês a mês" : filteredTitle("Mês a mês", type)}
+      description={description()}
+      busy={ofCommitments && commitments.isPlaceholderData}
+      action={
+        <ChoiceField
+          hideLabel
+          label="O que mostrar no gráfico"
+          className="w-56"
+          value={view}
+          options={options}
+          onChange={onViewChange}
+        />
+      }
+    >
+      <div className="flex flex-col gap-3 px-4 pb-4">{chart()}</div>
+    </SectionCard>
+  );
+}
+
+function spentBars(months: MonthSpent[], open: string): MonthBar[] {
+  return historyBars(months, open).map(({ month, spentCents }) => ({
+    month,
+    label: `${capitalize(formatMonth(month))}: ${formatSpent(spentCents)}`,
+    cents: spentCents,
+    segments: [
+      {
+        key: "spent",
+        cents: spentCents,
+        className: month === open ? "bg-foreground" : "bg-muted-foreground",
+      },
+    ],
+  }));
+}
+
+function commitmentBars(months: CommittedMonth[], open: string): MonthBar[] {
+  return months.map((total) => {
+    const { month, billsCents, installmentsCents } = total;
+    const cents = committedCents(total);
+    const split = `${money.format(installmentsCents / 100)} em parcelas e ${money.format(billsCents / 100)} em contas fixas e assinaturas`;
+    return {
+      month,
+      label: `${capitalize(formatMonth(month))}: ${money.format(cents / 100)}, sendo ${split}`,
+      cents,
+      segments: [
+        { key: "installments", cents: installmentsCents, className: "bg-chart-1" },
+        {
+          key: "bills",
+          cents: billsCents,
+          className: month === open ? "bg-foreground" : "bg-muted-foreground",
+        },
+      ],
+    };
+  });
+}
+
+function Legend() {
+  return (
+    <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden className="size-2.5 rounded-xs bg-chart-1" />
+        Parcelas
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden className="size-2.5 rounded-xs bg-muted-foreground" />
+        Contas fixas e assinaturas
+      </li>
+    </ul>
   );
 }

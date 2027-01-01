@@ -1,11 +1,13 @@
 import {
   type AccountsOverview,
+  type AccountType,
   enabledAccountsByBank,
   findAccount,
   nameOf,
 } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
-import { formatSpent, type Transaction } from "@/features/transactions/lib/transactions";
+import type { CommittedMonth } from "@/features/commitments/lib/commitments";
+import { formatSpent } from "@/features/transactions/lib/transactions";
 import { addMonths, currentMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
 import { plural } from "@/global/lib/plural";
@@ -29,26 +31,54 @@ export interface AccountSpent {
   spentCents: number;
 }
 
-export interface Overview {
-  hasAny: boolean;
+export interface Totals {
   /** Expenses less refunds, so it is negative when more came back than was spent. */
   spentCents: number;
   /** `null` when nothing counts in the month before. */
   previousSpentCents: number | null;
   count: number;
-  everyday: { spentCents: number; previousSpentCents: number | null; count: number };
+}
+
+export interface Overview extends Totals {
+  hasAny: boolean;
+  everyday: Totals;
+  commitments: Totals;
   categories: CategorySpent[];
   uncategorized: number;
   review: number;
+  importStart: string | null;
   /** The twelve months up to the end of the history, the oldest first. */
   months: MonthSpent[];
   /** Of the month. */
   accounts: AccountSpent[];
-  /** The biggest expenses of the month, the biggest first. */
-  biggest: Transaction[];
 }
 
-export type OverviewType = "everyday";
+const types = {
+  commitments: { title: "Gastos fixos", only: "só fixos" },
+  everyday: { title: "Gastos variáveis", only: "só variáveis" },
+};
+
+export type OverviewType = keyof typeof types;
+
+export function isOverviewType(value: string | null): value is OverviewType {
+  return !!value && Object.hasOwn(types, value);
+}
+
+export function spentTitle(type: OverviewType | undefined) {
+  return type ? types[type].title : "Gastos";
+}
+
+export function filteredTitle(title: string, type: OverviewType | undefined) {
+  return type ? `${title} · ${types[type].only}` : title;
+}
+
+/** Nothing is compared with a month from before the first one, which is not whole. */
+export function hasPreviousMonth({
+  month,
+  importStart,
+}: Pick<ShownOverview, "month" | "importStart">) {
+  return !importStart || addMonths(month, -1) >= importStart;
+}
 
 export interface ShownOverview extends Overview {
   month: string;
@@ -75,20 +105,61 @@ export function historyEnd(month: string, today = currentMonth()) {
   return month <= today && month >= addMonths(today, -11) ? today : month;
 }
 
-export interface HistoryBar extends MonthSpent {
-  /** From 0 to 100, in relation to the biggest month. */
-  height: number;
+/**
+ * The empty months before the first one with something are left out, unless one of them is the open month.
+ */
+export function historyBars(months: MonthSpent[], open: string) {
+  const first = months.findIndex(({ month, count }) => count > 0 || month === open);
+  return first < 0 ? [] : months.slice(first);
 }
 
-export function historyBars(months: MonthSpent[]): HistoryBar[] {
-  const first = months.findIndex(({ count }) => count > 0);
-  const shown = first < 0 ? [] : months.slice(first);
-  const biggest = Math.max(0, ...shown.map(({ spentCents }) => spentCents));
+export function barHeights(cents: number[]) {
+  const biggest = Math.max(0, ...cents);
+  return cents.map((value) => (value > 0 ? (value / biggest) * 100 : 0));
+}
 
-  return shown.map((total) => ({
-    ...total,
-    height: total.spentCents > 0 ? (total.spentCents / biggest) * 100 : 0,
-  }));
+export const historyViews = { spent: "Gastos", commitments: "Compromissos" };
+
+export type HistoryView = keyof typeof historyViews;
+
+export function commitmentsPeriod(
+  month: string,
+  importStart: string | null,
+  today = currentMonth(),
+) {
+  const fromToday = addMonths(today, -1);
+  const isAmong = month >= fromToday && month <= addMonths(fromToday, 11);
+  const wanted = isAmong ? fromToday : addMonths(month, -1);
+  const first = importStart && wanted < importStart ? importStart : wanted;
+  return {
+    first,
+    // The one before the first is asked for too, to compare the first with it.
+    from: first === importStart ? first : addMonths(first, -1),
+    until: addMonths(first, 11),
+  };
+}
+
+export function committedBars(
+  months: CommittedMonth[],
+  first: string,
+  open: CommittedMonth | undefined,
+) {
+  const shown = months.filter(({ month }) => month >= first);
+  return open && open.month < first ? [open, ...shown.slice(0, -1)] : shown;
+}
+
+export function committedCents({ billsCents, installmentsCents }: CommittedMonth) {
+  return billsCents + installmentsCents;
+}
+
+/** Estimates are known ahead, so any month is compared with the one before, when it is among `months`. */
+export function describeCommittedMonth(months: CommittedMonth[], open: CommittedMonth) {
+  const cents = committedCents(open);
+  const committed = `Em ${formatMonthName(open.month)}: ${money.format(cents / 100)}`;
+  const previous = months.find(({ month }) => month === addMonths(open.month, -1));
+  return previous
+    ? `${committed}, ${describeDifference(cents, committedCents(previous), open.month)}.`
+    : `${committed}.`;
 }
 
 const wholeReais = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
@@ -99,29 +170,41 @@ export function formatBarValue(cents: number) {
   return cents < 0 ? `+${value}` : value;
 }
 
+/** Without the capital letter and the period, to end a sentence. */
+export function describeDifference(cents: number, previousCents: number, month: string) {
+  const difference = cents - previousCents;
+  const previous = formatMonthName(addMonths(month, -1));
+  if (!difference) {
+    return `igual a ${previous}`;
+  }
+  const amount = money.format(Math.abs(difference) / 100);
+  return `${amount} a ${difference > 0 ? "mais" : "menos"} que em ${previous}`;
+}
+
+type Compared = Pick<ShownOverview, "month" | "spentCents" | "previousSpentCents">;
+
 export function describeComparison(
-  {
-    month,
-    spentCents,
-    previousSpentCents,
-  }: Pick<ShownOverview, "month" | "spentCents" | "previousSpentCents">,
+  { month, spentCents, previousSpentCents }: Compared,
   today = currentMonth(),
 ) {
   if (previousSpentCents === null || month > today) {
     return undefined;
   }
-  const previousMonth = addMonths(month, -1);
   // A month that is not over would always look lower, so it is not said to be more or less.
   if (month === today) {
-    return `${monthTitle(previousMonth)} fechou em ${formatSpent(previousSpentCents)}.`;
+    return `${monthTitle(addMonths(month, -1))} fechou em ${formatSpent(previousSpentCents)}.`;
   }
-  const difference = spentCents - previousSpentCents;
-  const previous = formatMonthName(previousMonth);
-  if (!difference) {
-    return `Igual a ${previous}.`;
+  return `${capitalize(describeDifference(spentCents, previousSpentCents, month))}.`;
+}
+
+export function describeSpentMonth(compared: Compared, today = currentMonth()) {
+  const { month, spentCents, previousSpentCents } = compared;
+  const spent = `Em ${formatMonthName(month)}: ${formatSpent(spentCents)}`;
+  if (previousSpentCents !== null && month < today) {
+    return `${spent}, ${describeDifference(spentCents, previousSpentCents, month)}.`;
   }
-  const amount = money.format(Math.abs(difference) / 100);
-  return `${amount} a ${difference > 0 ? "mais" : "menos"} que em ${previous}.`;
+  const comparison = describeComparison(compared, today);
+  return comparison ? `${spent}. ${comparison}` : `${spent}.`;
 }
 
 // One just created elsewhere may not be among the ones loaded here.
@@ -138,30 +221,36 @@ export function accountName(accountId: string, overview: AccountsOverview) {
   return account ? nameOf(account) : "Outra conta";
 }
 
-export interface CategoryRow extends CategorySpent {
-  category: Category | undefined;
-  name: string;
-  /** Of the categories with something spent. `null` when more came back than was spent. */
+export interface Share {
   share: number | null;
-  /** Of the bar, from 0 to 100, in relation to the biggest category. */
+  /** Of the bar, from 0 to 100, in relation to the biggest. */
   width: number;
 }
 
-export function categoryRows(totals: CategorySpent[], categories: Category[]): CategoryRow[] {
-  const positive = totals.map(({ spentCents }) => Math.max(spentCents, 0));
+function withShares<Item extends { spentCents: number }>(items: Item[]): (Item & Share)[] {
+  const positive = items.map(({ spentCents }) => Math.max(spentCents, 0));
   const whole = positive.reduce((sum, cents) => sum + cents, 0);
-  const biggest = Math.max(0, ...positive);
+  const widths = barHeights(positive);
 
-  return totals
-    .map((total) => {
-      return {
-        ...total,
-        category: categories.find(({ id }) => id === total.categoryId),
-        name: categoryName(total.categoryId, categories),
-        share: total.spentCents < 0 ? null : total.spentCents / whole || 0,
-        width: total.spentCents > 0 ? (total.spentCents / biggest) * 100 : 0,
-      };
-    })
+  return items.map((item, index) => ({
+    ...item,
+    share: item.spentCents < 0 ? null : item.spentCents / whole || 0,
+    width: widths[index] ?? 0,
+  }));
+}
+
+export interface CategoryRow extends CategorySpent, Share {
+  category: Category | undefined;
+  name: string;
+}
+
+export function categoryRows(totals: CategorySpent[], categories: Category[]): CategoryRow[] {
+  return withShares(totals)
+    .map((total) => ({
+      ...total,
+      category: categories.find(({ id }) => id === total.categoryId),
+      name: categoryName(total.categoryId, categories),
+    }))
     .sort(
       (first, second) =>
         second.spentCents - first.spentCents ||
@@ -170,42 +259,45 @@ export function categoryRows(totals: CategorySpent[], categories: Category[]): C
     );
 }
 
-export interface AccountRow extends AccountSpent {
+export const accountKinds = { all: "Tudo", accounts: "Contas", cards: "Cartões" };
+
+export type AccountKind = keyof typeof accountKinds;
+
+export interface AccountRow extends AccountSpent, Share {
   name: string;
+  /** `undefined` for one just added elsewhere. */
+  type: AccountType | undefined;
   /** Whether the list of transactions can be filtered by it, which takes an account that is on. */
   filterable: boolean;
 }
 
-export interface AccountGroup {
-  label: string;
-  spentCents: number;
-  rows: AccountRow[];
-}
+/**
+ * Every account that is on, also with nothing, so that the start of a month hides none. One that is off is there
+ * only with something in the month.
+ */
+export function accountRows(totals: AccountSpent[], overview: AccountsOverview, kind: AccountKind) {
+  const enabled = enabledAccountsByBank(overview.banks)
+    .flatMap((bank) => bank.accounts)
+    .map(({ id }) => id);
+  const ids = new Set([...enabled, ...totals.map(({ accountId }) => accountId)]);
+  const listed = [...ids]
+    .map((accountId) => ({
+      accountId,
+      spentCents: totals.find((total) => total.accountId === accountId)?.spentCents ?? 0,
+      name: accountName(accountId, overview),
+      type: findAccount(overview, accountId)?.type,
+      filterable: enabled.includes(accountId),
+    }))
+    .filter(({ type }) => kind === "all" || (type === "credit_card") === (kind === "cards"))
+    .sort(
+      (first, second) =>
+        second.spentCents - first.spentCents || first.name.localeCompare(second.name, "pt-BR"),
+    );
 
-/** The cards and then the other accounts, each from the one with most spent. */
-export function accountGroups(totals: AccountSpent[], overview: AccountsOverview): AccountGroup[] {
-  const enabled = enabledAccountsByBank(overview.banks).flatMap((bank) => bank.accounts);
-  const rows = totals.map((total) => {
-    return {
-      ...total,
-      name: accountName(total.accountId, overview),
-      card: findAccount(overview, total.accountId)?.type === "credit_card",
-      filterable: enabled.some(({ id }) => id === total.accountId),
-    };
-  });
-  rows.sort(
-    (first, second) =>
-      second.spentCents - first.spentCents || first.name.localeCompare(second.name, "pt-BR"),
-  );
-
-  return [
-    { label: "Cartões", rows: rows.filter(({ card }) => card) },
-    { label: "Contas", rows: rows.filter(({ card }) => !card) },
-  ].flatMap(({ label, rows }) =>
-    rows.length
-      ? [{ label, rows, spentCents: rows.reduce((sum, row) => sum + row.spentCents, 0) }]
-      : [],
-  );
+  return {
+    rows: withShares(listed),
+    spentCents: listed.reduce((sum, row) => sum + row.spentCents, 0),
+  };
 }
 
 export type Breakdown = { categoryId: string | null } | { accountId: string };
@@ -259,8 +351,6 @@ export function transactionsPath({
   category?: string;
   account?: string;
   view?: "review";
-  sort?: "amount";
-  order?: "desc";
 }) {
   return `/transactions?${new URLSearchParams({ ...filters, ...(type && { type }) })}`;
 }

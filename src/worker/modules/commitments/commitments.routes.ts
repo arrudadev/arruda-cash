@@ -18,6 +18,7 @@ export function createCommitmentsRoutes({ database, installments }: CommitmentsD
 
   return new Hono<AuthenticatedEnv>()
     .get("/", ...controller.list)
+    .get("/months", ...controller.totals)
     .post("/", ...controller.create)
     .patch("/:id", ...controller.update)
     .delete("/:id", ...controller.delete);

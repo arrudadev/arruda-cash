@@ -1,4 +1,5 @@
 import type { AuthenticatedEnv } from "@worker/modules/auth/auth.middleware";
+import { monthsBetween } from "@worker/modules/transactions/months";
 import { validate } from "@worker/platform/http/validate";
 import { createFactory } from "hono/factory";
 import { z } from "zod";
@@ -12,6 +13,17 @@ const idParam = z.object({ id: z.uuid() });
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 const listQuery = z.object({ month });
+
+// The chart shows twelve, and compares the first of them with the one before.
+const maxTotalled = 13;
+
+const totalsQuery = z.object({ from: month, until: month }).refine(
+  ({ from, until }) => {
+    const after = monthsBetween(from, until);
+    return after >= 0 && after < maxTotalled;
+  },
+  { path: ["until"], message: "Must be `from` or one of the 12 months after it" },
+);
 
 const commitmentSchema = z
   .object({
@@ -33,6 +45,11 @@ export class CommitmentsController {
   list = factory.createHandlers(validate("query", listQuery), async (c) =>
     c.json(await this.service.list(c.var.user.id, c.req.valid("query").month)),
   );
+
+  totals = factory.createHandlers(validate("query", totalsQuery), async (c) => {
+    const { from, until } = c.req.valid("query");
+    return c.json({ months: await this.service.totals(c.var.user.id, from, until) });
+  });
 
   create = factory.createHandlers(validate("json", commitmentSchema), async (c) =>
     c.json(await this.service.create(c.var.user.id, c.req.valid("json")), 201),

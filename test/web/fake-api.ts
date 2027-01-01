@@ -6,9 +6,11 @@ import type {
   CommitmentData,
   Installment,
 } from "@/features/commitments/lib/commitments";
+import { isOverviewType } from "@/features/overview/lib/overview";
 import type { Rule, RulePreview, RuleResult } from "@/features/rules/lib/rules";
 import type { SyncStatus } from "@/features/sync/lib/sync";
 import type { Correction, Transaction } from "@/features/transactions/lib/transactions";
+import { addMonths } from "@/global/lib/dates";
 import { overview } from "./accounts-fixtures";
 import { monthOverview } from "./overview-fixtures";
 import { preview } from "./rules-fixtures";
@@ -99,13 +101,15 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (path === "/api/overview") {
         const month = url.searchParams.get("month") ?? "";
         const until = url.searchParams.get("until") ?? month;
-        const type = url.searchParams.get("type") === "everyday" ? "everyday" : undefined;
+        const asked = url.searchParams.get("type");
+        const type = isOverviewType(asked) ? asked : undefined;
         return Response.json(
           monthOverview(api.transactions, {
             month,
             until,
             type,
             categories: api.categories,
+            importStart: api.importStart,
           }),
         );
       }
@@ -118,6 +122,9 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (categoryPath !== undefined || path === "/api/categories") {
         const moveTo = url.searchParams.get("moveTo");
         return categories(api, method, categoryId, init?.body, moveTo);
+      }
+      if (path === "/api/commitments/months") {
+        return committedMonths(api, url.searchParams);
       }
       if (path.startsWith("/api/commitments")) {
         const id = path.slice("/api/commitments/".length);
@@ -213,17 +220,44 @@ function categories(
   return new Response(null, { status: 204 });
 }
 
+function committedMonths(api: FakeApi, params: URLSearchParams) {
+  const from = params.get("from") ?? "";
+  const until = params.get("until") ?? "";
+  const months = [];
+  for (let month = from; month <= until; month = addMonths(month, 1)) {
+    months.push({
+      month,
+      billsCents: commitmentsIn(api, month).reduce((sum, item) => sum + item.amountCents, 0),
+      installmentsCents: installmentsIn(api, month).reduce(
+        (sum, item) => sum - item.amountCents,
+        0,
+      ),
+    });
+  }
+  return Response.json({ months });
+}
+
+function commitmentsIn(api: FakeApi, month: string) {
+  return api.commitments.filter(
+    ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
+  );
+}
+
+function installmentsIn(api: FakeApi, month: string) {
+  return api.installments.filter(
+    ({ date, ownMonth, ignoredReason }) =>
+      (ownMonth ?? date.slice(0, 7)) === month && !ignoredReason,
+  );
+}
+
 // The order is the one in which they were added, as the API's own is tested in the worker.
 function commitments(api: FakeApi, method: string, id: string, month: string, body: unknown) {
   if (method === "GET") {
-    const items = api.commitments.filter(
-      ({ startMonth, endMonth }) => startMonth <= month && (!endMonth || endMonth >= month),
-    );
-    const installments = api.installments.filter(
-      ({ date, ownMonth, ignoredReason }) =>
-        (ownMonth ?? date.slice(0, 7)) === month && !ignoredReason,
-    );
-    return Response.json({ hasAny: api.commitments.length > 0, items, installments });
+    return Response.json({
+      hasAny: api.commitments.length > 0,
+      items: commitmentsIn(api, month),
+      installments: installmentsIn(api, month),
+    });
   }
   if (method === "DELETE") {
     api.commitments = api.commitments.filter((item) => item.id !== id);
