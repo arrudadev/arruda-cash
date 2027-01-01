@@ -19,6 +19,16 @@ describe("a range that ends before it starts", () => {
   });
 });
 
+describe("a period without anything", () => {
+  it.each([
+    ["there is no transaction", {}, { firstMonth: undefined }, "no_transaction"],
+    ["no month is closed", {}, { firstMonth: "2027-03" }, "no_closed_month"],
+    ["what is asked is before the first month", { to: "2026-01" }, {}, "nothing_in_period"],
+  ])("says that %s", (_, request, changes, reason) => {
+    expect(totals(request, changes)).toMatchObject({ months: [], empty: reason });
+  });
+});
+
 describe("the period of totals and averages", () => {
   it("is every closed month without one", () => {
     expect(totals({})).toEqual({ months: allClosed, includesCurrentMonth: false, notes: [] });
@@ -37,6 +47,7 @@ describe("the period of totals and averages", () => {
       months: allClosed,
       includesCurrentMonth: false,
       notes: ["There is nothing before 2026-09, so the period starts there."],
+      startsAtFirstMonth: true,
     });
     expect(totals({ from: "2026-01", to: "2026-09" }).months).toEqual(["2026-09"]);
   });

@@ -12,6 +12,7 @@ import { logFailure } from "@worker/platform/http/log-failure";
 import type { HttpEnv } from "@worker/platform/http/router";
 import type { Logger } from "@worker/platform/logger/logger";
 import { Hono } from "hono";
+import { McpContext } from "./mcp.context";
 import { McpController } from "./mcp.controller";
 import { McpService } from "./mcp.service";
 
@@ -31,7 +32,9 @@ interface McpDependencies {
 const silent = { warn: () => {}, debug: () => {} };
 
 export function createMcpRoutes({ auth, resource, logger, ...services }: McpDependencies) {
-  const controller = new McpController(new McpService({ ...services, currentMonth }), logger);
+  const dependencies = { ...services, currentMonth };
+  const context = new McpContext(dependencies);
+  const controller = new McpController(new McpService(dependencies, context), logger);
 
   async function serve(request: Request, userId: string, requestId: string) {
     let failed: Error | undefined;

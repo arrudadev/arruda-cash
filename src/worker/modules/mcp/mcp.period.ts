@@ -15,7 +15,12 @@ export interface Period {
   includesCurrentMonth: boolean;
   /** What differs from what was asked, to be told along with the numbers. */
   notes: string[];
+  /** The same for a screen, which says it in its own words. */
+  startsAtFirstMonth?: true;
+  empty?: EmptyPeriod;
 }
+
+export type EmptyPeriod = "no_transaction" | "no_closed_month" | "nothing_in_period";
 
 export interface Available {
   /** `undefined` while nothing counts in any month. */
@@ -40,9 +45,10 @@ export function resolvePeriod(
     throw new ValidationError([{ path: "to", message: "Must not be before 'from'" }]);
   }
   if (!firstMonth) {
-    return empty("There is no transaction yet.");
+    return empty("no_transaction", "There is no transaction yet.");
   }
   const notes: string[] = [];
+  let startsAtFirstMonth = false;
   const lastClosed = addMonths(currentMonth, -1);
 
   let first = from ?? firstMonth;
@@ -65,15 +71,17 @@ export function resolvePeriod(
     // Only worth telling when a month was asked for.
     if (from || lastMonths) {
       notes.push(`There is nothing before ${firstMonth}, so the period starts there.`);
+      startsAtFirstMonth = true;
     }
     first = firstMonth;
   }
   if (first > last) {
-    return empty(
-      first === currentMonth
-        ? `There is no closed month yet. Ask with to=${currentMonth} to see the current one.`
-        : "There is no month with transactions in the period asked for.",
-    );
+    return first === currentMonth
+      ? empty(
+          "no_closed_month",
+          `There is no closed month yet. Ask with to=${currentMonth} to see the current one.`,
+        )
+      : empty("nothing_in_period", "There is no month with transactions in the period asked for.");
   }
 
   const months = Array.from({ length: monthsBetween(first, last) + 1 }, (_, index) =>
@@ -83,7 +91,7 @@ export function resolvePeriod(
   if (includesCurrentMonth && use === "totals") {
     notes.push(`${currentMonth} is not over, and counts in the totals and averages.`);
   }
-  return { months, includesCurrentMonth, notes };
+  return { months, includesCurrentMonth, notes, ...(startsAtFirstMonth && { startsAtFirstMonth }) };
 }
 
 // Asking from the current month on is asking for it.
@@ -99,6 +107,6 @@ function defaultEnd(
   return from && from > lastClosed ? currentMonth : lastClosed;
 }
 
-function empty(note: string): Period {
-  return { months: [], includesCurrentMonth: false, notes: [note] };
+function empty(reason: EmptyPeriod, note: string): Period {
+  return { months: [], includesCurrentMonth: false, notes: [note], empty: reason };
 }
