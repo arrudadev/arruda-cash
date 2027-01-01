@@ -1,75 +1,33 @@
 import { env } from "cloudflare:workers";
 import { createApp } from "@worker/app";
 import { createAuth } from "@worker/modules/auth/auth";
-import { CommitmentsRepository } from "@worker/modules/commitments/commitments.repository";
 import { ImportStartRepository } from "@worker/modules/transactions/import-start.repository";
 import { SpendingRepository } from "@worker/modules/transactions/spending.repository";
-import { TransactionsRepository } from "@worker/modules/transactions/transactions.repository";
 import { createDatabase } from "@worker/platform/database/database";
 import { createPlatform } from "@worker/platform/platform";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { connectClaude, stubClaudeDocument } from "../../../../test/worker/connect-claude";
-import { createAccount } from "../../../../test/worker/create-account";
-import { createCategory } from "../../../../test/worker/create-category";
-import { saveTransaction } from "../../../../test/worker/save-transaction";
-import { type Person, signIn } from "../../../../test/worker/sign-in";
+import { stubClaudeDocument } from "../../../../test/worker/connect-claude";
+import {
+  message,
+  post as postTo,
+  type Spender,
+  spender,
+  type ToolResult,
+  today,
+} from "../../../../test/worker/mcp-client";
 
 const platform = createPlatform(env);
 const app = createApp(platform);
 const database = createDatabase(env.DB);
 
-interface Spender {
-  person: Person;
-  token: string;
-  accountId: string;
-  housing: string;
-}
-
 let ana: Spender;
 let bruno: Spender;
-
-/** Since January: a fixed rent of 100 a month, a variable expense in February and an installment in March. */
-async function spender(email: string): Promise<Spender> {
-  const person = await signIn(email);
-  const account = await createAccount(person.id, "credit_card");
-  const housing = await createCategory(person.id, `Moradia de ${email}`);
-  const transactions = new TransactionsRepository(database);
-  const save = (date: string, amountCents: number, changes = {}) =>
-    saveTransaction(person.id, account.id, {
-      date,
-      amountCents,
-      occurredAt: new Date(`${date}T03:00:00Z`),
-      ...changes,
-    });
-  for (const date of ["2027-01-05", "2027-02-05", "2027-03-05"]) {
-    const rent = await save(date, -10000, { description: "Aluguel Fictício" });
-    await transactions.correct(person.id, rent, { categoryId: housing });
-  }
-  await save("2027-02-10", -4550, { description: "Padaria Fictícia" });
-  await save("2027-03-12", -8990, {
-    description: "Loja Exemplo",
-    installmentNumber: 2,
-    installmentTotal: 5,
-  });
-  await new CommitmentsRepository(database).create(person.id, crypto.randomUUID(), {
-    kind: "subscription",
-    name: `Assinatura de ${email}`,
-    amountCents: 3990,
-    dueDay: null,
-    startMonth: "2027-01",
-    endMonth: null,
-  });
-  const { access_token: token } = await connectClaude(app, person);
-  return { person, token, accountId: account.id, housing };
-}
-
-const today = new Date("2027-03-15T12:00:00Z");
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: today });
   stubClaudeDocument();
-  ana = await spender("ana@example.com");
-  bruno = await spender("bruno@example.com");
+  ana = await spender(app, "ana@example.com");
+  bruno = await spender(app, "bruno@example.com");
 });
 
 afterAll(() => {
@@ -81,32 +39,11 @@ afterEach(() => {
 });
 
 function post(body: object, token?: string) {
-  return app.request("http://localhost/mcp", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2025-06-18",
-      ...(token && { authorization: `Bearer ${token}` }),
-    },
-    body: JSON.stringify(body),
-  });
+  return postTo(app, body, token);
 }
 
 async function rpc(method: string, params: object, token = ana.token) {
-  const response = await post({ jsonrpc: "2.0", id: 1, method, params }, token);
-  expect(response.status).toBe(200);
-  const text = await response.text();
-  // A client of the older protocol is answered with a stream of one message.
-  const data = text.startsWith("{") ? text : (/^data: (.*)$/m.exec(text)?.[1] ?? "");
-  return JSON.parse(data).result;
-}
-
-interface ToolResult {
-  isError?: boolean;
-  content: { text: string }[];
-  // biome-ignore lint/suspicious/noExplicitAny: each test reads what it asks for.
-  structuredContent?: any;
+  return (await message(app, method, params, token)).result;
 }
 
 const call = (name: string, args: object = {}, token?: string): Promise<ToolResult> =>
@@ -127,7 +64,7 @@ describe("the protocol", () => {
     expect(result.instructions).toContain("BRL");
   });
 
-  it("lists four tools that only read", async () => {
+  it("lists five tools that only read", async () => {
     const { tools } = await rpc("tools/list", {});
 
     expect(tools.map(({ name }: { name: string }) => name)).toEqual([
@@ -135,6 +72,7 @@ describe("the protocol", () => {
       "list_transactions",
       "get_commitments",
       "list_categories_and_accounts",
+      "show_view",
     ]);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });

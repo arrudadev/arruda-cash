@@ -15,6 +15,7 @@ import { Hono } from "hono";
 import { McpContext } from "./mcp.context";
 import { McpController } from "./mcp.controller";
 import { McpService } from "./mcp.service";
+import { McpViewService } from "./mcp-view.service";
 
 interface McpDependencies {
   auth: Auth;
@@ -26,15 +27,27 @@ interface McpDependencies {
   accounts: AccountsService;
   importStart: ImportStartService;
   commitments: CommitmentsService;
+  readView: () => Promise<string>;
 }
 
 // The SDK writes a warning for each handler that is created.
 const silent = { warn: () => {}, debug: () => {} };
 
-export function createMcpRoutes({ auth, resource, logger, ...services }: McpDependencies) {
+export function createMcpRoutes({
+  auth,
+  resource,
+  logger,
+  readView,
+  ...services
+}: McpDependencies) {
   const dependencies = { ...services, currentMonth };
   const context = new McpContext(dependencies);
-  const controller = new McpController(new McpService(dependencies, context), logger);
+  const controller = new McpController(
+    new McpService(dependencies, context),
+    new McpViewService(dependencies, context),
+    readView,
+    logger,
+  );
 
   async function serve(request: Request, userId: string, requestId: string) {
     let failed: Error | undefined;
