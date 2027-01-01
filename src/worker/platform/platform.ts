@@ -7,6 +7,7 @@ export interface Platform {
   database: Database;
   logger: Logger;
   syncQueue: Queue;
+  assets: Fetcher;
 }
 
 export function createPlatform(env: Env): Platform {
@@ -15,5 +16,6 @@ export function createPlatform(env: Env): Platform {
     database: createDatabase(env.DB),
     logger: createLogger(),
     syncQueue: env.SYNC_QUEUE,
+    assets: env.ASSETS,
   };
 }

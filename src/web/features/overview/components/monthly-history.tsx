@@ -1,28 +1,24 @@
+import { Link } from "react-router";
 import { useCommittedMonths } from "@/features/commitments/hooks/use-committed-months";
 import type { CommittedMonth } from "@/features/commitments/lib/commitments";
-import { formatSpent } from "@/features/transactions/lib/transactions";
 import { ChoiceField } from "@/global/components/choice-field";
 import { LoadError } from "@/global/components/load-error";
 import { Skeleton } from "@/global/components/ui/skeleton";
-import { formatMonth } from "@/global/lib/dates";
-import { money } from "@/global/lib/money";
 import {
-  capitalize,
   commitmentsPeriod,
   committedBars,
-  committedCents,
   describeCommittedMonth,
   describeSpentMonth,
   filteredTitle,
   type HistoryView,
-  historyBars,
   historyViews,
   type MonthSpent,
   type OverviewType,
   overviewPath,
   type Totals,
 } from "../lib/overview";
-import { type MonthBar, MonthBars } from "./month-bars";
+import { CommitmentLegend, commitmentBars, spentBars } from "./history-bars";
+import { type BarControl, MonthBars } from "./month-bars";
 import { SectionCard } from "./section-card";
 
 const options = Object.entries(historyViews).map(([value, label]) => ({
@@ -81,15 +77,17 @@ export function MonthlyHistory({
   }
 
   function chart() {
-    const pathOf = (value: string) => overviewPath(value, chosenType);
+    const link = (value: string, props: BarControl) => (
+      <Link to={overviewPath(value, chosenType)} {...props} />
+    );
     if (!ofCommitments) {
-      return <MonthBars month={month} bars={spentBars(months, month)} pathOf={pathOf} />;
+      return <MonthBars month={month} bars={spentBars(months, month)} control={link} />;
     }
     if (shown) {
       return (
         <>
-          <MonthBars month={month} bars={commitmentBars(shown, month)} pathOf={pathOf} />
-          <Legend />
+          <MonthBars month={month} bars={commitmentBars(shown, month)} control={link} />
+          <CommitmentLegend />
         </>
       );
     }
@@ -120,56 +118,5 @@ export function MonthlyHistory({
     >
       <div className="flex flex-col gap-3 px-4 pb-4">{chart()}</div>
     </SectionCard>
-  );
-}
-
-function spentBars(months: MonthSpent[], open: string): MonthBar[] {
-  return historyBars(months, open).map(({ month, spentCents }) => ({
-    month,
-    label: `${capitalize(formatMonth(month))}: ${formatSpent(spentCents)}`,
-    cents: spentCents,
-    segments: [
-      {
-        key: "spent",
-        cents: spentCents,
-        className: month === open ? "bg-foreground" : "bg-muted-foreground",
-      },
-    ],
-  }));
-}
-
-function commitmentBars(months: CommittedMonth[], open: string): MonthBar[] {
-  return months.map((total) => {
-    const { month, billsCents, installmentsCents } = total;
-    const cents = committedCents(total);
-    const split = `${money.format(installmentsCents / 100)} em parcelas e ${money.format(billsCents / 100)} em contas fixas e assinaturas`;
-    return {
-      month,
-      label: `${capitalize(formatMonth(month))}: ${money.format(cents / 100)}, sendo ${split}`,
-      cents,
-      segments: [
-        { key: "installments", cents: installmentsCents, className: "bg-chart-1" },
-        {
-          key: "bills",
-          cents: billsCents,
-          className: month === open ? "bg-foreground" : "bg-muted-foreground",
-        },
-      ],
-    };
-  });
-}
-
-function Legend() {
-  return (
-    <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden className="size-2.5 rounded-xs bg-chart-1" />
-        Parcelas
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden className="size-2.5 rounded-xs bg-muted-foreground" />
-        Contas fixas e assinaturas
-      </li>
-    </ul>
   );
 }

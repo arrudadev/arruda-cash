@@ -1,0 +1,9 @@
+@import "./global/styles/theme.css";
+
+@layer base {
+  /* What surrounds the card belongs to the conversation, light or dark. */
+  html,
+  body {
+    background-color: transparent;
+  }
+}

@@ -17,6 +17,7 @@ export default defineConfig({
       exclude: [
         "src/web/global/components/ui/**",
         "src/web/main.tsx",
+        "src/web/mcp-view.tsx",
         "src/worker/index.ts",
         "src/**/*.schema.ts",
       ],

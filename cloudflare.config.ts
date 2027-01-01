@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => ({
     env: {
       BETTER_AUTH_SECRET: bindings.secret(),
       BETTER_AUTH_URL: bindings.secret(),
+      ASSETS: bindings.assets(),
       DB: bindings.d1({ name: "arruda-cash", id: databaseId }),
       SYNC_QUEUE: bindings.queue({ name: syncQueue }),
       ...(mode === "development" && pluggySecrets),

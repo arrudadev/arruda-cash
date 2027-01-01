@@ -12,6 +12,7 @@ import { CommitmentsRepository } from "./modules/commitments/commitments.reposit
 import { createCommitmentsRoutes } from "./modules/commitments/commitments.routes";
 import { CommitmentsService } from "./modules/commitments/commitments.service";
 import { createMcpRoutes } from "./modules/mcp/mcp.routes";
+import { createViewReader } from "./modules/mcp/mcp-view.asset";
 import { createSyncRoutes } from "./modules/sync/sync.routes";
 import { CategoryUsageService } from "./modules/transactions/category-usage.service";
 import { ImportStartRepository } from "./modules/transactions/import-start.repository";
@@ -69,6 +70,7 @@ export function createApp(platform: Platform) {
       auth,
       resource: mcpResource(config.auth.baseURL),
       logger,
+      readView: createViewReader(platform.assets),
       categories,
       accounts,
       spending: new SpendingService(new SpendingRepository(database), categories),

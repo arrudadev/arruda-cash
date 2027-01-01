@@ -1,17 +1,13 @@
-import type { AccountsService } from "@worker/modules/accounts/accounts.service";
-import type { CategoriesService } from "@worker/modules/categories/categories.service";
 import type { CommitmentsService } from "@worker/modules/commitments/commitments.service";
-import type { ImportStartService } from "@worker/modules/transactions/import-start.service";
 import { addMonths, monthsBetween } from "@worker/modules/transactions/months";
-import type { SpendingService, SpendingSide } from "@worker/modules/transactions/spending.service";
-import { NotFoundError, ValidationError } from "@worker/platform/http/app-error";
-import { type Period, type PeriodRequest, resolvePeriod } from "./mcp.period";
-
-export interface SpendingFilters extends PeriodRequest {
-  categoryId?: string | undefined;
-  accountId?: string | undefined;
-  type?: SpendingSide | "all" | undefined;
-}
+import { ValidationError } from "@worker/platform/http/app-error";
+import {
+  type McpContext,
+  type McpContextDependencies,
+  noCategory,
+  type SpendingFilters,
+} from "./mcp.context";
+import type { Period } from "./mcp.period";
 
 export type Grouping = "none" | "month" | "category" | "account" | "type";
 
@@ -33,29 +29,21 @@ export interface CommitmentsQuery {
 
 export const maxCommitmentMonths = 12;
 
-const noCategory = { id: "none", name: "Sem categoria" };
 const typeNames = { fixed: "Fixos", variable: "Variáveis" } as const;
 
-interface McpDependencies {
-  spending: SpendingService;
-  categories: CategoriesService;
-  accounts: AccountsService;
-  importStart: ImportStartService;
+interface McpDependencies extends McpContextDependencies {
   commitments: CommitmentsService;
-  /** In São Paulo, as `2026-12`. */
-  currentMonth: () => string;
 }
 
 /** What the tools answer, with names in place of IDs and amounts in reais. */
 export class McpService {
-  constructor(private readonly dependencies: McpDependencies) {}
+  constructor(
+    private readonly dependencies: McpDependencies,
+    private readonly context: McpContext,
+  ) {}
 
   async categoriesAndAccounts(userId: string) {
-    const [categories, accounts, available] = await Promise.all([
-      this.categoriesOf(userId),
-      this.accountsOf(userId),
-      this.availableTo(userId),
-    ]);
+    const { categories, accounts, available } = await this.context.of(userId);
     return {
       categories: [
         ...categories.map(({ id, name, commitment }) => ({ id, name, isFixed: commitment })),
@@ -72,8 +60,9 @@ export class McpService {
 
   async spending(userId: string, query: SpendingQuery) {
     const { groupBy = "none" } = query;
-    const context = await this.contextOf(userId, query, "totals");
-    const { period, names } = context;
+    const user = await this.context.of(userId);
+    const context = this.context.periodOf(user, query, "totals");
+    const { period } = context;
     const { months } = period;
     const average = (cents: number) => toReais(Math.round(cents / months.length));
     const answer = (totalCents: number, count: number, groups?: object[]) => ({
@@ -132,7 +121,7 @@ export class McpService {
           }),
         );
       default: {
-        const nameOf = groupBy === "category" ? names.category : names.account;
+        const nameOf = groupBy === "category" ? user.category : user.account;
         return answer(
           totalCents,
           count,
@@ -151,8 +140,9 @@ export class McpService {
 
   async transactions(userId: string, query: TransactionsQuery) {
     const { search, sort = "newest", page = 1, pageSize = 50 } = query;
-    const context = await this.contextOf(userId, query, "list");
-    const { period, names } = context;
+    const user = await this.context.of(userId);
+    const context = this.context.periodOf(user, query, "list");
+    const { period } = context;
     const { items, count, spentCents } = period.months.length
       ? await this.dependencies.spending.list(userId, context.request, {
           search,
@@ -176,8 +166,8 @@ export class McpService {
         ...(item.ownDescription && { bankDescription: item.description }),
         amountBRL: toReais(-item.amountCents),
         type: item.type,
-        category: names.category(item.categoryId),
-        account: names.account(item.accountId),
+        category: user.category(item.categoryId),
+        account: user.account(item.accountId),
         ...(item.installment && {
           installment: `${item.installment.number}/${item.installment.total}`,
         }),
@@ -196,9 +186,9 @@ export class McpService {
       ]);
     }
     const months = Array.from({ length }, (_, index) => addMonths(first, index));
-    const [byMonth, names] = await Promise.all([
+    const [byMonth, user] = await Promise.all([
       this.dependencies.commitments.listByMonths(userId, months as [string, ...string[]]),
-      this.namesOf(userId),
+      this.context.of(userId),
     ]);
 
     return {
@@ -221,8 +211,8 @@ export class McpService {
             amountBRL: toReais(-item.amountCents),
             installment: `${item.installment?.number}/${item.installment?.total}`,
             date: item.date,
-            category: names.category(item.categoryId),
-            account: names.account(item.accountId),
+            category: user.category(item.categoryId),
+            account: user.account(item.accountId),
           })),
         };
       }),
@@ -230,83 +220,6 @@ export class McpService {
         "Committed amounts are estimates of what is already taken. Never add them to what was spent: " +
           "installments are also transactions, counted in the spending of their month.",
       ],
-    };
-  }
-
-  private async contextOf(userId: string, query: SpendingFilters, use: "totals" | "list") {
-    const [names, available] = await Promise.all([this.namesOf(userId), this.availableTo(userId)]);
-    const { categoryId, accountId } = query;
-    // The same answer for what is of someone else and what does not exist.
-    if (categoryId && categoryId !== noCategory.id && !names.hasCategory(categoryId)) {
-      throw new NotFoundError("Category not found. Use list_categories_and_accounts.");
-    }
-    if (accountId && !names.hasAccount(accountId)) {
-      throw new NotFoundError("Account not found. Use list_categories_and_accounts.");
-    }
-
-    const period = resolvePeriod(query, available, use);
-    const type = query.type === "all" ? undefined : query.type;
-    return {
-      names,
-      period,
-      request: {
-        from: period.months[0] ?? available.currentMonth,
-        to: period.months.at(-1) ?? available.currentMonth,
-        category: categoryId,
-        accountId,
-        type,
-      },
-      filters: {
-        ...(categoryId && { category: names.category(categoryId) }),
-        ...(accountId && { account: names.account(accountId) }),
-        type: type ?? "all",
-      },
-    };
-  }
-
-  // Nothing before the month the user imports from, nor before the first one with something.
-  private async availableTo(userId: string) {
-    const [first, { month: importStart }] = await Promise.all([
-      this.dependencies.spending.firstMonth(userId),
-      this.dependencies.importStart.get(userId),
-    ]);
-    const firstMonth = first && importStart && importStart > first ? importStart : first;
-    return { firstMonth, currentMonth: this.dependencies.currentMonth() };
-  }
-
-  private categoriesOf(userId: string) {
-    return this.dependencies.categories.list(userId);
-  }
-
-  private async accountsOf(userId: string) {
-    const { banks } = await this.dependencies.accounts.list(userId);
-    return banks.flatMap((bank) =>
-      bank.accounts.map(({ id, displayName, originalName, type, lastDigits }) => ({
-        id,
-        name: displayName ?? originalName,
-        bank: bank.name,
-        type,
-        lastDigits,
-      })),
-    );
-  }
-
-  private async namesOf(userId: string) {
-    const [categories, accounts] = await Promise.all([
-      this.categoriesOf(userId),
-      this.accountsOf(userId),
-    ]);
-    const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
-    const accountNames = new Map(accounts.map(({ id, name, bank }) => [id, `${bank} · ${name}`]));
-
-    return {
-      hasCategory: (id: string) => categoryNames.has(id),
-      hasAccount: (id: string) => accountNames.has(id),
-      category: (id: string | null) =>
-        id === null || id === noCategory.id
-          ? noCategory
-          : { id, name: categoryNames.get(id) ?? "" },
-      account: (id: string | null) => ({ id: id ?? "", name: accountNames.get(id ?? "") ?? "" }),
     };
   }
 }

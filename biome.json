@@ -18,7 +18,7 @@
     }
   },
   "tailwind": {
-    "stylesheet": "src/web/global/styles/index.css",
+    "stylesheet": "src/web/global/styles/theme.css",
     "mergeFunctions": ["cn", "clsx", "twMerge"],
     "variantFunctions": ["cva"]
   },

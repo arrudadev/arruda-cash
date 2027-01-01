@@ -227,7 +227,7 @@ export interface Share {
   width: number;
 }
 
-function withShares<Item extends { spentCents: number }>(items: Item[]): (Item & Share)[] {
+export function withShares<Item extends { spentCents: number }>(items: Item[]): (Item & Share)[] {
   const positive = items.map(({ spentCents }) => Math.max(spentCents, 0));
   const whole = positive.reduce((sum, cents) => sum + cents, 0);
   const widths = barHeights(positive);
