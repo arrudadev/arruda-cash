@@ -29,7 +29,9 @@ export function Page({ title, backTo, actions, children }: PageProps) {
           </Link>
         )}
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {actions && <div className="ml-auto flex items-center gap-3">{actions}</div>}
+        {actions && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">{actions}</div>
+        )}
       </header>
       {children}
     </main>

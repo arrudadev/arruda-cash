@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { ArrowLeftRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { useAccounts } from "@/features/accounts/hooks/use-accounts";
+import { useImportStart } from "@/features/accounts/hooks/use-import-start";
 import { type AccountsOverview, canStartSync } from "@/features/accounts/lib/accounts";
 import { useCategories } from "@/features/categories/hooks/use-categories";
 import type { Category } from "@/features/categories/lib/categories";
@@ -24,7 +25,7 @@ import { formatSpent } from "@/features/transactions/lib/transactions";
 import { ChoiceField } from "@/global/components/choice-field";
 import { EmptyPage } from "@/global/components/empty-page";
 import { LoadError } from "@/global/components/load-error";
-import { MonthPicker } from "@/global/components/month-picker";
+import { MonthNavigator } from "@/global/components/month-navigator";
 import { Page } from "@/global/components/page";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { formatMonth, formatMonthName } from "@/global/lib/dates";
@@ -57,6 +58,7 @@ export function OverviewPage() {
   const commitments = useCommitments(month);
   const categories = useCategories();
   const accounts = useAccounts();
+  const importStart = useImportStart();
   const sync = useSync();
   const neverImported = overview.data?.hasAny === false;
 
@@ -97,7 +99,12 @@ export function OverviewPage() {
 
   const monthPicker = (className?: string) =>
     !neverImported && (
-      <MonthPicker month={month} onChange={setMonth} {...(className && { className })} />
+      <MonthNavigator
+        month={month}
+        onChange={setMonth}
+        firstMonth={importStart.data?.month}
+        {...(className && { className })}
+      />
     );
 
   return (
