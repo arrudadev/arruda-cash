@@ -83,9 +83,9 @@ async function choose(user: UserEvent, panel: HTMLElement, field: string, option
   await user.click(await screen.findByRole("option", { name: option }));
 }
 
-async function openPanel(stored: Partial<Transaction> = {}, path = "/transactions") {
+async function openPanel(stored: Partial<Transaction> = {}) {
   api.transactions = [transaction({ description: store, ...stored })];
-  const user = renderApp(path);
+  const user = renderApp("/transactions");
   await user.click(await screen.findByRole("button", { name: new RegExp(store) }));
   const panel = await dialog(store);
   return { user, panel };
@@ -265,7 +265,10 @@ describe("the rules in the panel of a transaction", () => {
   });
 
   it("is also in the panel opened from the overview", async () => {
-    await openPanel({ categoryId: "category-1" }, "/");
+    api.transactions = [transaction({ description: store, categoryId: "category-1" })];
+    const user = renderApp("/");
+    await user.click(await screen.findByRole("button", { name: /^Mercado/ }));
+    await user.click(await screen.findByRole("button", { name: new RegExp(store) }));
 
     expect(
       await screen.findByRole("region", { name: "Regras que encontram este lançamento" }),

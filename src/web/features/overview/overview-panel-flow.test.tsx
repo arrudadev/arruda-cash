@@ -79,11 +79,11 @@ async function open(address = "/") {
 const location = () => router.state.location.pathname + router.state.location.search;
 // What is behind an open panel is hidden from the queries by role.
 const region = (name: string) =>
-  within(screen.getByRole("region", { name, hidden: true }) as HTMLElement);
+  within(screen.getByRole("region", { name: new RegExp(`^${name}`), hidden: true }) as HTMLElement);
 const categoryRow = (name: string) =>
   region("Por categoria").getByRole("button", { name: new RegExp(`^${name}`), hidden: true });
 const accountRow = (name: string) =>
-  region("Por conta e cartão").getByRole("button", { name: new RegExp(`^${name}`), hidden: true });
+  region("Contas e cartões").getByRole("button", { name: new RegExp(`^${name}`), hidden: true });
 const spoken = (element: Element) => element.textContent?.replace(/\s/g, " ");
 
 async function panelNamed(name: string) {
@@ -198,9 +198,40 @@ describe("overview panel", () => {
     await user.click(accountRow("Cartão 0000"));
     const panel = await panelNamed("Cartão 0000");
 
-    expect(totalOf("Cartão 0000")).toBe("R$ 30,00Dia a dia em janeiro");
+    expect(totalOf("Cartão 0000")).toBe("R$ 30,00Gastos variáveis em janeiro");
     expect(listed(panel)).toEqual(["Mercado Exemplo15/01, Sem categoria−R$ 30,00"]);
     expect(searches()).toMatchObject([{ type: "everyday", accountId: "account-2" }]);
+  });
+
+  it("lists only the fixed spending when that is what is shown", async () => {
+    api.transactions = [
+      transaction({ id: "1", amountCents: -3000 }),
+      transaction({
+        id: "2",
+        amountCents: -9000,
+        description: "Loja Parcelada",
+        installment: { number: 1, total: 3 },
+      }),
+    ];
+    const user = await open("/?type=commitments");
+
+    await user.click(accountRow("Cartão 0000"));
+    const panel = await panelNamed("Cartão 0000");
+
+    expect(totalOf("Cartão 0000")).toBe("R$ 90,00Gastos fixos em janeiro");
+    expect(listed(panel)).toHaveLength(1);
+    expect(searches()).toMatchObject([{ type: "commitments" }]);
+  });
+
+  it("opens an account with nothing in the month", async () => {
+    api.transactions = [transaction({ id: "1" })];
+    const user = await open();
+
+    await user.click(accountRow("Conta corrente"));
+    const panel = await panelNamed("Conta corrente");
+
+    expect(totalOf("Conta corrente")).toBe("R$ 0,00Gastos em janeiro");
+    expect(panel.getByText("Nada entra nesta soma em janeiro.")).toBeInTheDocument();
   });
 
   it.each([

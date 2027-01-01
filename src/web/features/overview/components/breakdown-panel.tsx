@@ -23,6 +23,7 @@ import {
   categoryName,
   type ShownOverview,
   spentIn,
+  spentTitle,
   transactionsPath,
 } from "../lib/overview";
 
@@ -103,7 +104,7 @@ export function BreakdownPanel({
             <span className="block text-2xl font-semibold tracking-tight text-foreground tabular-nums">
               {formatSpent(spentIn(overview, opened))}
             </span>
-            {type ? "Dia a dia" : "Gastos"} em {formatMonthName(month)}
+            {spentTitle(type)} em {formatMonthName(month)}
           </>
         )
       }
@@ -207,7 +208,6 @@ function Transactions({ query, month, categories, accounts, onOpen }: Transactio
               transaction={transaction}
               category={categories.find(({ id }) => id === transaction.categoryId)}
               accountName={accountOf(transaction)}
-              showsDate
               onOpen={onOpen}
             />
           ))}

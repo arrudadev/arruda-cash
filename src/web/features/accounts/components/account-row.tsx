@@ -1,11 +1,10 @@
 import { cn } from "cn";
-import { ChevronRight, CreditCard, Landmark, PiggyBank } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Switch } from "@/global/components/ui/switch";
 import { useIsMobile } from "@/global/hooks/use-is-mobile";
 import { useUpdateAccount } from "../hooks/use-update-account";
 import { type Account, type Bank, nameOf, typeLabels } from "../lib/accounts";
-
-const icons = { checking: Landmark, savings: PiggyBank, credit_card: CreditCard };
+import { AccountIcon } from "./account-icon";
 
 const notFound = "Não encontrada no banco";
 
@@ -19,7 +18,6 @@ interface AccountRowProps {
 export function AccountRow({ account, bank, firstChoice, onEdit }: AccountRowProps) {
   const isMobile = useIsMobile();
   const update = useUpdateAccount();
-  const Icon = icons[account.type];
   const name = nameOf(account);
   const unavailable = account.isMissing || !bank.active;
 
@@ -46,7 +44,7 @@ export function AccountRow({ account, bank, firstChoice, onEdit }: AccountRowPro
         )}
       >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-          <Icon aria-hidden className="size-4" />
+          <AccountIcon type={account.type} className="size-4" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-medium">{name}</span>

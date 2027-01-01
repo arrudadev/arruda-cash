@@ -62,7 +62,6 @@ export function TransactionList({
             transaction={transaction}
             category={categoryOf(transaction)}
             accountName={accountName(transaction)}
-            showsDate
             onOpen={onOpen}
           />
         ))}
@@ -149,7 +148,6 @@ interface TransactionRowProps {
   transaction: Transaction;
   category: Category | undefined;
   accountName: string | undefined;
-  showsDate: boolean;
   onOpen: (transaction: Transaction) => void;
 }
 
@@ -158,7 +156,6 @@ export function TransactionRow({
   transaction,
   category,
   accountName,
-  showsDate,
   onOpen,
 }: TransactionRowProps) {
   return (
@@ -171,12 +168,7 @@ export function TransactionRow({
       <CategoryIcon transaction={transaction} category={category} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Description transaction={transaction} onOpen={onOpen} />
-        <Details
-          transaction={transaction}
-          category={category}
-          accountName={accountName}
-          showsDate={showsDate}
-        />
+        <Details transaction={transaction} category={category} accountName={accountName} />
       </div>
       <Amount transaction={transaction} />
     </li>
@@ -230,7 +222,7 @@ function Description({ transaction, onOpen, showRefund }: DescriptionProps) {
 
 type DetailsProps = Omit<TransactionRowProps, "onOpen">;
 
-function Details({ transaction, category, accountName, showsDate }: DetailsProps) {
+function Details({ transaction, category, accountName }: DetailsProps) {
   const { date, ignoredReason, amountCents } = transaction;
   const refund = amountCents > 0;
   const details = ignoredReason
@@ -239,12 +231,8 @@ function Details({ transaction, category, accountName, showsDate }: DetailsProps
 
   return (
     <span className="truncate text-muted-foreground">
-      {showsDate && (
-        <>
-          <ShortDate date={date} />
-          {", "}
-        </>
-      )}
+      <ShortDate date={date} />
+      {", "}
       {ignoredReason || category ? (
         details.filter(Boolean).join(", ")
       ) : (

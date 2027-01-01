@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { account, bank, overview } from "../../../../../test/web/accounts-fixtures";
 import { category } from "../../../../../test/web/categories-fixtures";
 import {
+  accountRows,
+  barHeights,
   categoryRows,
   describeComparison,
   describePending,
   describeShare,
+  describeSpentMonth,
+  filteredTitle,
   formatBarValue,
+  hasPreviousMonth,
   historyBars,
   historyEnd,
   monthTitle,
   overviewPath,
   type ShownOverview,
+  spentTitle,
   transactionsPath,
 } from "./overview";
 
@@ -23,12 +30,13 @@ const month = (changes: Partial<ShownOverview> = {}): ShownOverview => ({
   previousSpentCents: 448620,
   count: 1,
   everyday: { spentCents: 100000, previousSpentCents: 448620, count: 1 },
+  commitments: { spentCents: 0, previousSpentCents: null, count: 0 },
   categories: [],
   uncategorized: 0,
   review: 0,
   months: [],
   accounts: [],
-  biggest: [],
+  importStart: null,
   ...changes,
 });
 
@@ -176,30 +184,129 @@ describe("historyEnd", () => {
 
 describe("historyBars", () => {
   const total = (month: string, spentCents: number, count = 1) => ({ month, spentCents, count });
+  const monthsOf = (bars: { month: string }[]) => bars.map(({ month }) => month);
 
-  it("starts at the first month with something, in relation to the biggest", () => {
-    const bars = historyBars([
-      total("2025-10", 0, 0),
-      total("2025-11", 500),
-      total("2025-12", 0, 0),
-      total("2026-01", -100),
-      total("2026-02", 2000),
-    ]);
+  it("starts at the first month with something", () => {
+    const bars = historyBars(
+      [total("2025-10", 0, 0), total("2025-11", 500), total("2025-12", 0, 0)],
+      "2025-12",
+    );
 
-    expect(bars.map(({ month, height }) => [month, height])).toEqual([
-      ["2025-11", 25],
-      ["2025-12", 0],
-      ["2026-01", 0],
-      ["2026-02", 100],
-    ]);
+    expect(monthsOf(bars)).toEqual(["2025-11", "2025-12"]);
   });
 
-  it("has no bar when nothing counts in any month", () => {
-    expect(historyBars([total("2026-01", 0, 0)])).toEqual([]);
+  it("starts at the open month when it is before that one", () => {
+    const bars = historyBars([total("2025-10", 0, 0), total("2025-11", 500)], "2025-10");
+
+    expect(monthsOf(bars)).toEqual(["2025-10", "2025-11"]);
+  });
+
+  it("has the open month even when nothing counts in any month", () => {
+    expect(monthsOf(historyBars([total("2026-01", 0, 0)], "2026-01"))).toEqual(["2026-01"]);
   });
 
   it("starts at a month that adds up to nothing but has transactions", () => {
-    expect(historyBars([total("2026-01", 0, 2)])).toMatchObject([{ height: 0 }]);
+    expect(historyBars([total("2026-01", 0, 2), total("2026-02", 1)], "2026-02")).toHaveLength(2);
+  });
+});
+
+describe("barHeights", () => {
+  it("is in relation to the biggest, with none for what gave money back", () => {
+    expect(barHeights([500, 0, -100, 2000])).toEqual([25, 0, 0, 100]);
+    expect(barHeights([0, -1])).toEqual([0, 0]);
+  });
+});
+
+describe("describeSpentMonth", () => {
+  const today = "2026-01";
+
+  it.each([
+    [
+      "says how the month before ended, in the current one",
+      {},
+      "Em janeiro: R$ 1.000,00. Dezembro fechou em R$ 4.486,20.",
+    ],
+    [
+      "says the difference of a month that is over",
+      { month: "2025-12", spentCents: 30000, previousSpentCents: 35000 },
+      "Em dezembro: R$ 300,00, R$ 50,00 a menos que em novembro.",
+    ],
+    [
+      "says when it is the same",
+      { month: "2025-12", spentCents: 448620 },
+      "Em dezembro: R$ 4.486,20, igual a novembro.",
+    ],
+    ["compares nothing in a month to come", { month: "2026-02" }, "Em fevereiro: R$ 1.000,00."],
+    [
+      "compares nothing without the month before",
+      { previousSpentCents: null },
+      "Em janeiro: R$ 1.000,00.",
+    ],
+  ])("%s", (_, changes, text) => {
+    expect(spaced(describeSpentMonth(month(changes), today))).toBe(text);
+  });
+});
+
+describe("accountRows", () => {
+  const accounts = overview({
+    banks: [
+      bank({
+        accounts: [
+          account(),
+          account({ id: "card", originalName: "Cartão", type: "credit_card" }),
+          account({ id: "off", originalName: "Desligada", syncEnabled: false }),
+        ],
+      }),
+    ],
+  });
+
+  it("has every account that is on, and one that is off only with something", () => {
+    expect(accountRows([], accounts, "all").rows.map(({ name }) => name)).toEqual([
+      "Cartão",
+      "Conta corrente",
+    ]);
+    expect(
+      accountRows([{ accountId: "off", spentCents: 100 }], accounts, "all").rows,
+    ).toMatchObject([
+      { name: "Desligada", filterable: false, share: 1, width: 100 },
+      { name: "Cartão", filterable: true, share: 0 },
+      { name: "Conta corrente", filterable: true, share: 0 },
+    ]);
+  });
+
+  it("keeps to the kind asked for, which the shares and the sum are of", () => {
+    const totals = [
+      { accountId: "account-1", spentCents: 300 },
+      { accountId: "card", spentCents: 100 },
+    ];
+
+    expect(accountRows(totals, accounts, "cards")).toMatchObject({
+      spentCents: 100,
+      rows: [{ name: "Cartão", share: 1 }],
+    });
+    expect(accountRows(totals, accounts, "accounts")).toMatchObject({
+      spentCents: 300,
+      rows: [{ name: "Conta corrente", share: 1 }],
+    });
+  });
+});
+
+describe("titles", () => {
+  it("say what is filtered", () => {
+    expect(filteredTitle("Por categoria", undefined)).toBe("Por categoria");
+    expect(filteredTitle("Por categoria", "commitments")).toBe("Por categoria · só fixos");
+    expect(spentTitle("everyday")).toBe("Gastos variáveis");
+  });
+});
+
+describe("hasPreviousMonth", () => {
+  it.each([
+    [null, true],
+    ["2025-12", true],
+    ["2026-01", false],
+    ["2026-05", false],
+  ])("of January, with %s as the first month, is %s", (importStart, compared) => {
+    expect(hasPreviousMonth({ month: "2026-01", importStart })).toBe(compared);
   });
 });
 

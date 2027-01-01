@@ -6,6 +6,7 @@ import type {
   CommitmentData,
   Installment,
 } from "@/features/commitments/lib/commitments";
+import { isOverviewType } from "@/features/overview/lib/overview";
 import type { Rule, RulePreview, RuleResult } from "@/features/rules/lib/rules";
 import type { SyncStatus } from "@/features/sync/lib/sync";
 import type { Correction, Transaction } from "@/features/transactions/lib/transactions";
@@ -99,13 +100,15 @@ export function fakeApi(initial: AccountsOverview = overview()) {
       if (path === "/api/overview") {
         const month = url.searchParams.get("month") ?? "";
         const until = url.searchParams.get("until") ?? month;
-        const type = url.searchParams.get("type") === "everyday" ? "everyday" : undefined;
+        const asked = url.searchParams.get("type");
+        const type = isOverviewType(asked) ? asked : undefined;
         return Response.json(
           monthOverview(api.transactions, {
             month,
             until,
             type,
             categories: api.categories,
+            importStart: api.importStart,
           }),
         );
       }

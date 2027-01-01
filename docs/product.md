@@ -13,8 +13,8 @@ was spent, and shows the total of each month and what it went to.
 
 The person organizes the expenses in categories, by hand or with rules that do it on import, and leaves out what was not
 really an expense, such as a transfer between their own accounts. They can also note fixed bills and subscriptions, which
-appear with the card installments, to see how much of a month is already taken. Apart from those, they see how much of
-the month went to everyday spending.
+appear with the card installments, to see how much of a month is already taken. Of what was spent, they see how much is
+fixed and how much varies.
 
 - It is about expenses, so income gets no attention.
 - It is for personal use today, with few users. Data is still isolated by user as if there were many.
@@ -48,7 +48,7 @@ the month went to everyday spending.
 
 | Address         | Screen              | State                                                       |
 | --------------- | ------------------- | ----------------------------------------------------------- |
-| `/`             | Visão geral         | What was spent, is everyday and is committed, and in what   |
+| `/`             | Visão geral         | What was spent, fixed and variable, and what is committed   |
 | `/transactions` | Lançamentos         | List by month, totals, search, filters, corrections, review |
 | `/commitments`  | Compromissos        | What is already taken in a month                            |
 | `/categories`   | Categorias e regras | Two tabs, one for each                                      |
@@ -119,6 +119,8 @@ scroll away with the page, because the height of a phone is precious.
 - Choosing an earlier month later does not bring back what was deleted, as a synchronization only reads the last months
   again. That is accepted. There is no way back to having no first month, and an old one does the same.
 - Commitments, categories and rules do not follow it.
+- The overview compares nothing with a month before it, neither the totals nor the categories, as such a month is not
+  whole. Its month by month does not go back before it, but for the open month, which is always shown.
 
 ### Review
 
@@ -149,18 +151,19 @@ scroll away with the page, because the height of a phone is precious.
 - Deleting a category in use asks where its transactions and rules go. With "Sem categoria", its rules are deleted.
 - The own description only changes what is shown and searched. Rules and synchronizations use the one from the bank.
 
-### Everyday spending
+### Fixed and variable spending
 
 The person already knows their fixed bills, subscriptions and installments. What they want to watch is the rest, which is
-what they can still change during the month.
+what they can still change during the month. On the screen, the first are "Fixos" and the rest "Variáveis", and the two
+always add up to everything.
 
-- A category may be marked as a commitment, with "É compromisso" in its panel, off by default. Everything in it leaves the
-  everyday spending, in every month, at once. No rule or transaction is marked, and nothing is linked to the
+- A category may be marked as a commitment, with "É compromisso" in its panel, off by default. Everything in it is fixed,
+  in every month, at once. No rule or transaction is marked, and nothing is linked to the
   [commitments](#commitments) typed by hand.
 - Every installment is a commitment, the first one too, whatever its category.
-- Everyday spending is what counts in the totals and is neither. What has no category is everyday spending.
+- The variable spending is what counts in the totals and is neither. What has no category is variable.
 - A refund follows its own category and installment. So the refund of a purchase in installments, which the bank sends
-  without a number, lowers the everyday spending and not the commitments. That is accepted.
+  without a number, lowers the variable spending and not the fixed one. That is accepted.
 
 ### The name of an installment
 
@@ -219,32 +222,42 @@ what they can still change during the month.
 
 ### Overview
 
-- What was spent is the main number. The [everyday spending](#everyday-spending) and what is committed are beside it,
-  and the three are never added. "Comprometido" is still the estimate described in [Commitments](#commitments), which
-  the mark of a category does not change.
-- A switch, "Tudo" or "Dia a dia", changes the categories, the month by month, the accounts and the biggest expenses,
-  with the month before and the percentages worked out over what is shown. It opens in "Tudo", and the choice stays
-  when the month changes. The three totals and the notice do not follow it.
-- The links to the transactions take the choice along, so that the list matches the number clicked. The total of
-  "Dia a dia" always opens the list of the everyday spending, and the ones of what was spent and of the notice, which
-  are of everything, open the list of everything.
-- A month with something that counts but nothing of the everyday spending says so in place of the panels, when "Dia a
-  dia" is chosen.
+- From the top, the page has two totals, the accounts and cards, the categories and the month by month.
+- A filter, "Tudo", "Fixos" or "Variáveis", splits it by the [fixed and variable spending](#fixed-and-variable-spending).
+  It is beside the month, because it changes almost the whole page, which was not clear while it was further down. It
+  opens in "Tudo", and the choice stays when the month changes.
+- The first total is what was spent, of what the filter shows. In "Tudo" it also says how much of it is fixed and how
+  much variable, and filtered how much was spent in the month. "Comprometido" is beside it, and is still the estimate
+  described in [Commitments](#commitments), which neither the filter nor the mark of a category changes. The two are never
+  added.
+- The filter also changes the accounts and cards, the categories and the month by month, with the month before and the
+  percentages worked out over what is shown. Their titles say what is filtered. The notice does not follow it.
+- The links to the transactions take the choice along, so that the list matches the number clicked. The one of the
+  notice, which is of everything, opens the list of everything.
+- A month with something that counts but nothing of the chosen side says so in place of the accounts and the categories.
 - The comparison is always with the whole month before. In the current month it only says how that one ended, because a
   month that is not over would always look lower. A month to come, or one after a month with nothing that counts, has no
   comparison.
+- The accounts and cards are one list, from the one with most spent, each with its share of the sum and a bar in relation
+  to the biggest, as the categories, and above them, as where the money leaves from matters as much. A control, "Tudo",
+  "Contas" or "Cartões", says which are listed, and the sum under the title and the percentages are of those.
+- Every account that is on is listed, also with R$ 0,00, so that the start of a month does not hide any. One that is off
+  is there only with something in the month, because it counts in the total, but opens nothing, as the filter of the list
+  does not take it.
 - The categories go from the one with most spent in the month, and "Sem categoria" is one of them. One with something
-  only in the month before shows R$ 0,00. One with more refunded than spent shows with a `+`, without bar or percentage.
-- The percentage is of the sum of the categories with something spent, and the bar is in relation to the biggest.
-- It opens with the 8 biggest. A button shows them all, and then folds back to those 8.
+  only in the month before shows R$ 0,00.
+- A category or an account with more refunded than spent shows with a `+`, without bar or percentage. The percentages are
+  of what has something spent.
+- The categories open with the 8 biggest. A button in the corner shows them all, and then folds back to those 8.
 - "Mês a mês" shows the twelve months that end in the current one, so that the bars do not move when one is clicked. When
   the open month is not among them, they end in it. The empty months before the first one with something are not shown,
-  and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on this same page. On
-  mobile only the open month has its value written. Which months are empty does not depend on "Tudo" or "Dia a dia", so
-  that the switch does not move the bars.
-- "Por conta e cartão" has the cards and then the accounts, each group with its sum. An account that is off and has
-  something in the month is there, because it counts in the total, but opens nothing, as the filter of the list does
-  not take it.
+  but for the open one, and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on
+  this same page. On mobile only the open month has its value written. Which months are empty does not depend on the
+  filter, so that it does not move the bars.
+- A line above the bars tells the open month, its amount and the difference to the month before, and compares as the
+  first total does in the current month and in one to come.
+- "Mês a mês" stays whenever the person has imported something, also in a month with nothing, or a bar leading to such a
+  month would take the chart away.
 - A row of the categories or of the accounts opens a panel over the overview, with the total of the row and the
   transactions that it sums, from the newest. The page does not change, because leaving it at each click gets in the way
   of understanding where the money went. A link in the panel leads to the same list in Lançamentos.
@@ -253,19 +266,17 @@ what they can still change during the month.
 - What waits for review is not in that panel, because it is not in the total. The panel loads 100 transactions at a
   time and says when there are more, and only with the whole list loaded says how many it left out, as that number is
   not known before.
-- "Maiores gastos" has the 5 biggest expenses of the month, and no refund. A purchase that was refunded stays, because
-  matching the two would be a guess, and each installment has its own amount. A row opens the panel of the transaction,
-  and "Ver todos" the list of the month from the biggest amount.
+- There is no list of the biggest expenses of the month, which was taken out because it was not useful.
 - "Sem categoria", among the categories, counts what is in the totals of the month. The list of Lançamentos that it
   leads to may also show one that waits for review, and that difference is accepted.
 - The notice says how many are to review, those without category in the month and those that vanished, of any, and opens
   "A revisar" in the open month, so its number is the one of the tab.
-- Who never imported sees the invitation to choose accounts, or that the synchronization is running. A month with
-  nothing keeps the three totals, and says so instead of the panels. It has no notice of what is pending, even when
-  something waits for review.
+- Who never imported sees the invitation to choose accounts, or that the synchronization is running, and no filter nor
+  month. A month with nothing keeps the two totals, and says so instead of the accounts and the categories. It has no
+  notice of what is pending, even when something waits for review.
 - The synchronization button, the time of the last one and the banks with problems are as in Lançamentos.
-- It has no filters besides that switch, no forecast of how the month will end, and does not compare what was committed
-  with what was spent.
+- It has no other filters, no forecast of how the month will end, and does not compare what was committed with what was
+  spent.
 
 ### Lists of transactions
 
@@ -273,7 +284,7 @@ what they can still change during the month.
   first tab has the other transactions of the month and is called "Gastos", as "Todos" would not be true of it. The tab
   of what is to review still has everything that vanished, ignored or not, or one of them could not be answered.
 - The list has a filter by type: "Tudo", "Variáveis", "Fixos", "Só parcelas" and "Sem parcelas". "Variáveis" and
-  "Fixos" split the list by the [everyday spending](#everyday-spending), and the other two by the installments
+  "Fixos" split the list by the [variable spending](#fixed-and-variable-spending), and the other two by the installments
   alone. It joins the other filters, and the total of the month does not follow it. What waits for review is listed by it
   too, although it does not count, as with "Sem categoria".
 - Search only looks inside the open month, and in "A revisar" also in what vanished from any.
