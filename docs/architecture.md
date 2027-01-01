@@ -409,12 +409,15 @@ count in what is committed too.
 - The panel of a category or of an account lists with `POST /api/transactions/search`, in pages of 100 that add up, and
   takes its total from the row, so it has no endpoint of its own. The list also has what waits for review, which the web
   app leaves out. Its query is under the key of the transactions, so a correction loads it again.
+- The chart of commitments asks [`GET /api/commitments/months`](#commitments), only when it is chosen. The web app works
+  out the period from the open month, the current one and `importStart`, with one month before the first bar to compare
+  it with. An open month from before the first one takes its amount from the commitments already loaded.
 - The bars are HTML elements with the colors of the theme, as a chart library would weigh on the start page. Each amount
   is also written, so the bars are hidden from screen readers.
 - The two totals and the rows change with a container query and not with `md`, because the sidebar takes a width that
   the screen does not tell.
 - The month and the type are in the address, and the end of the history is not, as it follows from the month. Which
-  accounts are listed is state of the page. A change in the transactions invalidates the overview, through `refresh.ts`.
+  accounts are listed, and which chart is shown, are state of the page. A change in the transactions invalidates the overview, through `refresh.ts`.
 
 ### Synchronizing
 

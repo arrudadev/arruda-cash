@@ -120,7 +120,7 @@ scroll away with the page, because the height of a phone is precious.
   again. That is accepted. There is no way back to having no first month, and an old one does the same.
 - Commitments, categories and rules do not follow it.
 - The overview compares nothing with a month before it, neither the totals nor the categories, as such a month is not
-  whole. Its month by month does not go back before it, but for the open month, which is always shown.
+  whole. Neither view of its month by month goes back before it, but for the open month, which is always shown.
 
 ### Review
 
@@ -249,13 +249,20 @@ always add up to everything.
 - A category or an account with more refunded than spent shows with a `+`, without bar or percentage. The percentages are
   of what has something spent.
 - The categories open with the 8 biggest. A button in the corner shows them all, and then folds back to those 8.
-- "Mês a mês" shows the twelve months that end in the current one, so that the bars do not move when one is clicked. When
+- "Mês a mês" has two views, chosen in its corner: "Gastos" and "Compromissos". The choice, as the one of the accounts,
+  stays when the month changes.
+- "Gastos" shows the twelve months that end in the current one, so that the bars do not move when one is clicked. When
   the open month is not among them, they end in it. The empty months before the first one with something are not shown,
   but for the open one, and one with more refunded than spent has no bar and shows with a `+`. A bar opens its month on
   this same page. On mobile only the open month has its value written. Which months are empty does not depend on the
   filter, so that it does not move the bars.
-- A line above the bars tells the open month, its amount and the difference to the month before, and compares as the
-  first total does in the current month and in one to come.
+- "Compromissos" looks ahead, to see month by month when what is committed goes down, and does not follow the filter. It
+  shows twelve months from the one before the current one. When the open month is not among them, they start in the month
+  before it. Each bar has the installments over the fixed bills and subscriptions together, and its amount is the total
+  of that month in [Commitments](#commitments).
+- A line above the bars tells the open month, its amount and the difference to the month before. In "Gastos" it compares
+  as the first total does in the current month and in one to come. In "Compromissos" any month is compared, as the
+  estimates are known ahead.
 - "Mês a mês" stays whenever the person has imported something, also in a month with nothing, or a bar leading to such a
   month would take the chart away.
 - A row of the categories or of the accounts opens a panel over the overview, with the total of the row and the

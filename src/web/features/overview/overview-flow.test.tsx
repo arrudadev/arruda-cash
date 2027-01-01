@@ -3,6 +3,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addMonths } from "@/global/lib/dates";
 import { routes } from "@/routes";
 import {
   account,
@@ -769,6 +770,127 @@ describe("fixed and variable spending", () => {
     await user.click(sidebar().getByRole("link", { name: "Visão geral" }));
 
     await waitFor(() => expect(spent()).toHaveTextContent("Variáveis R$ 0,00"));
+  });
+});
+
+const chart = async (user: UserEvent, view: "Gastos" | "Compromissos") => {
+  await user.click(history().getByRole("button", { name: view }));
+  await loaded();
+};
+const committedBars = () => bars().map((label) => label?.replace(/, sendo .*/, ""));
+
+describe("commitments month by month", () => {
+  beforeEach(() => {
+    api.commitments = [
+      commitment({ amountCents: 20000, startMonth: "2025-12" }),
+      commitment({ id: "2", amountCents: 10000, startMonth: "2025-12", endMonth: "2026-02" }),
+    ];
+    api.installments = [installment({ amountCents: -5000 })];
+  });
+
+  it("looks ahead from the month before the current one, without asking before", async () => {
+    const user = await open();
+    expect(asked().filter((path) => path.startsWith("/api/commitments/months"))).toEqual([]);
+
+    await chart(user, "Compromissos");
+
+    expect(asked()).toContain("/api/commitments/months?from=2025-11&until=2026-11");
+    expect(committedBars()).toHaveLength(12);
+    expect(committedBars().slice(0, 4)).toEqual([
+      "Dezembro de 2025: R$ 300,00",
+      "Janeiro de 2026: R$ 350,00",
+      "Fevereiro de 2026: R$ 300,00",
+      "Março de 2026: R$ 200,00",
+    ]);
+    expect(bars()[1]).toBe(
+      "Janeiro de 2026: R$ 350,00, sendo R$ 50,00 em parcelas e R$ 300,00 em contas fixas e assinaturas",
+    );
+    expect(lineOfHistory()).toBe("Em janeiro: R$ 350,00, R$ 50,00 a mais que em dezembro.");
+    expect(history().getByText("Parcelas")).toBeInTheDocument();
+    expect(history().getByText("Contas fixas e assinaturas")).toBeInTheDocument();
+  });
+
+  it("opens the month of a bar, and stays with the chart in one with nothing spent", async () => {
+    const user = await open("/?type=everyday");
+    await chart(user, "Compromissos");
+
+    await user.click(history().getByRole("link", { name: /^Março de 2026/ }));
+    await loaded();
+
+    expect(location()).toBe("/?month=2026-03&type=everyday");
+    expect(
+      main().getByRole("heading", { name: "Nenhum lançamento em março de 2026" }),
+    ).toBeInTheDocument();
+    expect(history().getByRole("button", { name: "Compromissos" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Not filtered, whatever the rest shows.
+    expect(main().getByRole("heading", { name: "Mês a mês" })).toBeInTheDocument();
+    expect(committedBars()[0]).toBe("Dezembro de 2025: R$ 300,00");
+    expect(history().getByRole("link", { current: true })).toHaveAccessibleName(/^Março/);
+    expect(lineOfHistory()).toBe("Em março: R$ 200,00, R$ 100,00 a menos que em fevereiro.");
+  });
+
+  it.each([
+    ["long past", "2025-03", "2025-02"],
+    ["far ahead", "2027-06", "2027-05"],
+  ])("starts before an open month that is %s", async (_, month, first) => {
+    const user = await open(`/?month=${month}`);
+
+    await chart(user, "Compromissos");
+
+    expect(history().getByRole("link", { current: true })).toBeInTheDocument();
+    expect(asked().find((path) => path.includes("/months"))).toContain(
+      `until=${addMonths(first, 11)}`,
+    );
+  });
+
+  it("does not go before the first month, and compares nothing with what is before", async () => {
+    api.importStart = "2026-01";
+    const user = await open();
+
+    await chart(user, "Compromissos");
+
+    expect(asked()).toContain("/api/commitments/months?from=2026-01&until=2026-12");
+    expect(committedBars()[0]).toBe("Janeiro de 2026: R$ 350,00");
+    expect(lineOfHistory()).toBe("Em janeiro: R$ 350,00.");
+  });
+
+  it("has the open month even when it is before the first one", async () => {
+    api.importStart = "2026-01";
+    const user = await open("/?month=2025-12");
+
+    await chart(user, "Compromissos");
+
+    expect(committedBars()).toHaveLength(12);
+    expect(committedBars().slice(0, 2)).toEqual([
+      "Dezembro de 2025: R$ 300,00",
+      "Janeiro de 2026: R$ 350,00",
+    ]);
+    expect(lineOfHistory()).toBe("Em dezembro: R$ 300,00.");
+  });
+
+  it("offers to try again when the months do not load", async () => {
+    api.fail("GET /api/commitments/months", 400);
+    const user = await open();
+
+    await user.click(history().getByRole("button", { name: "Compromissos" }));
+    const retry = await history().findByRole("button", { name: "Tentar de novo" });
+    api.responses.clear();
+    await user.click(retry);
+
+    expect(await history().findByRole("link", { name: /^Janeiro de 2026/ })).toBeInTheDocument();
+  });
+
+  it("goes back to what was spent", async () => {
+    const user = await open();
+    await chart(user, "Compromissos");
+
+    await chart(user, "Gastos");
+
+    expect(bars()).toEqual(["Dezembro de 2025: R$ 200,00", "Janeiro de 2026: R$ 500,00"]);
+    expect(history().queryByText("Parcelas")).not.toBeInTheDocument();
   });
 });
 

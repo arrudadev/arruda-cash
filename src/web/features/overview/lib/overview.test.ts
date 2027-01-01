@@ -5,6 +5,9 @@ import {
   accountRows,
   barHeights,
   categoryRows,
+  commitmentsPeriod,
+  committedBars,
+  describeCommittedMonth,
   describeComparison,
   describePending,
   describeShare,
@@ -244,6 +247,66 @@ describe("describeSpentMonth", () => {
     ],
   ])("%s", (_, changes, text) => {
     expect(spaced(describeSpentMonth(month(changes), today))).toBe(text);
+  });
+});
+
+describe("commitmentsPeriod", () => {
+  const today = "2026-01";
+
+  it.each([
+    ["the current month", "2026-01", null, "2025-11", "2025-12", "2026-11"],
+    ["the first of them", "2025-12", null, "2025-11", "2025-12", "2026-11"],
+    ["the last of them", "2026-11", null, "2025-11", "2025-12", "2026-11"],
+    ["one after them", "2026-12", null, "2026-10", "2026-11", "2027-10"],
+    ["one before them", "2025-11", null, "2025-09", "2025-10", "2026-09"],
+    [
+      "the current one, with an older first month",
+      "2026-01",
+      "2025-06",
+      "2025-11",
+      "2025-12",
+      "2026-11",
+    ],
+    ["the current one, which is the first", "2026-01", "2026-01", "2026-01", "2026-01", "2026-12"],
+    ["one before the first", "2025-06", "2025-12", "2025-12", "2025-12", "2026-11"],
+  ])("of %s", (_, month, importStart, from, first, until) => {
+    expect(commitmentsPeriod(month, importStart, today)).toEqual({ from, first, until });
+  });
+});
+
+describe("committed months", () => {
+  const committed = (month: string, billsCents: number, installmentsCents = 0) => ({
+    month,
+    billsCents,
+    installmentsCents,
+  });
+  const months = [
+    committed("2025-12", 100),
+    committed("2026-01", 100, 50),
+    committed("2026-02", 80),
+  ];
+
+  it("leaves out what is before the first, but for the open month", () => {
+    const monthsOf = (bars: { month: string }[]) => bars.map(({ month }) => month);
+
+    expect(monthsOf(committedBars(months, "2026-01", undefined))).toEqual(["2026-01", "2026-02"]);
+    expect(monthsOf(committedBars(months, "2026-01", committed("2026-02", 80)))).toEqual([
+      "2026-01",
+      "2026-02",
+    ]);
+    // In the place of the last, so that they stay as many.
+    expect(monthsOf(committedBars(months, "2026-01", committed("2025-09", 1)))).toEqual([
+      "2025-09",
+      "2026-01",
+    ]);
+  });
+
+  it.each([
+    [committed("2026-01", 100, 50), "Em janeiro: R$ 1,50, R$ 0,50 a mais que em dezembro."],
+    [committed("2026-02", 80), "Em fevereiro: R$ 0,80, R$ 0,70 a menos que em janeiro."],
+    [committed("2025-12", 100), "Em dezembro: R$ 1,00."],
+  ])("tells the open one and the difference to the one before", (open, text) => {
+    expect(spaced(describeCommittedMonth(months, open))).toBe(text);
   });
 });
 

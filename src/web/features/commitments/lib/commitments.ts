@@ -71,6 +71,13 @@ export interface ShownMonth extends MonthCommitments {
   month: string;
 }
 
+export interface CommittedMonth {
+  month: string;
+  /** Of the fixed bills and subscriptions. */
+  billsCents: number;
+  installmentsCents: number;
+}
+
 export const commitmentsQueryKey = ["commitments"] as const;
 
 export const maxNameLength = 60;

@@ -8,6 +8,7 @@ import { useCategories } from "@/features/categories/hooks/use-categories";
 import type { Category } from "@/features/categories/lib/categories";
 import { useCommitments } from "@/features/commitments/hooks/use-commitments";
 import {
+  type CommitmentGroup,
   describeSums,
   groupRows,
   type ShownMonth,
@@ -42,6 +43,7 @@ import {
   categoryRows,
   describeComparison,
   filteredTitle,
+  type HistoryView,
   hasPreviousMonth,
   type OverviewType,
   type ShownOverview,
@@ -77,6 +79,7 @@ export function OverviewPage() {
   const sync = useSync();
   // Here, so that they stay when the month changes.
   const [accountKind, setAccountKind] = useState<AccountKind>("all");
+  const [historyView, setHistoryView] = useState<HistoryView>("spent");
   const neverImported = overview.data?.hasAny === false;
 
   const queries = [overview, commitments, categories, accounts];
@@ -98,6 +101,8 @@ export function OverviewPage() {
           chosenType={type}
           accountKind={accountKind}
           onAccountKindChange={setAccountKind}
+          historyView={historyView}
+          onHistoryViewChange={setHistoryView}
         />
       );
     }
@@ -168,6 +173,14 @@ export function OverviewPage() {
   );
 }
 
+function committedIn(month: string, groups: CommitmentGroup[]) {
+  const sumWhere = (installments: boolean) =>
+    sumOf(
+      groups.filter(({ key }) => (key === "installments") === installments).flatMap((g) => g.rows),
+    );
+  return { month, billsCents: sumWhere(false), installmentsCents: sumWhere(true) };
+}
+
 interface ResultsProps {
   overview: ShownOverview;
   commitments: ShownMonth;
@@ -178,6 +191,8 @@ interface ResultsProps {
   chosenType: OverviewType | undefined;
   accountKind: AccountKind;
   onAccountKindChange: (kind: AccountKind) => void;
+  historyView: HistoryView;
+  onHistoryViewChange: (view: HistoryView) => void;
 }
 
 function Results({
@@ -189,6 +204,8 @@ function Results({
   chosenType,
   accountKind,
   onAccountKindChange,
+  historyView,
+  onHistoryViewChange,
 }: ResultsProps) {
   const { month, type, count, uncategorized, review } = overview;
   const totals = type ? overview[type] : overview;
@@ -278,11 +295,15 @@ function Results({
         {count > 0 && <PendingNotice month={month} uncategorized={uncategorized} review={review} />}
         {panels()}
         <MonthlyHistory
-          title={filteredTitle("Mês a mês", type)}
+          view={historyView}
+          onViewChange={onHistoryViewChange}
           month={month}
           months={overview.months}
           totals={totals}
-          type={chosenType}
+          type={type}
+          chosenType={chosenType}
+          importStart={overview.importStart}
+          committed={commitments.month === month ? committedIn(month, groups) : undefined}
         />
       </div>
       {/* Outside of the panels, which go away when the only transaction of the month stops counting. */}

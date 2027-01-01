@@ -6,6 +6,7 @@ import {
   nameOf,
 } from "@/features/accounts/lib/accounts";
 import type { Category } from "@/features/categories/lib/categories";
+import type { CommittedMonth } from "@/features/commitments/lib/commitments";
 import { formatSpent } from "@/features/transactions/lib/transactions";
 import { addMonths, currentMonth, formatMonthName } from "@/global/lib/dates";
 import { money } from "@/global/lib/money";
@@ -115,6 +116,55 @@ export function historyBars(months: MonthSpent[], open: string) {
 export function barHeights(cents: number[]) {
   const biggest = Math.max(0, ...cents);
   return cents.map((value) => (value > 0 ? (value / biggest) * 100 : 0));
+}
+
+export const historyViews = { spent: "Gastos", commitments: "Compromissos" };
+
+export type HistoryView = keyof typeof historyViews;
+
+/**
+ * The twelve months of the chart of commitments, from the one before the current one, or before the open one when it
+ * is not among them. `from` is where to ask from.
+ */
+export function commitmentsPeriod(
+  month: string,
+  importStart: string | null,
+  today = currentMonth(),
+) {
+  const fromToday = addMonths(today, -1);
+  const isAmong = month >= fromToday && month <= addMonths(fromToday, 11);
+  const wanted = isAmong ? fromToday : addMonths(month, -1);
+  const first = importStart && wanted < importStart ? importStart : wanted;
+  return {
+    first,
+    // The one before the first is asked for too, to compare the first with it.
+    from: first === importStart ? first : addMonths(first, -1),
+    until: addMonths(first, 11),
+  };
+}
+
+/** The open month is always there, also when it is from before the first one. */
+export function committedBars(
+  months: CommittedMonth[],
+  first: string,
+  open: CommittedMonth | undefined,
+) {
+  const shown = months.filter(({ month }) => month >= first);
+  return open && open.month < first ? [open, ...shown.slice(0, -1)] : shown;
+}
+
+export function committedCents({ billsCents, installmentsCents }: CommittedMonth) {
+  return billsCents + installmentsCents;
+}
+
+/** Estimates are known ahead, so any month is compared with the one before, when it is among `months`. */
+export function describeCommittedMonth(months: CommittedMonth[], open: CommittedMonth) {
+  const cents = committedCents(open);
+  const committed = `Em ${formatMonthName(open.month)}: ${money.format(cents / 100)}`;
+  const previous = months.find(({ month }) => month === addMonths(open.month, -1));
+  return previous
+    ? `${committed}, ${describeDifference(cents, committedCents(previous), open.month)}.`
+    : `${committed}.`;
 }
 
 const wholeReais = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
