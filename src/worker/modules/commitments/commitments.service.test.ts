@@ -97,6 +97,59 @@ describe("list installments", () => {
   });
 });
 
+describe("totals", () => {
+  async function committedScenario() {
+    const [owner, other] = [await createUser(), await createUser()];
+    await service.create(owner, commitmentData({ amountCents: 1000, startMonth: "2026-12" }));
+    await service.create(
+      owner,
+      commitmentData({ amountCents: 300, startMonth: "2027-01", endMonth: "2027-01" }),
+    );
+    await service.create(
+      owner,
+      commitmentData({ kind: "subscription", amountCents: 20, startMonth: "2027-02" }),
+    );
+    await createInstallment(owner, { date: "2027-01-14" });
+    await createInstallment(owner, { date: "2027-02-14" });
+    return { owner, other };
+  }
+
+  it("splits each month between commitments and installments, with the empty ones", async () => {
+    const { owner } = await committedScenario();
+
+    await expect(service.totals(owner, "2026-11", "2027-03")).resolves.toEqual([
+      { month: "2026-11", billsCents: 0, installmentsCents: 0 },
+      { month: "2026-12", billsCents: 1000, installmentsCents: 0 },
+      { month: "2027-01", billsCents: 1300, installmentsCents: 8990 },
+      { month: "2027-02", billsCents: 1020, installmentsCents: 8990 },
+      { month: "2027-03", billsCents: 1020, installmentsCents: 0 },
+    ]);
+  });
+
+  it("has in each month the total of what is listed in it", async () => {
+    const { owner } = await committedScenario();
+
+    const totals = await service.totals(owner, "2026-11", "2027-03");
+
+    for (const { month, billsCents, installmentsCents } of totals) {
+      const { items, installments } = await service.list(owner, month);
+      expect({ month, billsCents, installmentsCents }).toEqual({
+        month,
+        billsCents: items.reduce((total, item) => total + item.amountCents, 0),
+        installmentsCents: installments.reduce((total, item) => total - item.amountCents, 0),
+      });
+    }
+  });
+
+  it("totals nothing of another user", async () => {
+    const { other } = await committedScenario();
+
+    await expect(service.totals(other, "2027-01", "2027-01")).resolves.toEqual([
+      { month: "2027-01", billsCents: 0, installmentsCents: 0 },
+    ]);
+  });
+});
+
 describe("create", () => {
   it("returns only the new ID", async () => {
     const userId = await createUser();

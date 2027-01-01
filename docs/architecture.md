@@ -378,6 +378,9 @@ count in what is committed too.
 - The total of the month counts every commitment and installment, whatever the tab. The month and the tab are in the
   address of the page, and the amounts of the commitments only go in request bodies.
 - A change in the transactions also invalidates the commitments in the web app, through `refresh.ts`, of `transactions`.
+- `GET /api/commitments/months?from=&until=` totals each month of a period of at most 13, apart for the installments and
+  for the rest, for the chart of the [overview](#overview). It reads each side in one query, with the same conditions as a
+  month of the list, which a test compares. The months that have nothing are filled in the service.
 
 ### Overview
 

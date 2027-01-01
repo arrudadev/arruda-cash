@@ -31,6 +31,28 @@ async function scenario(changes: Partial<CommitmentData> = {}) {
   return { owner, other, commitment: await createCommitment(owner, changes) };
 }
 
+describe("listByPeriod", () => {
+  it.each([
+    ["ends before it", "2027-01", "2027-02", false],
+    ["starts in its last month", "2027-01", "2027-03", true],
+    ["is wholly inside it", "2027-01", "2027-12", true],
+    ["ends in its first month", "2027-08", "2027-12", true],
+    ["starts after it ended", "2027-09", "2027-12", false],
+  ])("returns one that %s", async (_, first, last, counts) => {
+    const { owner } = await scenario({ endMonth: "2027-08" });
+
+    await expect(repository.listByPeriod(owner, first, last)).resolves.toEqual(
+      counts ? [{ amountCents: 210000, startMonth: "2027-03", endMonth: "2027-08" }] : [],
+    );
+  });
+
+  it("does not return the commitments of another user", async () => {
+    const { other } = await scenario();
+
+    await expect(repository.listByPeriod(other, "2027-01", "2027-12")).resolves.toEqual([]);
+  });
+});
+
 describe("listByMonth", () => {
   it.each([
     ["before the start", "2027-02", false],

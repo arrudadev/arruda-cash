@@ -9,6 +9,10 @@ export class InstallmentsService {
     const rows = await this.repository.listInstallments(userId, month);
     return rows.map(toListedTransaction).sort(byDateAndName);
   }
+
+  totalByMonth(userId: string, first: string, last: string) {
+    return this.repository.totalInstallments(userId, first, last);
+  }
 }
 
 function byDateAndName(first: ListedTransaction, second: ListedTransaction) {

@@ -2273,6 +2273,35 @@ describe("listInstallments", () => {
     await expect(describedIn(owner)).resolves.toEqual(["Categorizada"]);
   });
 
+  it("totals each month with the same ones as it lists", async () => {
+    const { owner, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [
+      installment({ description: "Uma", date: "2026-03-10", amountCents: -100 }),
+      installment({ description: "Outra", date: "2026-03-20", amountCents: -200 }),
+      installment({ description: "Ignorada", date: "2026-03-21", amountCents: -999 }),
+      installment({ description: "Estorno", date: "2026-03-22", amountCents: 999 }),
+      received({ description: "À vista", date: "2026-03-23" }),
+      installment({ description: "Maio", date: "2026-05-10", amountCents: -400 }),
+      installment({ description: "Depois", date: "2026-06-10", amountCents: -800 }),
+    ]);
+    const ignored = (await storedTransactions(owner)).find(
+      ({ description }) => description === "Ignorada",
+    );
+    await repository.correct(owner, ignored?.id ?? "", { ignoredReason: "other" });
+
+    await expect(repository.totalInstallments(owner, "2026-03", "2026-05")).resolves.toEqual([
+      { month: "2026-03", amountCents: 300 },
+      { month: "2026-05", amountCents: 400 },
+    ]);
+  });
+
+  it("never totals the installments of another user", async () => {
+    const { owner, other, account } = await scenario();
+    await repository.savePage(owner, account.id, "run-1", [installment()]);
+
+    await expect(repository.totalInstallments(other, "2026-01", "2026-12")).resolves.toEqual([]);
+  });
+
   it("never returns the installments of another user", async () => {
     const { owner, other, account, otherAccount } = await scenario();
     await repository.savePage(owner, account.id, "run-1", [installment({ description: "Minha" })]);

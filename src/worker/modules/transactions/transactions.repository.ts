@@ -349,15 +349,16 @@ export class TransactionsRepository {
       .select(listedColumns)
       .from(bankTransaction)
       .leftJoin(transactionCorrection, correctionOfTransaction)
-      .where(
-        and(
-          eq(bankTransaction.userId, userId),
-          countedIn(month),
-          isNotNull(bankTransaction.installmentTotal),
-          lt(bankTransaction.amountCents, 0),
-          inTotals,
-        ),
-      );
+      .where(installmentsOf(userId, month));
+  }
+
+  totalInstallments(userId: string, first: string, last: string) {
+    return this.database
+      .select({ month: sql<string>`${bankTransaction.month}`, amountCents: spent })
+      .from(bankTransaction)
+      .leftJoin(transactionCorrection, correctionOfTransaction)
+      .where(installmentsOf(userId, first, last))
+      .groupBy(bankTransaction.month);
   }
 
   async keep(userId: string, id: string) {
@@ -757,6 +758,17 @@ function positionIn(ids: string[], column: SQLiteColumn) {
 
 export function countedIn(first: string, last = first) {
   return between(bankTransaction.month, first, last);
+}
+
+// One definition, so that the total of a month is the sum of what is listed in it.
+function installmentsOf(userId: string, first: string, last?: string) {
+  return and(
+    eq(bankTransaction.userId, userId),
+    countedIn(first, last),
+    isNotNull(bankTransaction.installmentTotal),
+    lt(bankTransaction.amountCents, 0),
+    inTotals,
+  );
 }
 
 // Of a transaction without a name of its own, the second one is null, which matches nothing.

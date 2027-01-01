@@ -19,16 +19,18 @@ export class CommitmentsRepository {
   constructor(private readonly database: Database) {}
 
   listByMonth(userId: string, month: string): Promise<Commitment[]> {
+    return this.database.select(commitmentColumns).from(commitment).where(validIn(userId, month));
+  }
+
+  listByPeriod(userId: string, first: string, last: string) {
     return this.database
-      .select(commitmentColumns)
+      .select({
+        amountCents: commitment.amountCents,
+        startMonth: commitment.startMonth,
+        endMonth: commitment.endMonth,
+      })
       .from(commitment)
-      .where(
-        and(
-          eq(commitment.userId, userId),
-          lte(commitment.startMonth, month),
-          or(isNull(commitment.endMonth), gte(commitment.endMonth, month)),
-        ),
-      );
+      .where(validIn(userId, first, last));
   }
 
   async hasAny(userId: string) {
@@ -62,4 +64,13 @@ export class CommitmentsRepository {
       .returning({ id: commitment.id });
     return deleted.length > 0;
   }
+}
+
+// One definition for a month and for a period, so that they cannot disagree.
+function validIn(userId: string, first: string, last = first) {
+  return and(
+    eq(commitment.userId, userId),
+    lte(commitment.startMonth, last),
+    or(isNull(commitment.endMonth), gte(commitment.endMonth, first)),
+  );
 }
