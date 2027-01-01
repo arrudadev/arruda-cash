@@ -30,6 +30,9 @@ importers:
       '@hono/zod-validator':
         specifier: ^0.9.2
         version: 0.9.2(hono@5.0.5)(zod@4.6.7)
+      '@modelcontextprotocol/server':
+        specifier: ^2.6.0
+        version: 2.6.0
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
